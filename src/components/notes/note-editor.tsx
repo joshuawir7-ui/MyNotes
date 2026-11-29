@@ -3843,46 +3843,50 @@ const BlockRenderer = React.memo(function BlockRenderer({
         if (block.type === 'task-list') {
             let title = ''
             let items: any[] = []
+            let columns: 2 | 3 | 4 = 2
             if (block.content && typeof block.content === 'object' && !Array.isArray(block.content)) {
                 title = block.content.title || ''
                 items = Array.isArray(block.content.items) ? block.content.items : []
+                if (block.content.columns === 3 || block.content.columns === 4) {
+                    columns = block.content.columns
+                }
             } else {
                 items = Array.isArray(block.content) ? block.content : []
             }
 
-            // Keep a ref to always-latest items/title so async-triggered callbacks
+            // Keep a ref to always-latest items/title/columns so async-triggered callbacks
             // (like insertItemAfter called from a keydown handler right after flushing onChange)
             // don't operate on stale closure values.
-            const latestTaskDataRef = React.useRef({ items, title });
-            latestTaskDataRef.current = { items, title };
+            const latestTaskDataRef = React.useRef({ items, title, columns });
+            latestTaskDataRef.current = { items, title, columns };
             const [activeTaskId, setActiveTaskId] = React.useState<string | null>(null);
             const lastAddedIdRef = React.useRef<string | null>(null);
 
             const toggle = (id: string) => {
-                const { items: latestItems, title: latestTitle } = latestTaskDataRef.current;
+                const { items: latestItems, title: latestTitle, columns: latestCols } = latestTaskDataRef.current;
                 const newItems = latestItems.map((i: any) => (i && typeof i === 'object') ? (i.id === id ? { ...i, checked: !i.checked } : i) : i)
-                onChange({ title: latestTitle, items: newItems })
+                onChange({ title: latestTitle, items: newItems, columns: latestCols })
             }
             const updateText = (id: string, text: string) => {
-                const { items: latestItems, title: latestTitle } = latestTaskDataRef.current;
+                const { items: latestItems, title: latestTitle, columns: latestCols } = latestTaskDataRef.current;
                 const newItems = latestItems.map((i: any) => (i && typeof i === 'object') ? (i.id === id ? { ...i, text } : i) : i)
-                onChange({ title: latestTitle, items: newItems })
+                onChange({ title: latestTitle, items: newItems, columns: latestCols })
             }
             const updateTitle = (newTitle: string) => {
-                const { items: latestItems } = latestTaskDataRef.current;
-                onChange({ title: newTitle, items: latestItems })
+                const { items: latestItems, columns: latestCols } = latestTaskDataRef.current;
+                onChange({ title: newTitle, items: latestItems, columns: latestCols })
             }
             const addItem = () => {
-                const { items: latestItems, title: latestTitle } = latestTaskDataRef.current;
+                const { items: latestItems, title: latestTitle, columns: latestCols } = latestTaskDataRef.current;
                 const cleanItems = latestItems.filter(i => i && typeof i === 'object')
                 const newId = Math.random().toString()
                 lastAddedIdRef.current = newId
                 setActiveTaskId(newId)
                 const newItems = [...cleanItems, { id: newId, text: '', checked: false }]
-                onChange({ title: latestTitle, items: newItems })
+                onChange({ title: latestTitle, items: newItems, columns: latestCols })
             }
             const insertItemAfter = (id: string, currentContent?: string) => {
-                const { items: latestItems, title: latestTitle } = latestTaskDataRef.current;
+                const { items: latestItems, title: latestTitle, columns: latestCols } = latestTaskDataRef.current;
                 // First, flush the current text (if provided) into the item being edited
                 let baseItems = latestItems;
                 if (currentContent !== undefined) {
@@ -3900,15 +3904,22 @@ const BlockRenderer = React.memo(function BlockRenderer({
                     setActiveTaskId(newId)
                     const newItems = [...cleanItems]
                     newItems.splice(index + 1, 0, { id: newId, text: '', checked: false })
-                    onChange({ title: latestTitle, items: newItems })
+                    onChange({ title: latestTitle, items: newItems, columns: latestCols })
                 }
             }
             const removeItem = (id: string) => {
-                const { items: latestItems, title: latestTitle } = latestTaskDataRef.current;
+                const { items: latestItems, title: latestTitle, columns: latestCols } = latestTaskDataRef.current;
                 const newItems = latestItems.filter((i: any) => i && typeof i === 'object' && i.id !== id)
                 setActiveTaskId((cur) => (cur === id ? null : cur))
-                onChange({ title: latestTitle, items: newItems })
+                onChange({ title: latestTitle, items: newItems, columns: latestCols })
             }
+
+            const gridColsClass =
+                columns === 4
+                    ? 'grid-cols-1 md:grid-cols-4 landscape:grid-cols-4'
+                    : columns === 3
+                        ? 'grid-cols-1 md:grid-cols-3 landscape:grid-cols-3'
+                        : 'grid-cols-1 md:grid-cols-2 landscape:grid-cols-2';
 
     return (
                 <div className="space-y-2">
@@ -3921,7 +3932,7 @@ const BlockRenderer = React.memo(function BlockRenderer({
                         onBlur={onBlur}
                     />
 
-                    <div className="grid grid-cols-1 md:grid-cols-2 landscape:grid-cols-2 gap-x-6 gap-y-2">
+                    <div className={`grid ${gridColsClass} gap-x-6 gap-y-2`}>
                     {items.map((item: any, itemIdx: number) => {
                         if (!item || typeof item !== 'object') return null;
                         const isEditingItem = activeTaskId === item.id;
@@ -4228,6 +4239,37 @@ const BlockWrapper = React.memo(({
                         {getBlockIconAndLabel(block.type, language)}
                     </span>
                     <div className="flex items-center gap-1">
+                        {block.type === 'task-list' && (
+                            <div
+                                className="hidden md:flex landscape:flex items-center gap-0.5 mr-1.5 bg-black/5 dark:bg-white/10 rounded-lg p-0.5"
+                                title={lt(language, "Columnas en horizontal", "Landscape columns")}
+                            >
+                                {([2, 3, 4] as const).map((cols) => {
+                                    const currentCols = block.content?.columns === 3 || block.content?.columns === 4 ? block.content.columns : 2;
+                                    const active = currentCols === cols;
+                                    return (
+                                        <button
+                                            key={cols}
+                                            type="button"
+                                            onClick={() => {
+                                                const curTitle = block.content && !Array.isArray(block.content) ? (block.content.title || '') : '';
+                                                const curItems = block.content && !Array.isArray(block.content)
+                                                    ? (Array.isArray(block.content.items) ? block.content.items : [])
+                                                    : (Array.isArray(block.content) ? block.content : []);
+                                                updateBlock(block.id, { title: curTitle, items: curItems, columns: cols });
+                                            }}
+                                            className={`px-1.5 py-0.5 rounded-md text-[10px] font-bold transition-colors cursor-pointer ${
+                                                active
+                                                    ? 'bg-primary text-primary-foreground shadow-sm'
+                                                    : 'text-muted-foreground hover:text-foreground'
+                                            }`}
+                                        >
+                                            {cols}
+                                        </button>
+                                    );
+                                })}
+                            </div>
+                        )}
                         <button
                             onClick={() => moveBlock(idx, 'up')}
                             disabled={isFirst}
