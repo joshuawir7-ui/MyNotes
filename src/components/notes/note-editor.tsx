@@ -3855,6 +3855,8 @@ const BlockRenderer = React.memo(function BlockRenderer({
             // don't operate on stale closure values.
             const latestTaskDataRef = React.useRef({ items, title });
             latestTaskDataRef.current = { items, title };
+            const [activeTaskId, setActiveTaskId] = React.useState<string | null>(null);
+            const lastAddedIdRef = React.useRef<string | null>(null);
 
             const toggle = (id: string) => {
                 const { items: latestItems, title: latestTitle } = latestTaskDataRef.current;
@@ -3873,7 +3875,10 @@ const BlockRenderer = React.memo(function BlockRenderer({
             const addItem = () => {
                 const { items: latestItems, title: latestTitle } = latestTaskDataRef.current;
                 const cleanItems = latestItems.filter(i => i && typeof i === 'object')
-                const newItems = [...cleanItems, { id: Math.random().toString(), text: '', checked: false }]
+                const newId = Math.random().toString()
+                lastAddedIdRef.current = newId
+                setActiveTaskId(newId)
+                const newItems = [...cleanItems, { id: newId, text: '', checked: false }]
                 onChange({ title: latestTitle, items: newItems })
             }
             const insertItemAfter = (id: string, currentContent?: string) => {
@@ -3890,15 +3895,18 @@ const BlockRenderer = React.memo(function BlockRenderer({
                 const cleanItems = baseItems.filter(i => i && typeof i === 'object')
                 const index = cleanItems.findIndex(i => i.id === id)
                 if (index !== -1) {
+                    const newId = Math.random().toString()
+                    lastAddedIdRef.current = newId
+                    setActiveTaskId(newId)
                     const newItems = [...cleanItems]
-                    newItems.splice(index + 1, 0, { id: Math.random().toString(), text: '', checked: false })
+                    newItems.splice(index + 1, 0, { id: newId, text: '', checked: false })
                     onChange({ title: latestTitle, items: newItems })
-                    // Focus logic could be added, but react handles focus loss so user just taps or we can use ref
                 }
             }
             const removeItem = (id: string) => {
                 const { items: latestItems, title: latestTitle } = latestTaskDataRef.current;
                 const newItems = latestItems.filter((i: any) => i && typeof i === 'object' && i.id !== id)
+                setActiveTaskId((cur) => (cur === id ? null : cur))
                 onChange({ title: latestTitle, items: newItems })
             }
 
@@ -3913,13 +3921,23 @@ const BlockRenderer = React.memo(function BlockRenderer({
                         onBlur={onBlur}
                     />
 
+                    <div className="grid grid-cols-1 md:grid-cols-2 landscape:grid-cols-2 gap-x-6 gap-y-2">
                     {items.map((item: any, itemIdx: number) => {
                         if (!item || typeof item !== 'object') return null;
+                        const isEditingItem = activeTaskId === item.id;
+                        const isNewlyAdded = lastAddedIdRef.current === item.id;
     return (
-                            <div key={item.id || itemIdx} className="flex items-center gap-3">
+                            <motion.div
+                                key={item.id || itemIdx}
+                                initial={isNewlyAdded ? { opacity: 0, y: -6, scale: 0.97 } : false}
+                                animate={{ opacity: 1, y: 0, scale: 1 }}
+                                transition={{ duration: 0.18, ease: "easeOut" }}
+                                className="flex items-center gap-3 min-w-0"
+                            >
                                 <button
+                                    type="button"
                                     onClick={() => toggle(item.id)}
-                                    className={`w-5 h-5 rounded flex items-center justify-center transition-colors ${item.checked ? 'bg-zinc-900 border border-zinc-900 text-white dark:bg-white dark:border-white dark:text-zinc-900' : 'border border-muted-foreground/60 bg-transparent'}`}
+                                    className={`w-5 h-5 rounded shrink-0 flex items-center justify-center transition-colors ${item.checked ? 'bg-zinc-900 border border-zinc-900 text-white dark:bg-white dark:border-white dark:text-zinc-900' : 'border border-muted-foreground/60 bg-transparent'}`}
                                 >
                                     {item.checked && <Check className="w-3.5 h-3.5 stroke-[3] text-white dark:text-zinc-900" />}
                                 </button>
@@ -3929,19 +3947,41 @@ const BlockRenderer = React.memo(function BlockRenderer({
                                     onEnter={(currentContent) => insertItemAfter(item.id, currentContent)}
                                     placeholder={lt(language, "Elemento de tarea...", "To-do item...")}
                                     checked={item.checked}
-                                    onFocus={onFocus}
-                                    onBlur={onBlur}
+                                    onFocus={() => {
+                                        setActiveTaskId(item.id);
+                                        onFocus?.();
+                                    }}
+                                    onBlur={() => {
+                                        setActiveTaskId((cur) => (cur === item.id ? null : cur));
+                                        onBlur?.();
+                                    }}
                                 />
-                                <button onClick={() => insertItemAfter(item.id)} className="text-primary hover:text-primary/70 transition-colors mr-1" title={lt(language, "Añadir debajo", "Add item below")}>
-                                    <Plus className="w-5 h-5" />
-                                </button>
-                                <button onClick={() => removeItem(item.id)} className="text-muted-foreground hover:text-red-500">
-                                    <X className="w-4 h-4" />
-                                </button>
-                            </div>
+                                {isEditingItem && (
+                                    <>
+                                        <button
+                                            type="button"
+                                            onMouseDown={(e) => e.preventDefault()}
+                                            onClick={() => insertItemAfter(item.id)}
+                                            className="text-primary hover:text-primary/70 transition-colors mr-1 shrink-0 cursor-pointer"
+                                            title={lt(language, "Añadir debajo", "Add item below")}
+                                        >
+                                            <Plus className="w-5 h-5" />
+                                        </button>
+                                        <button
+                                            type="button"
+                                            onMouseDown={(e) => e.preventDefault()}
+                                            onClick={() => removeItem(item.id)}
+                                            className="text-muted-foreground hover:text-red-500 shrink-0 cursor-pointer"
+                                        >
+                                            <X className="w-4 h-4" />
+                                        </button>
+                                    </>
+                                )}
+                            </motion.div>
                         );
                     })}
-                    <button onClick={addItem} className="text-sm text-primary hover:underline pl-8">
+                    </div>
+                    <button type="button" onClick={addItem} className="text-sm text-primary hover:underline pl-8 cursor-pointer">
                         {lt(language, "+ Añadir elemento", "+ Add Item")}
                     </button>
                 </div>
