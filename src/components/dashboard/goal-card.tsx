@@ -1051,7 +1051,7 @@ export const GoalCard = memo(function GoalCard({ goal }: { goal: Goal }) {
                                 animate={{ scale: 1, y: 0 }}
                                 exit={{ scale: 0.95, y: 15 }}
                                 transition={{ type: "spring", damping: 25, stiffness: 350 }}
-                                className="relative z-10 w-full max-w-lg"
+                                className="relative z-10 w-full max-w-lg md:max-w-3xl"
                                 onClick={(e) => e.stopPropagation()}
                             >
                                 <GlassSurface variant="sheet" className="w-full rounded-3xl">
@@ -1071,7 +1071,8 @@ export const GoalCard = memo(function GoalCard({ goal }: { goal: Goal }) {
                                             </h2>
                                         </div>
 
-                                        <form onSubmit={handleSaveGoalEdit} className="space-y-5">
+                                        <form onSubmit={handleSaveGoalEdit} className="grid grid-cols-1 md:grid-cols-2 gap-5 items-start">
+                                            <div className="space-y-5">
                                             <div>
                                                 <label className="block text-xs font-black uppercase tracking-widest text-muted-foreground mb-2">{t.goalName}</label>
                                                 <input
@@ -1168,7 +1169,9 @@ export const GoalCard = memo(function GoalCard({ goal }: { goal: Goal }) {
                                                     </div>
                                                 </div>
                                             )}
+                                            </div>
 
+                                            <div className="space-y-5">
                                             <div>
                                                 <label className="block text-xs font-black uppercase tracking-widest text-muted-foreground mb-2">{t.descriptionLabel}</label>
                                                 <textarea
@@ -1215,10 +1218,11 @@ export const GoalCard = memo(function GoalCard({ goal }: { goal: Goal }) {
                                                     </div>
                                                 )}
                                             </div>
+                                            </div>
 
                                             <button
                                                 type="submit"
-                                                className="w-full py-4 bg-primary text-white font-bold rounded-2xl hover:opacity-90 transition-all shadow-lg shadow-primary/20 active:scale-[0.98]"
+                                                className="md:col-span-2 w-full py-4 bg-primary text-primary-foreground font-bold rounded-2xl hover:opacity-90 transition-all shadow-lg shadow-primary/20 active:scale-[0.98] cursor-pointer"
                                             >
                                                 {pick(language, { es: "Guardar cambios", en: "Save changes", zh: "保存更改" })}
                                             </button>
