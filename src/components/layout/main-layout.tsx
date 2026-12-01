@@ -848,9 +848,10 @@ export default function Layout({ children }: { children: React.ReactNode }) {
             const st = useStore.getState();
             if (!st.isHydrated) return;
             const res = st.processSalaryAndInactivity();
+            const onBalancePage = typeof window !== "undefined" && window.location.pathname.startsWith("/balance");
             if (res.bossReturned) {
                 setShowBossReturnedModal(true);
-            } else if (st.tourCompleted && !st.salaryOnboardingShown && !st.salaryConfig?.enabled) {
+            } else if (onBalancePage && st.tourCompleted && !st.salaryOnboardingShown && !st.salaryConfig?.enabled) {
                 setShowSalaryModal(true);
             }
         };
@@ -870,13 +871,13 @@ export default function Layout({ children }: { children: React.ReactNode }) {
     }, []);
 
     useEffect(() => {
-        if (tourCompleted && useStore.getState().isHydrated) {
+        if (pathname?.startsWith("/balance") && tourCompleted && useStore.getState().isHydrated) {
             const st = useStore.getState();
             if (!st.salaryOnboardingShown && !st.salaryConfig?.enabled) {
                 setShowSalaryModal(true);
             }
         }
-    }, [tourCompleted]);
+    }, [tourCompleted, pathname]);
 
     // Sesión de Google persistente en web (sin popup; refresh silencioso contra /api/google/token)
     useEffect(() => {
