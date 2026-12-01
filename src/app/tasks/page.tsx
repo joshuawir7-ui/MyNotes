@@ -1432,7 +1432,11 @@ export default function TasksPage() {
                                 transition={{ type: "spring", damping: 25, stiffness: 300 }}
                                 className="relative w-full max-w-lg md:max-w-3xl rounded-3xl"
                             >
-                                <div className="p-6 sm:p-8 flex flex-col max-h-[90vh]">
+                                <div
+                                    ref={creatorScrollContainerRef}
+                                    className={`p-6 sm:p-8 flex flex-col max-h-[90vh] overflow-y-auto scrollbar-hide transition-all duration-300 ${tourStep !== null ? 'pb-80' : ''
+                                        }`}
+                                >
                             <div className="flex justify-between items-center mb-6 flex-shrink-0">
                                 <div className="flex flex-col">
                                     <h3 className="text-2xl font-black tracking-tight">
@@ -1461,11 +1465,6 @@ export default function TasksPage() {
                                 </button>
                             </div>
 
-                            <div
-                                ref={creatorScrollContainerRef}
-                                className={`overflow-y-auto pr-2 scrollbar-hide flex-1 transition-all duration-300 ${tourStep !== null ? 'pb-80' : 'pb-6'
-                                    }`}
-                            >
                                 <form onSubmit={handleCreateHabit} className="flex flex-col gap-6">
                                     <div className="grid grid-cols-1 md:grid-cols-2 gap-6 items-start">
                                         {/* Columna Izquierda */}
@@ -2003,7 +2002,6 @@ export default function TasksPage() {
                                         </div>
                                     </div>
                                 </form>
-                            </div>
                                 </div>
                             </GlassSurface>
                         </div>
