@@ -230,7 +230,7 @@ export default function TasksPage() {
             setShowActiveDaysTooltip(false)
             const timer = setTimeout(() => {
                 setShowActiveDaysTooltip(true)
-            }, 800)
+            }, 7000)
             return () => clearTimeout(timer)
         } else {
             setShowActiveDaysTooltip(false)
@@ -273,63 +273,45 @@ export default function TasksPage() {
                 clearTimeout(t2);
             };
         } else if (tourStep === 7) {
-            // Scroll to bottom of routine creator with repeated checks to account for dynamic animation height changes
             const scrollBottom = () => {
-                if (creatorScrollContainerRef.current) {
-                    creatorScrollContainerRef.current.scrollTo({
-                        top: 9999,
+                const container = creatorScrollContainerRef.current;
+                if (container) {
+                    container.scrollTo({
+                        top: Math.max(0, container.scrollHeight - container.clientHeight),
                         behavior: 'smooth'
                     });
                 }
             };
-            const t1 = setTimeout(scrollBottom, 50);
-            const t2 = setTimeout(scrollBottom, 200);
-            const t3 = setTimeout(scrollBottom, 450);
+            const t1 = setTimeout(scrollBottom, 80);
+            const t2 = setTimeout(scrollBottom, 260);
             return () => {
                 clearTimeout(t1);
                 clearTimeout(t2);
-                clearTimeout(t3);
             };
         }
     }, [tourStep, showActiveDaysTooltip]);
 
     useEffect(() => {
         if (tourStep === 4 && showActiveDaysTooltip) {
-            // Scroll precisely to make the second frequency tooltip visible (aligning its bottom with container bottom + 24px padding)
-            const scrollToTooltip = () => {
+            const scrollToActiveDays = () => {
                 const container = creatorScrollContainerRef.current;
-                const tooltip = activeDaysTooltipRef.current;
-                if (container && tooltip) {
-                    const getAbsoluteOffsetTop = (element: HTMLElement) => {
-                        let top = 0;
-                        let current: HTMLElement | null = element;
-                        while (current) {
-                            top += current.offsetTop;
-                            current = current.offsetParent as HTMLElement | null;
-                        }
-                        return top;
-                    };
-
-                    const containerTop = getAbsoluteOffsetTop(container);
-                    const tooltipTop = getAbsoluteOffsetTop(tooltip);
-                    const offsetTopRelativeToContainer = tooltipTop - containerTop;
-
-                    // The tooltip wrapper div is absolutely positioned and its height collapses to 0. 
-                    // We must read the offsetHeight of its first child (the actual tooltip motion.div) or use a fallback.
-                    const tooltipHeight = (tooltip.firstElementChild as HTMLElement)?.offsetHeight || tooltip.offsetHeight || 320;
-                    const tooltipBottom = offsetTopRelativeToContainer + tooltipHeight;
-                    const targetScrollTop = tooltipBottom - container.clientHeight + 24;
-
+                const target = tourTargetRefs.current['activeDays'] || activeDaysTooltipRef.current;
+                if (container && target) {
+                    const containerRect = container.getBoundingClientRect();
+                    const targetRect = target.getBoundingClientRect();
+                    const desiredTop = container.scrollTop + (targetRect.top - containerRect.top) - 24;
                     container.scrollTo({
-                        top: Math.max(0, targetScrollTop),
+                        top: Math.max(0, desiredTop),
                         behavior: 'smooth'
                     });
                 }
             };
-            setTimeout(scrollToTooltip, 50);
-            setTimeout(scrollToTooltip, 200);
-            setTimeout(scrollToTooltip, 450);
-            setTimeout(scrollToTooltip, 800); // Additional delay to ensure animation has finished settling
+            const t1 = setTimeout(scrollToActiveDays, 80);
+            const t2 = setTimeout(scrollToActiveDays, 260);
+            return () => {
+                clearTimeout(t1);
+                clearTimeout(t2);
+            };
         }
     }, [tourStep, showActiveDaysTooltip]);
 
@@ -1434,7 +1416,7 @@ export default function TasksPage() {
                             >
                                 <div
                                     ref={creatorScrollContainerRef}
-                                    className={`p-6 sm:p-8 flex flex-col max-h-[90vh] overflow-y-auto scrollbar-hide transition-all duration-300 ${tourStep !== null ? 'pb-80' : ''
+                                    className={`p-6 sm:p-8 flex flex-col max-h-[90vh] overflow-y-auto scrollbar-hide transition-all duration-300 ${tourStep !== null && tourStep >= 2 && tourStep <= 6 ? 'pb-80' : ''
                                         }`}
                                 >
                             <div className="flex justify-between items-center mb-6 flex-shrink-0">
@@ -1807,7 +1789,7 @@ export default function TasksPage() {
 
                                             {/* Días Activos */}
                                             {recurrence !== 'Once' && (
-                                                <div className={`space-y-3 relative p-4 rounded-2xl transition-all duration-300
+                                                <div ref={(el) => { tourTargetRefs.current['activeDays'] = el; }} className={`space-y-3 relative p-4 rounded-2xl transition-all duration-300
                                                     ${tourStep === 4 && showActiveDaysTooltip ? 'border-2 border-dashed border-primary neon-glow z-[105]' : 'border-white/5 bg-white/5'
                                                     }`}>
                                                     {recurrence === 'Monthly' ? (
