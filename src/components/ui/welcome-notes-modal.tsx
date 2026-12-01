@@ -1,12 +1,10 @@
 import { motion, AnimatePresence } from "framer-motion"
 import { useState, useEffect, useRef } from "react"
-import { useDeferredBlur } from "@/hooks/use-deferred-blur"
 import { useStore } from "@/lib/store"
 import { pick } from "@/lib/i18n-inline"
 export function WelcomeNotesModal() {
     const language = useStore(state => state.language) || 'en';
     const [isOpen, setIsOpen] = useState(false);
-    const scrimBlur = useDeferredBlur(isOpen);
     const wrapperRef = useRef<HTMLDivElement>(null);
     const cardRef = useRef<HTMLDivElement>(null);
     
@@ -47,11 +45,11 @@ export function WelcomeNotesModal() {
         <AnimatePresence>
             {isOpen && (
                 <motion.div
-                    initial={{ opacity: 0, backdropFilter: "blur(0px)" }}
-                    animate={{ opacity: 1, backdropFilter: scrimBlur ? "blur(10px)" : "blur(0px)" }}
-                    exit={{ opacity: 0, backdropFilter: "blur(0px)" }}
-                    transition={{ duration: 0.45, ease: [0.16, 1, 0.3, 1] }}
-                    className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-black/40"
+                    initial={{ opacity: 0 }}
+                    animate={{ opacity: 1 }}
+                    exit={{ opacity: 0 }}
+                    transition={{ duration: 2.5, ease: [0.16, 1, 0.3, 1] }}
+                    className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-black/40 backdrop-blur-md will-change-[opacity] transform-gpu"
                     onClick={onClose}
                 >
                     <style>{`
@@ -62,11 +60,11 @@ export function WelcomeNotesModal() {
                     `}</style>
                     <motion.div 
                         ref={wrapperRef}
-                        initial={{ scale: 0.94, opacity: 0, y: 16, filter: "blur(12px)" }}
+                        initial={{ scale: 0.96, opacity: 0, y: 12, filter: "blur(8px)" }}
                         animate={{ scale: 1, opacity: 1, y: 0, filter: "blur(0px)" }}
-                        exit={{ scale: 0.94, opacity: 0, y: 16, filter: "blur(12px)" }}
-                        transition={{ duration: 0.45, ease: [0.16, 1, 0.3, 1] }}
-                        className="w-full relative overflow-hidden flex-shrink-0" 
+                        exit={{ scale: 0.96, opacity: 0, y: 12, filter: "blur(8px)" }}
+                        transition={{ duration: 2.5, ease: [0.16, 1, 0.3, 1] }}
+                        className="w-full relative overflow-hidden flex-shrink-0 will-change-[transform,opacity,filter] transform-gpu" 
                         style={{ aspectRatio: '876 / 494', maxWidth: '876px' }}
                         onClick={(e) => e.stopPropagation()}
                     >
@@ -113,7 +111,7 @@ export function WelcomeNotesModal() {
                                 </div>
                                 
                                 <div className="font-handwriting text-[32px] font-bold text-black dark:text-white leading-none">
-                                    {pick(language, { es: "¡Saturno!", en: "Saturn!", zh: "土星！" })}
+                                    {pick(language, { es: "¡Júpiter!", en: "Jupiter!", zh: "木星！" })}
                                 </div>
                                 <div className="font-handwriting text-[18px] text-black dark:text-white max-w-[220px] leading-[1.4] relative pl-3">
                                     <div className="absolute left-0 top-1 bottom-1 w-[1.5px] bg-black/80 dark:bg-white/60"></div>
