@@ -145,6 +145,7 @@ export default function TasksPage() {
     const [isHighPriorityHighlighted, setIsHighPriorityHighlighted] = useState(false)
     const highPrioritySectionRef = useRef<HTMLDivElement>(null)
     const creatorScrollContainerRef = useRef<HTMLDivElement>(null)
+    const tourTargetRefs = useRef<Record<string, HTMLDivElement | null>>({})
     const activeDaysTooltipRef = useRef<HTMLDivElement>(null)
 
     // Group Creator State
@@ -250,11 +251,27 @@ export default function TasksPage() {
     }, [tourStep, nextTourStep, endTour]);
 
     useEffect(() => {
-        if (tourStep === 5) {
-            // Scroll to top of routine creator
-            setTimeout(() => {
-                creatorScrollContainerRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
-            }, 100);
+        if (tourStep !== null && [2, 3, 4, 5, 6].includes(tourStep)) {
+            if (tourStep === 4 && showActiveDaysTooltip) return;
+            const scrollToStep = () => {
+                const container = creatorScrollContainerRef.current;
+                const target = tourTargetRefs.current[String(tourStep)];
+                if (container && target) {
+                    const containerRect = container.getBoundingClientRect();
+                    const targetRect = target.getBoundingClientRect();
+                    const desiredTop = container.scrollTop + (targetRect.top - containerRect.top) - 24;
+                    container.scrollTo({
+                        top: Math.max(0, desiredTop),
+                        behavior: 'smooth'
+                    });
+                }
+            };
+            const t1 = setTimeout(scrollToStep, 120);
+            const t2 = setTimeout(scrollToStep, 320);
+            return () => {
+                clearTimeout(t1);
+                clearTimeout(t2);
+            };
         } else if (tourStep === 7) {
             // Scroll to bottom of routine creator with repeated checks to account for dynamic animation height changes
             const scrollBottom = () => {
@@ -265,11 +282,16 @@ export default function TasksPage() {
                     });
                 }
             };
-            setTimeout(scrollBottom, 50);
-            setTimeout(scrollBottom, 200);
-            setTimeout(scrollBottom, 450);
+            const t1 = setTimeout(scrollBottom, 50);
+            const t2 = setTimeout(scrollBottom, 200);
+            const t3 = setTimeout(scrollBottom, 450);
+            return () => {
+                clearTimeout(t1);
+                clearTimeout(t2);
+                clearTimeout(t3);
+            };
         }
-    }, [tourStep]);
+    }, [tourStep, showActiveDaysTooltip]);
 
     useEffect(() => {
         if (tourStep === 4 && showActiveDaysTooltip) {
@@ -675,12 +697,12 @@ export default function TasksPage() {
                 }
                 @keyframes pulseGreenPurpleBorder {
                     0%, 100% {
-                        border-color: #22c55e; /* Green */
-                        box-shadow: 0 0 15px rgba(34, 197, 94, 0.8);
+                        border-color: #ffffff;
+                        box-shadow: 0 0 14px rgba(255, 255, 255, 0.85), 0 0 4px rgba(0, 0, 0, 0.25);
                     }
                     50% {
-                        border-color: var(--primary);
-                        box-shadow: 0 0 15px color-mix(in srgb, var(--primary) 65%, transparent);
+                        border-color: rgba(255, 255, 255, 0.45);
+                        box-shadow: 0 0 10px rgba(255, 255, 255, 0.35);
                     }
                 }
                 .animate-pulse-green-purple-border {
@@ -1449,7 +1471,7 @@ export default function TasksPage() {
                                         {/* Columna Izquierda */}
                                         <div className="space-y-4">
                                             {/* Título de la rutina */}
-                                            <div className="space-y-2 relative">
+                                            <div ref={(el) => { tourTargetRefs.current['2'] = el; }} className="space-y-2 relative">
                                                 <label className="text-[10px] font-black uppercase tracking-widest text-muted-foreground/60 ml-1">{t.achieveWhat}</label>
                                                 <input
                                                     type="text"
@@ -1567,7 +1589,7 @@ export default function TasksPage() {
                                             </div>
 
                                             {/* Icono */}
-                                            <div className="space-y-2 relative">
+                                            <div ref={(el) => { tourTargetRefs.current['3'] = el; }} className="space-y-2 relative">
                                                 <label className="text-[10px] font-black uppercase tracking-widest text-muted-foreground/60 ml-1">{common.icon || "Icon"}</label>
                                                 <IconPicker
                                                     value={icon}
@@ -1609,7 +1631,7 @@ export default function TasksPage() {
                                             </div>
 
                                             {/* Frecuencia / Recurrencia */}
-                                            <div className="space-y-2 relative">
+                                            <div ref={(el) => { tourTargetRefs.current['4'] = el; }} className="space-y-2 relative">
                                                 <label className="text-[10px] font-black uppercase tracking-widest text-muted-foreground/60 ml-1">{common.frequency || "Frequency"}</label>
                                                 <div className="flex flex-col gap-2">
                                                     <div className="flex gap-2">
@@ -1693,7 +1715,7 @@ export default function TasksPage() {
                                         {/* Columna Derecha */}
                                         <div className="space-y-4">
                                             {/* Importancia */}
-                                            <div className="space-y-2 relative">
+                                            <div ref={(el) => { tourTargetRefs.current['5'] = el; tourTargetRefs.current['6'] = el; }} className="space-y-2 relative">
                                                 <label className="text-[10px] font-black uppercase tracking-widest text-muted-foreground/60 ml-1">{t.importance}</label>
                                                 <div className={`flex gap-3 relative p-1 rounded-xl transition-all duration-300 ${tourStep === 5 ? 'border-2 border-dashed border-red-500 neon-glow-red z-[105]' : ''
                                                     }`}>
