@@ -45,6 +45,7 @@ import { initPerfTier, registerAutoDowngradeToastHandler } from "@/lib/perf-tier
 import { startFrameSampler, markAnimationWindow } from "@/lib/frame-sampler"
 import { useMotionTier } from "@/hooks/use-motion-tier"
 import { initWebAuth } from "@/lib/web-auth"
+import { SalaryIncomeModal, BossReturnedModal } from "@/components/balance/salary-modals"
 
 const isNative = Capacitor.isNativePlatform();
 
@@ -167,6 +168,8 @@ export default function Layout({ children }: { children: React.ReactNode }) {
     const developerMode = useStore(state => state.developerMode ?? false)
     const isMobileLandscape = useIsMobileLandscape()
     const { motionTier } = useMotionTier()
+    const [showSalaryModal, setShowSalaryModal] = useState(false)
+    const [showBossReturnedModal, setShowBossReturnedModal] = useState(false)
 
     useEffect(() => {
         if (typeof document !== 'undefined') {
@@ -836,6 +839,45 @@ export default function Layout({ children }: { children: React.ReactNode }) {
         };
     }, []);
 
+    // Salario automático + "El Jefe ha vuelto" + apertura manual desde Balance
+    useEffect(() => {
+        const openSalary = () => setShowSalaryModal(true);
+        window.addEventListener("mynotes:open-salary-modal", openSalary);
+
+        const runCheck = () => {
+            const st = useStore.getState();
+            if (!st.isHydrated) return;
+            const res = st.processSalaryAndInactivity();
+            if (res.bossReturned) {
+                setShowBossReturnedModal(true);
+            } else if (st.tourCompleted && !st.salaryOnboardingShown && !st.salaryConfig?.enabled) {
+                setShowSalaryModal(true);
+            }
+        };
+
+        if (useStore.getState().isHydrated) {
+            runCheck();
+        } else {
+            const unsub = useStore.subscribe((s) => {
+                if (s.isHydrated) {
+                    unsub();
+                    runCheck();
+                }
+            });
+        }
+
+        return () => window.removeEventListener("mynotes:open-salary-modal", openSalary);
+    }, []);
+
+    useEffect(() => {
+        if (tourCompleted && useStore.getState().isHydrated) {
+            const st = useStore.getState();
+            if (!st.salaryOnboardingShown && !st.salaryConfig?.enabled) {
+                setShowSalaryModal(true);
+            }
+        }
+    }, [tourCompleted]);
+
     // Sesión de Google persistente en web (sin popup; refresh silencioso contra /api/google/token)
     useEffect(() => {
         if (Capacitor.isNativePlatform()) return;
@@ -1037,6 +1079,8 @@ export default function Layout({ children }: { children: React.ReactNode }) {
             <HabitNotificationToast />
             <CelebrationModal />
             <GlassToast />
+            <SalaryIncomeModal isOpen={showSalaryModal} onClose={() => setShowSalaryModal(false)} />
+            <BossReturnedModal isOpen={showBossReturnedModal} onClose={() => setShowBossReturnedModal(false)} />
             <CloudPrompt />
             <SyncConflictDialog />
             <AppSidebar />

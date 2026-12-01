@@ -382,6 +382,7 @@ export default function BalancePage() {
     const [showOnboarding, setShowOnboarding] = useState(false)
 
     useEffect(() => {
+        useStore.getState().markBalanceInteraction()
         setMounted(true)
         setTxDate(new Date().toISOString().split('T')[0])
 
@@ -1322,6 +1323,13 @@ export default function BalancePage() {
                                     className="px-6 py-3 bg-[#242424] hover:bg-[#1a1a1a] text-white font-black text-xs uppercase tracking-wider rounded-2xl transition-all hover:scale-[1.02] active:scale-95 shadow"
                                 >
                                     {pick(language, { es: "Gaste", en: "Spent", zh: "花费" })}
+                                </button>
+                                <button
+                                    onClick={() => window.dispatchEvent(new Event("mynotes:open-salary-modal"))}
+                                    className="px-4 py-3 bg-black/5 dark:bg-white/10 hover:bg-black/10 dark:hover:bg-white/15 text-foreground font-black text-xs uppercase tracking-wider rounded-2xl transition-all hover:scale-[1.02] active:scale-95 cursor-pointer"
+                                    title={pick(language, { es: "Configurar salario automático", en: "Configure automatic salary", zh: "设置自动薪资" })}
+                                >
+                                    {pick(language, { es: "Salario", en: "Salary", zh: "薪资" })}
                                 </button>
                                 <button
                                     onClick={handleResetBalance}

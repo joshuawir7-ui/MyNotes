@@ -1171,6 +1171,15 @@ export type ExpenseNote = {
 };
 
 
+export interface SalaryConfig {
+    enabled: boolean
+    amount: number
+    frequency: 'biweekly' | 'monthly'
+    lastCreditAt?: number
+    nextCreditAt?: number
+    pausedByInactivity?: boolean
+}
+
 export interface Transaction {
     id: string
     date: string // YYYY-MM-DD
@@ -1182,6 +1191,7 @@ export interface Transaction {
     conservationGoalDate?: string // YYYY-MM-DD
     conservationStartBalance?: number
     isRecovered?: boolean
+    isSalary?: boolean
     lastUpdated?: number
 }
 
@@ -1237,6 +1247,11 @@ interface AppState {
     goals: Goal[]
     transactions: Transaction[]
     expenseNotes: ExpenseNote[]
+    salaryConfig?: SalaryConfig
+    lastAppActiveAt?: number
+    lastBalanceInteractionAt?: number
+    salaryOnboardingShown?: boolean
+    bossReturnedDismissedAt?: number
     user: UserState
     language: Language
     currency: string
@@ -1404,6 +1419,12 @@ interface AppState {
     resetPriorityReminderDefaults: () => void
 
     addTransaction: (tx: Omit<Transaction, 'id' | 'lastUpdated'>) => void
+    setSalaryConfig: (cfg: Partial<SalaryConfig>) => void
+    markBalanceInteraction: () => void
+    markSalaryOnboardingShown: () => void
+    dismissBossReturned: () => void
+    reconcileBalanceToAmount: (newAmount: number) => void
+    processSalaryAndInactivity: () => { purgedDays35: boolean; bossReturned: boolean; pausedByMonth: boolean }
     updateTransaction: (id: string, updates: Partial<Transaction>) => void
     deleteTransaction: (id: string) => void
     clearAllTransactions: () => void
@@ -3511,6 +3532,7 @@ export const useStore = create<AppState>()(
                             lastUpdated: Date.now()
                         };
                         const newTransactions = [newTx, ...(state.transactions || [])];
+                        const patchInteraction = { lastBalanceInteractionAt: Date.now() };
                         if (tx.conservationGoalDate) {
                             const newBalance = newTransactions.reduce((sum, t) => {
                                 const amt = Number(t.amount) || 0;
@@ -3596,6 +3618,170 @@ export const useStore = create<AppState>()(
                         };
                     });
                     flushStorage().catch(console.error);
+                },
+
+                setSalaryConfig: (cfg) => {
+                    const now = Date.now();
+                    set((state) => {
+                        const prev: SalaryConfig = state.salaryConfig || { enabled: false, amount: 0, frequency: 'biweekly' };
+                        const nextFreq = cfg.frequency ?? prev.frequency ?? 'biweekly';
+                        const intervalMs = (nextFreq === 'monthly' ? 30 : 15) * 24 * 60 * 60 * 1000;
+                        const nextEnabled = cfg.enabled ?? prev.enabled;
+                        const nextAmount = cfg.amount ?? prev.amount;
+                        const nextCreditAt = nextEnabled && nextAmount > 0
+                            ? (cfg.nextCreditAt ?? prev.nextCreditAt ?? (now + intervalMs))
+                            : undefined;
+                        return {
+                            salaryConfig: {
+                                ...prev,
+                                ...cfg,
+                                frequency: nextFreq,
+                                enabled: nextEnabled && nextAmount > 0,
+                                amount: nextAmount,
+                                nextCreditAt,
+                                pausedByInactivity: false,
+                            },
+                            lastBalanceInteractionAt: now,
+                        };
+                    });
+                    flushStorage().catch(console.error);
+                },
+
+                markBalanceInteraction: () => {
+                    set({ lastBalanceInteractionAt: Date.now() });
+                },
+
+                markSalaryOnboardingShown: () => {
+                    set({ salaryOnboardingShown: true });
+                },
+
+                dismissBossReturned: () => {
+                    const now = Date.now();
+                    set({ bossReturnedDismissedAt: now, lastBalanceInteractionAt: now });
+                },
+
+                reconcileBalanceToAmount: (newAmount) => {
+                    const now = Date.now();
+                    const cleanAmt = Math.round((Number(newAmount) || 0) * 100) / 100;
+                    const todayStr = new Date().toISOString().split('T')[0];
+                    set((state) => {
+                        const newAppointments = state.appointments.filter(a =>
+                            !a.notes?.startsWith('recovery_reminder:') &&
+                            !a.notes?.startsWith('conservation_goal:')
+                        );
+                        const newDeletedItems = { ...(state.deletedItems || {}) };
+                        (state.transactions || []).forEach(tx => {
+                            newDeletedItems[tx.id] = now;
+                        });
+                        const nextTransactions: Transaction[] = cleanAmt > 0 ? [{
+                            id: Math.random().toString(36).substring(7),
+                            date: todayStr,
+                            description: state.language === 'es'
+                                ? 'Balance ajustado'
+                                : state.language === 'zh'
+                                    ? '已调整余额'
+                                    : 'Adjusted balance',
+                            amount: cleanAmt,
+                            type: 'income',
+                            lastUpdated: now,
+                        }] : [];
+                        return {
+                            transactions: nextTransactions,
+                            appointments: newAppointments,
+                            deletedItems: newDeletedItems,
+                            lastBalanceInteractionAt: now,
+                            bossReturnedDismissedAt: now,
+                            salaryConfig: state.salaryConfig
+                                ? { ...state.salaryConfig, pausedByInactivity: false }
+                                : undefined,
+                        };
+                    });
+                    flushStorage().catch(console.error);
+                },
+
+                processSalaryAndInactivity: () => {
+                    const now = Date.now();
+                    const THIRTY_DAYS_MS = 30 * 24 * 60 * 60 * 1000;
+                    const THIRTY_FIVE_DAYS_MS = 35 * 24 * 60 * 60 * 1000;
+                    const THIRTEEN_DAYS_MS = 13 * 24 * 60 * 60 * 1000;
+
+                    const st = get();
+                    const sal = st.salaryConfig;
+                    const hasUsedBalance =
+                        (st.transactions?.length ?? 0) > 0 ||
+                        Boolean(sal?.enabled) ||
+                        Boolean(st.lastBalanceInteractionAt);
+
+                    let purgedDays35 = false;
+                    let pausedByMonth = false;
+                    let nextTransactions = [...(st.transactions || [])];
+                    let nextDeleted = { ...(st.deletedItems || {}) };
+                    let nextSal = sal ? { ...sal } : undefined;
+
+                    // 1. Si no interactuó con Balance durante 35 días: eliminar salario acumulado en los últimos 35 días
+                    if (nextSal?.enabled && st.lastBalanceInteractionAt && (now - st.lastBalanceInteractionAt >= THIRTY_FIVE_DAYS_MS)) {
+                        const cutoff = now - THIRTY_FIVE_DAYS_MS;
+                        const kept: Transaction[] = [];
+                        for (const tx of nextTransactions) {
+                            const txTime = tx.lastUpdated || new Date(tx.date).getTime() || 0;
+                            if (tx.isSalary && txTime >= cutoff) {
+                                nextDeleted[tx.id] = now;
+                                purgedDays35 = true;
+                            } else {
+                                kept.push(tx);
+                            }
+                        }
+                        nextTransactions = kept;
+                        nextSal.pausedByInactivity = true;
+                    }
+
+                    // 2. Si no entró a la app durante un mes (30 días): dejar de acumular salario
+                    if (nextSal?.enabled && st.lastAppActiveAt && (now - st.lastAppActiveAt >= THIRTY_DAYS_MS)) {
+                        nextSal.pausedByInactivity = true;
+                        pausedByMonth = true;
+                    }
+
+                    // 3. Acreditar salario automático si corresponde y no está pausado por inactividad
+                    if (nextSal?.enabled && nextSal.amount > 0 && !nextSal.pausedByInactivity) {
+                        const intervalMs = (nextSal.frequency === 'monthly' ? 30 : 15) * 24 * 60 * 60 * 1000;
+                        let nextAt = nextSal.nextCreditAt ?? ((nextSal.lastCreditAt ?? now) + intervalMs);
+                        let guard = 0;
+                        while (nextAt <= now && guard < 2) {
+                            guard++;
+                            const dStr = new Date(nextAt).toISOString().split('T')[0];
+                            nextTransactions.unshift({
+                                id: Math.random().toString(36).substring(7),
+                                date: dStr,
+                                description: st.language === 'es' ? 'Salario' : st.language === 'zh' ? '薪资' : 'Salary',
+                                amount: nextSal.amount,
+                                type: 'income',
+                                isSalary: true,
+                                lastUpdated: nextAt,
+                            });
+                            nextSal.lastCreditAt = nextAt;
+                            nextAt += intervalMs;
+                        }
+                        nextSal.nextCreditAt = nextAt;
+                    }
+
+                    const inactive13Days =
+                        hasUsedBalance &&
+                        Boolean(st.lastBalanceInteractionAt) &&
+                        (now - (st.lastBalanceInteractionAt || 0) >= THIRTEEN_DAYS_MS);
+                    const alreadyDismissed =
+                        Boolean(st.bossReturnedDismissedAt) &&
+                        (st.bossReturnedDismissedAt || 0) >= (st.lastBalanceInteractionAt || 0);
+
+                    const bossReturned = (purgedDays35 || inactive13Days) && !alreadyDismissed;
+
+                    set({
+                        transactions: nextTransactions,
+                        deletedItems: nextDeleted,
+                        salaryConfig: nextSal,
+                        lastAppActiveAt: now,
+                    });
+
+                    return { purgedDays35, bossReturned, pausedByMonth };
                 },
 
                 clearAllTransactions: () => {
