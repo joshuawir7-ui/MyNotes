@@ -530,34 +530,57 @@ html.perf-no-motion *::after {
 
 /* ===== TIERS (Fuente única de verdad por atributos en <html>) ===== */
 
-/* MEDIO: 1 capa uniforme de blur sin cortes horizontales (más fluida y sin bandas rotas) */
+/* MEDIO: 2 capas progresivas solapadas sin huecos (capa base sólida en la transición para evitar cortes horizontales) */
 html[data-tier="medium"] .nav-glass .bl1,
-html[data-tier="medium"] .nav-glass .bl2,
 html[data-tier="medium"] .nav-glass .bl3 { display: none; }
+html[data-tier="medium"] .nav-glass .bl2 {
+  -webkit-backdrop-filter: blur(6px) saturate(1.15);
+  backdrop-filter: blur(6px) saturate(1.15);
+  -webkit-mask-image: none;
+          mask-image: none;
+}
 html[data-tier="medium"] .nav-glass .bl4 {
-  -webkit-mask-image: none;
-  mask-image: none;
-  -webkit-backdrop-filter: blur(14px) saturate(1.25);
-  backdrop-filter: blur(14px) saturate(1.25);
+  -webkit-backdrop-filter: blur(16px) saturate(1.35);
+  backdrop-filter: blur(16px) saturate(1.35);
+  -webkit-mask-image: linear-gradient(to bottom, transparent 14%, #000 72%, #000 100%);
+          mask-image: linear-gradient(to bottom, transparent 14%, #000 72%, #000 100%);
 }
-html[data-tier="medium"] .glass--bar-top .g2,
-html[data-tier="medium"] .glass--bar-top .g3 { display: none; }
+html[data-tier="medium"] .glass .g2 { display: none; }
+html[data-tier="medium"] .glass--bar-top .g3 {
+  -webkit-backdrop-filter: blur(6px) saturate(1.15);
+  backdrop-filter: blur(6px) saturate(1.15);
+  -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 78%, transparent 100%);
+          mask-image: linear-gradient(to bottom, #000 0%, #000 78%, transparent 100%);
+}
 html[data-tier="medium"] .glass--bar-top .g1 {
-  -webkit-backdrop-filter: blur(14px) saturate(1.2);
-  backdrop-filter: blur(14px) saturate(1.2);
-  -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 72%, transparent 100%);
-          mask-image: linear-gradient(to bottom, #000 0%, #000 72%, transparent 100%);
+  -webkit-backdrop-filter: blur(18px) saturate(1.3);
+  backdrop-filter: blur(18px) saturate(1.3);
+  -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 38%, transparent 82%);
+          mask-image: linear-gradient(to bottom, #000 0%, #000 38%, transparent 82%);
 }
-html[data-tier="medium"] .glass--sheet .g1,
-html[data-tier="medium"] .glass--sheet .g2,
-html[data-tier="medium"] .glass--sheet-action .g1,
-html[data-tier="medium"] .glass--sheet-action .g2 { display: none; }
-html[data-tier="medium"] .glass--sheet .g3,
+html[data-tier="medium"] .glass--sheet .g1 {
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+  -webkit-mask-image: linear-gradient(to bottom, #000 0px, #000 68px, transparent 100px);
+          mask-image: linear-gradient(to bottom, #000 0px, #000 68px, transparent 100px);
+}
+html[data-tier="medium"] .glass--sheet .g3 {
+  -webkit-backdrop-filter: blur(20px) saturate(1.3);
+  backdrop-filter: blur(20px) saturate(1.3);
+  -webkit-mask-image: linear-gradient(to bottom, transparent 16px, #000 68px, #000 100%);
+          mask-image: linear-gradient(to bottom, transparent 16px, #000 68px, #000 100%);
+}
+html[data-tier="medium"] .glass--sheet-action .g1 {
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+  -webkit-mask-image: linear-gradient(to bottom, #000 0px, #000 64px, transparent 96px);
+          mask-image: linear-gradient(to bottom, #000 0px, #000 64px, transparent 96px);
+}
 html[data-tier="medium"] .glass--sheet-action .g3 {
-  -webkit-mask-image: none;
-  mask-image: none;
-  -webkit-backdrop-filter: blur(18px) saturate(1.25);
-  backdrop-filter: blur(18px) saturate(1.25);
+  -webkit-backdrop-filter: blur(20px) saturate(1.3);
+  backdrop-filter: blur(20px) saturate(1.3);
+  -webkit-mask-image: linear-gradient(to bottom, transparent 16px, #000 64px, #000 100%);
+          mask-image: linear-gradient(to bottom, transparent 16px, #000 64px, #000 100%);
 }
 
 /* BAJO: 1 capa de 12px sin máscara en barra inferior; sin backdrop-filter en hojas/cabeceras */
