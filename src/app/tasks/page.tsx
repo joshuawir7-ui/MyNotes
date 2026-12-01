@@ -662,8 +662,8 @@ export default function TasksPage() {
                 }
                 @keyframes pulsePurpleGreen {
                     0%, 100% {
-                        background-color: #7f0df2; /* Purple */
-                        box-shadow: 0 0 10px rgba(127, 13, 242, 0.5);
+                        background-color: var(--primary);
+                        box-shadow: 0 0 10px color-mix(in srgb, var(--primary) 45%, transparent);
                     }
                     50% {
                         background-color: #22c55e; /* Green */
@@ -679,15 +679,15 @@ export default function TasksPage() {
                         box-shadow: 0 0 15px rgba(34, 197, 94, 0.8);
                     }
                     50% {
-                        border-color: #a855f7; /* Purple */
-                        box-shadow: 0 0 15px rgba(168, 85, 247, 0.8);
+                        border-color: var(--primary);
+                        box-shadow: 0 0 15px color-mix(in srgb, var(--primary) 65%, transparent);
                     }
                 }
                 .animate-pulse-green-purple-border {
                     animation: pulseGreenPurpleBorder 1.5s infinite ease-in-out !important;
                 }
                 .neon-glow {
-                    box-shadow: 0 0 15px rgba(168, 85, 247, 0.4), inset 0 0 15px rgba(168, 85, 247, 0.2);
+                    box-shadow: 0 0 15px color-mix(in srgb, var(--primary) 35%, transparent), inset 0 0 15px color-mix(in srgb, var(--primary) 18%, transparent);
                 }
                 .neon-glow-red {
                     box-shadow: 0 0 15px rgba(239, 68, 68, 0.4), inset 0 0 15px rgba(239, 68, 68, 0.2);
@@ -1463,9 +1463,9 @@ export default function TasksPage() {
                                                     {isMounted && tourStep === 2 && (
                                                         <div className="absolute top-full left-0 right-0 z-[110] mt-2">
                                                             <TourTooltip arrowDirection="up">
-                                                                <svg className="absolute bottom-full left-[10%] h-6 w-4 overflow-visible pointer-events-none">
-                                                                    <path d="M 8 24 L 8 0" stroke="#8b5cf6" strokeWidth="2.5" strokeDasharray="3 3" fill="none" />
-                                                                    <path d="M 4 6 L 8 0 L 12 6" stroke="#8b5cf6" strokeWidth="2.5" fill="none" />
+                                                                <svg className="absolute bottom-full left-[10%] h-6 w-4 overflow-visible pointer-events-none text-primary">
+                                                                    <path d="M 8 24 L 8 0" stroke="currentColor" strokeWidth="2.5" strokeDasharray="3 3" fill="none" />
+                                                                    <path d="M 4 6 L 8 0 L 12 6" stroke="currentColor" strokeWidth="2.5" fill="none" />
                                                                 </svg>
                                                                 <p className="text-zinc-800 dark:text-zinc-200 text-sm font-semibold leading-relaxed">
                                                                     {language === 'es' ? (
@@ -1583,9 +1583,9 @@ export default function TasksPage() {
                                                     {isMounted && tourStep === 3 && !isIconPickerOpen && (
                                                         <div className="absolute top-full left-0 right-0 z-[110] mt-2">
                                                             <TourTooltip arrowDirection="up">
-                                                                <svg className="absolute bottom-full left-[20%] h-8 w-16 overflow-visible pointer-events-none">
-                                                                    <path d="M 40 32 L 40 12 L 0 12" stroke="#8b5cf6" strokeWidth="2.5" strokeDasharray="3 3" fill="none" />
-                                                                    <path d="M 6 7 L 0 12 L 6 17" stroke="#8b5cf6" strokeWidth="2.5" fill="none" />
+                                                                <svg className="absolute bottom-full left-[20%] h-8 w-16 overflow-visible pointer-events-none text-primary">
+                                                                    <path d="M 40 32 L 40 12 L 0 12" stroke="currentColor" strokeWidth="2.5" strokeDasharray="3 3" fill="none" />
+                                                                    <path d="M 6 7 L 0 12 L 6 17" stroke="currentColor" strokeWidth="2.5" fill="none" />
                                                                 </svg>
                                                                 <p className="text-zinc-800 dark:text-zinc-200 text-sm font-bold leading-relaxed">
                                                                     {lt(language, "Opcional", "Optional")}
@@ -1661,9 +1661,9 @@ export default function TasksPage() {
                                                     {isMounted && tourStep === 4 && !isFrequencySelectOpen && (
                                                         <div className="absolute top-full left-0 right-0 z-[110] mt-2">
                                                             <TourTooltip arrowDirection="up">
-                                                                <svg className="absolute bottom-full left-[15%] h-8 w-4 overflow-visible pointer-events-none">
-                                                                    <path d="M 8 32 L 8 0" stroke="#8b5cf6" strokeWidth="2.5" fill="none" />
-                                                                    <path d="M 4 6 L 8 0 L 12 6" stroke="#8b5cf6" strokeWidth="2.5" fill="none" />
+                                                                <svg className="absolute bottom-full left-[15%] h-8 w-4 overflow-visible pointer-events-none text-primary">
+                                                                    <path d="M 8 32 L 8 0" stroke="currentColor" strokeWidth="2.5" fill="none" />
+                                                                    <path d="M 4 6 L 8 0 L 12 6" stroke="currentColor" strokeWidth="2.5" fill="none" />
                                                                 </svg>
                                                                 <p className="text-zinc-800 dark:text-zinc-200 text-sm font-semibold leading-relaxed">
                                                                     {language === 'es' ? (
@@ -1787,7 +1787,7 @@ export default function TasksPage() {
                                             {/* Días Activos */}
                                             {recurrence !== 'Once' && (
                                                 <div className={`space-y-3 relative p-4 rounded-2xl transition-all duration-300
-                                                    ${tourStep === 4 && showActiveDaysTooltip ? 'border-2 border-dashed border-purple-500 neon-glow z-[105]' : 'border-white/5 bg-white/5'
+                                                    ${tourStep === 4 && showActiveDaysTooltip ? 'border-2 border-dashed border-primary neon-glow z-[105]' : 'border-white/5 bg-white/5'
                                                     }`}>
                                                     {recurrence === 'Monthly' ? (
                                                         <div className="grid grid-cols-7 gap-1">
@@ -1860,7 +1860,7 @@ export default function TasksPage() {
                                                                     <p className="text-zinc-800 dark:text-zinc-200 text-sm font-semibold leading-relaxed">
                                                                         {language === 'es' ? (
                                                                             <>
-                                                                                <span className="font-bold text-black dark:text-white">Elige la frecuencia</span> con la que quieres hacer esa <span className="font-bold text-black dark:text-white">tarea o hábito</span>: todos los días, una vez a la semana o ciertos días de la semana (los días morados representan cuándo estará activo tu hábito).
+                                                                                <span className="font-bold text-black dark:text-white">Elige la frecuencia</span> con la que quieres hacer esa <span className="font-bold text-black dark:text-white">tarea o hábito</span>: todos los días, una vez a la semana o ciertos días de la semana (los días resaltados representan cuándo estará activo tu hábito).
                                                                             </>
                                                                         ) : language === 'zh' ? (
                                                                             <>
@@ -1868,7 +1868,7 @@ export default function TasksPage() {
                                                                             </>
                                                                         ) : (
                                                                             <>
-                                                                                <span className="font-bold text-black dark:text-white">Choose the frequency</span> you want for this <span className="font-bold text-black dark:text-white">task or habit</span>: every day, once a week, or certain days of the week; the purple days are when your habit will be active
+                                                                                <span className="font-bold text-black dark:text-white">Choose the frequency</span> you want for this <span className="font-bold text-black dark:text-white">task or habit</span>: every day, once a week, or certain days of the week; the highlighted days are when your habit will be active
                                                                             </>
                                                                         )}
                                                                     </p>
@@ -2087,7 +2087,7 @@ export default function TasksPage() {
                                 nextTourStep()
                             }
                         }}
-                        className="fixed bottom-[calc(84px+var(--app-inset-bottom,0px))] md:bottom-10 left-4 right-4 md:left-auto md:right-10 mx-auto md:mx-0 w-[92%] max-w-sm z-[100] cursor-pointer bg-gradient-to-r from-purple-700 to-indigo-800 hover:from-purple-600 hover:to-indigo-700 text-white p-5 rounded-3xl shadow-[0_15px_40px_rgba(124,58,237,0.4)] border border-purple-500/20 flex flex-col gap-2 select-none will-change-[transform,opacity,filter]"
+                        className="fixed bottom-[calc(84px+var(--app-inset-bottom,0px))] md:bottom-10 left-4 right-4 md:left-auto md:right-10 mx-auto md:mx-0 w-[92%] max-w-sm z-[100] cursor-pointer bg-primary text-primary-foreground hover:opacity-95 p-5 rounded-3xl shadow-2xl border border-black/10 dark:border-white/15 flex flex-col gap-2 select-none will-change-[transform,opacity,filter]"
                     >
                         <p className="text-sm font-semibold leading-relaxed text-center px-2 py-1">
                             {tourStep === 8 && (

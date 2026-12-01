@@ -997,28 +997,30 @@ export const GoalCard = memo(function GoalCard({ goal }: { goal: Goal }) {
             </div>
 
             {/* Full screen Image Lightbox Overlay */}
-            {activeOverlayImage && (
+            {activeOverlayImage && typeof document !== 'undefined' && createPortal(
                 <div
                     onClick={() => setActiveOverlayImage(null)}
-                    className={`fixed inset-0 z-[100] flex items-center justify-center p-4 bg-black/90 ${overlayBlur ? "backdrop-blur-md" : ""} animate-in fade-in duration-200`}
+                    className="fixed inset-0 z-[99999] flex items-center justify-center p-4 bg-black/75 backdrop-blur-xl animate-in fade-in duration-200"
                 >
                     <button
+                        type="button"
                         onClick={() => setActiveOverlayImage(null)}
-                        className="absolute top-6 right-6 p-2 text-white/70 hover:text-white bg-white/10 hover:bg-white/20 rounded-full transition-all"
+                        className="absolute top-6 right-6 p-2.5 text-white/80 hover:text-white bg-white/15 hover:bg-white/25 rounded-full transition-all cursor-pointer"
                     >
                         <X className="w-6 h-6" />
                     </button>
                     <div
-                        className="relative max-w-4xl max-h-[85vh] rounded-2xl overflow-hidden shadow-2xl border border-white/10"
+                        className="relative max-w-4xl max-h-[85vh] rounded-2xl overflow-hidden shadow-2xl border border-black/10 dark:border-white/15 bg-white dark:bg-zinc-950 flex items-center justify-center p-2"
                         onClick={(e) => e.stopPropagation()}
                     >
                         <LocalImage
                             src={activeOverlayImage}
                             alt="Preview"
-                            className="w-full h-auto max-h-[85vh] object-contain"
+                            className="w-full h-auto max-h-[82vh] object-contain rounded-xl"
                         />
                     </div>
-                </div>
+                </div>,
+                document.body
             )}
 
             {/* Confirmation Dialog for budget reset */}

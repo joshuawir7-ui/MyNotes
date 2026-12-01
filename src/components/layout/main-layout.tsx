@@ -118,7 +118,11 @@ const TourArrow = ({ targetId, startRef }: { targetId: string, startRef: React.R
     if (!path) return null;
 
     return (
-        <svg className="fixed inset-0 pointer-events-none z-[10000] w-full h-full">
+        <svg
+            className={`fixed inset-0 pointer-events-none z-[10000] w-full h-full ${
+                useStore.getState().appColor === 'purple' ? 'text-[#8b5cf6]' : 'text-zinc-900 dark:text-white'
+            }`}
+        >
             <defs>
                 <marker
                     id="arrowhead"
@@ -129,12 +133,12 @@ const TourArrow = ({ targetId, startRef }: { targetId: string, startRef: React.R
                     orient="auto"
                     markerUnits="strokeWidth"
                 >
-                    <path d="M0,0 L0,6 L9,3 Z" fill="#8b5cf6" />
+                    <path d="M0,0 L0,6 L9,3 Z" fill="currentColor" />
                 </marker>
             </defs>
             <path
                 d={path}
-                stroke="#8b5cf6"
+                stroke="currentColor"
                 strokeWidth="3"
                 strokeDasharray="6 6"
                 fill="none"
