@@ -2091,27 +2091,27 @@ export default function TasksPage() {
                         }}
                         className="fixed bottom-[calc(84px+var(--app-inset-bottom,0px))] md:bottom-10 left-4 right-4 md:left-auto md:right-10 mx-auto md:mx-0 w-[92%] max-w-sm z-[100] cursor-pointer bg-primary text-primary-foreground hover:opacity-95 p-5 rounded-3xl shadow-2xl border border-black/10 dark:border-white/15 flex flex-col gap-2 select-none will-change-[transform,opacity,filter]"
                     >
-                        <p className="text-sm font-semibold leading-relaxed text-center px-2 py-1">
+                        <p className="text-sm font-semibold leading-relaxed text-center px-2 py-1 text-primary-foreground">
                             {tourStep === 8 && (
                                 language === 'es'
-                                    ? <>Puedes marcar tu nuevo hábito como <span className="font-extrabold text-white underline decoration-white/50">completado para que ¡lo pruebes!</span></>
+                                    ? <>Puedes marcar tu nuevo hábito como <span className="font-extrabold text-primary-foreground underline decoration-current/50">completado para que ¡lo pruebes!</span></>
                                     : language === 'zh'
-                                        ? <>你可以将新习惯标记为<span className="font-extrabold text-white underline decoration-white/50">已完成，快来试试吧！</span></>
-                                        : <>You can mark your new habit as <span className="font-extrabold text-white underline decoration-white/50">completed to test it out!</span></>
+                                        ? <>你可以将新习惯标记为<span className="font-extrabold text-primary-foreground underline decoration-current/50">已完成，快来试试吧！</span></>
+                                        : <>You can mark your new habit as <span className="font-extrabold text-primary-foreground underline decoration-current/50">completed to test it out!</span></>
                             )}
                             {tourStep === 9 && (
                                 language === 'es'
-                                    ? <>Recuerda que dependiendo de la frecuencia se reiniciará, <span className="font-extrabold text-white underline decoration-white/50">¡no olvides volver mañana!</span></>
+                                    ? <>Recuerda que dependiendo de la frecuencia se reiniciará, <span className="font-extrabold text-primary-foreground underline decoration-current/50">¡no olvides volver mañana!</span></>
                                     : language === 'zh'
-                                        ? <>习惯会根据设定的频率自动重置，<span className="font-extrabold text-white underline decoration-white/50">别忘了明天再来！</span></>
-                                        : <>Remember that depending on the frequency it will reset, <span className="font-extrabold text-white underline decoration-white/50">don't forget to return tomorrow!</span></>
+                                        ? <>习惯会根据设定的频率自动重置，<span className="font-extrabold text-primary-foreground underline decoration-current/50">别忘了明天再来！</span></>
+                                        : <>Remember that depending on the frequency it will reset, <span className="font-extrabold text-primary-foreground underline decoration-current/50">don't forget to return tomorrow!</span></>
                             )}
                             {tourStep === 10 && (
                                 language === 'es'
-                                    ? <>Te recomendamos probar las <span className="font-extrabold text-white underline decoration-white/50">Notas</span>; ¡aparecen incluso como <span className="font-extrabold text-white underline decoration-white/50">widgets!</span></>
+                                    ? <>Te recomendamos probar las <span className="font-extrabold text-primary-foreground underline decoration-current/50">Notas</span>; ¡aparecen incluso como <span className="font-extrabold text-primary-foreground underline decoration-current/50">widgets!</span></>
                                     : language === 'zh'
-                                        ? <>推荐你试试<span className="font-extrabold text-white underline decoration-white/50">笔记功能</span>；它们甚至可以作为<span className="font-extrabold text-white underline decoration-white/50">桌面小组件</span>显示！</>
-                                        : <>We recommend you <span className="font-extrabold text-white underline decoration-white/50">try Notes</span>; they even appear as <span className="font-extrabold text-white underline decoration-white/50">widgets!</span></>
+                                        ? <>推荐你试试<span className="font-extrabold text-primary-foreground underline decoration-current/50">笔记功能</span>；它们甚至可以作为<span className="font-extrabold text-primary-foreground underline decoration-current/50">桌面小组件</span>显示！</>
+                                        : <>We recommend you <span className="font-extrabold text-primary-foreground underline decoration-current/50">try Notes</span>; they even appear as <span className="font-extrabold text-primary-foreground underline decoration-current/50">widgets!</span></>
                             )}
                         </p>
                     </motion.div>

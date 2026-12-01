@@ -23,7 +23,7 @@ function ReflectedMoneyInput({
 }) {
     return (
         <div className="relative flex flex-col items-center w-56 sm:w-64">
-            <div className="w-full h-11 rounded-xl bg-zinc-300/85 dark:bg-zinc-800/95 border border-black/10 dark:border-white/15 flex items-center overflow-hidden shadow-sm">
+            <div className="w-full h-11 rounded-xl bg-zinc-300/90 dark:bg-zinc-800/95 flex items-center overflow-hidden">
                 <input
                     type="number"
                     min="0"
@@ -39,10 +39,10 @@ function ReflectedMoneyInput({
                     {currency}
                 </span>
             </div>
-            {/* Reflejo fino debajo del campo (gradiente ligero sin backdrop-filter ni blur pesado) */}
+            {/* Reflejo continuo debajo del campo (mismo ancho y esquinas redondeadas, sin coste GPU) */}
             <div
                 aria-hidden="true"
-                className="w-[96%] h-3 mt-0.5 rounded-b-xl pointer-events-none bg-gradient-to-b from-zinc-400/35 via-zinc-400/10 to-transparent dark:from-white/15 dark:via-white/5 dark:to-transparent"
+                className="w-full h-4 -mt-[1px] rounded-xl pointer-events-none bg-gradient-to-b from-zinc-300/75 via-zinc-300/25 to-transparent dark:from-zinc-700/45 dark:via-zinc-700/15 dark:to-transparent"
             />
         </div>
     )

@@ -166,6 +166,7 @@ export default function Layout({ children }: { children: React.ReactNode }) {
     const customFonts = useStore(state => state.customFonts || []);
 
     const developerMode = useStore(state => state.developerMode ?? false)
+    const showPerfHud = useStore(state => state.showPerfHud ?? true)
     const isMobileLandscape = useIsMobileLandscape()
     const { motionTier } = useMotionTier()
     const [showSalaryModal, setShowSalaryModal] = useState(false)
@@ -842,7 +843,9 @@ export default function Layout({ children }: { children: React.ReactNode }) {
     // Salario automático + "El Jefe ha vuelto" + apertura manual desde Balance
     useEffect(() => {
         const openSalary = () => setShowSalaryModal(true);
+        const openBoss = () => setShowBossReturnedModal(true);
         window.addEventListener("mynotes:open-salary-modal", openSalary);
+        window.addEventListener("mynotes:open-boss-modal", openBoss);
 
         const runCheck = () => {
             const st = useStore.getState();
@@ -867,7 +870,10 @@ export default function Layout({ children }: { children: React.ReactNode }) {
             });
         }
 
-        return () => window.removeEventListener("mynotes:open-salary-modal", openSalary);
+        return () => {
+            window.removeEventListener("mynotes:open-salary-modal", openSalary);
+            window.removeEventListener("mynotes:open-boss-modal", openBoss);
+        };
     }, []);
 
     useEffect(() => {
@@ -1132,8 +1138,8 @@ export default function Layout({ children }: { children: React.ReactNode }) {
                 onClose={() => setIsPerfModalOpen(false)}
             />
 
-            {/* Perf HUD: solo con Modo Desarrollador (coste cero si está apagado: ni se descarga el chunk) */}
-            {developerMode && <PerfHud />}
+            {/* Perf HUD: solo con Modo Desarrollador y showPerfHud activo */}
+            {developerMode && showPerfHud && <PerfHud />}
         </div>
         </MotionConfig>
     )

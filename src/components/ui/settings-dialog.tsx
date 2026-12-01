@@ -529,6 +529,8 @@ export function SettingsDialog() {
     const setPerformanceMode = useStore(state => state.setPerformanceMode)
     const developerMode = useStore(state => state.developerMode ?? false)
     const setDeveloperMode = useStore(state => state.setDeveloperMode)
+    const showPerfHud = useStore(state => state.showPerfHud ?? true)
+    const setShowPerfHud = useStore(state => state.setShowPerfHud)
     const googleUser = useStore(state => state.googleUser)
     const setGoogleUser = useStore(state => state.setGoogleUser)
     const googleSessionExpired = useStore(state => state.googleSessionExpired)
@@ -2215,6 +2217,77 @@ export function SettingsDialog() {
                                                     {lt(language, "Iniciar guía interactiva", "Start interactive guide")}
                                                 </button>
                                             </div>
+
+                                            {/* Mostrar / Ocultar PERF HUD */}
+                                            <div
+                                                onClick={() => setShowPerfHud && setShowPerfHud(!showPerfHud)}
+                                                className="flex items-center justify-between p-4 glass-card rounded-2xl cursor-pointer hover:bg-black/10 dark:hover:bg-white/10 transition-all duration-300"
+                                            >
+                                                <div className="flex items-center gap-3">
+                                                    <div className="shrink-0 text-emerald-500 dark:text-emerald-400">
+                                                        <Gauge className="w-5 h-5" />
+                                                    </div>
+                                                    <div>
+                                                        <p className="font-bold text-sm">{lt(language, "Mostrar PERF HUD", "Show PERF HUD")}</p>
+                                                        <p className="text-xs text-muted-foreground">
+                                                            {lt(language, "Panel flotante de rendimiento", "Floating performance overlay")}
+                                                        </p>
+                                                    </div>
+                                                </div>
+                                                <div className={`w-12 h-7 flex items-center rounded-full p-1 transition-colors shrink-0 ${
+                                                    showPerfHud ? 'bg-black dark:bg-white' : 'bg-zinc-300 dark:bg-zinc-700'
+                                                }`}>
+                                                    <div className={`w-5 h-5 rounded-full transition-transform ${
+                                                        showPerfHud ? 'bg-white dark:bg-zinc-900 translate-x-5' : 'bg-white translate-x-0'
+                                                    }`} />
+                                                </div>
+                                            </div>
+
+                                            {/* Simular El Jefe ha llegado */}
+                                            <motion.div
+                                                onClick={() => {
+                                                    setIsOpen(false);
+                                                    window.dispatchEvent(new Event('mynotes:open-boss-modal'));
+                                                }}
+                                                whileHover="hover"
+                                                whileTap="tap"
+                                                className="flex items-center justify-between p-4 glass-card rounded-2xl cursor-pointer hover:bg-black/10 dark:hover:bg-white/10 transition-all duration-300"
+                                            >
+                                                <div className="flex items-center gap-3">
+                                                    <div className="shrink-0 text-amber-500 dark:text-amber-400">
+                                                        <Zap className="w-5 h-5" />
+                                                    </div>
+                                                    <div>
+                                                        <p className="font-bold text-sm">{lt(language, "Probar: El Jefe ha llegado", "Test: The Boss Returned")}</p>
+                                                        <p className="text-xs text-muted-foreground">{lt(language, "Simular aviso de regreso tras 13+ días", "Simulate 13+ days return prompt")}</p>
+                                                    </div>
+                                                </div>
+                                            </motion.div>
+
+                                            {/* Simular primera vez en Balance (Ingreso Salarial) */}
+                                            <motion.div
+                                                onClick={() => {
+                                                    useStore.setState({ salaryOnboardingShown: false });
+                                                    setIsOpen(false);
+                                                    router.push('/balance');
+                                                    setTimeout(() => {
+                                                        window.dispatchEvent(new Event('mynotes:open-salary-modal'));
+                                                    }, 150);
+                                                }}
+                                                whileHover="hover"
+                                                whileTap="tap"
+                                                className="flex items-center justify-between p-4 glass-card rounded-2xl cursor-pointer hover:bg-black/10 dark:hover:bg-white/10 transition-all duration-300 md:col-span-2"
+                                            >
+                                                <div className="flex items-center gap-3">
+                                                    <div className="shrink-0 text-violet-500 dark:text-violet-400">
+                                                        <Zap className="w-5 h-5" />
+                                                    </div>
+                                                    <div>
+                                                        <p className="font-bold text-sm">{lt(language, "Simular primera vez en Balance", "Simulate first time in Balance")}</p>
+                                                        <p className="text-xs text-muted-foreground">{lt(language, "Abrir aviso inicial de Ingreso Salarial", "Open initial Salary Income modal")}</p>
+                                                    </div>
+                                                </div>
+                                            </motion.div>
                                         </div>
                                     )}
                                 </div>

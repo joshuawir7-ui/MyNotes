@@ -1277,6 +1277,8 @@ interface AppState {
     cloudRestoreProgress: { done: number; total: number } | null
     developerMode?: boolean
     setDeveloperMode?: (active: boolean) => void
+    showPerfHud?: boolean
+    setShowPerfHud?: (show: boolean) => void
     toast: { message: string; type: 'success' | 'error' | 'info' | 'warning' } | null
     showToast: (message: string, type?: 'success' | 'error' | 'info' | 'warning') => void
     clearToast: () => void
@@ -2543,6 +2545,8 @@ export const useStore = create<AppState>()(
                 },
                 developerMode: false,
                 setDeveloperMode: (active: boolean) => set({ developerMode: active }),
+                showPerfHud: true,
+                setShowPerfHud: (show: boolean) => set({ showPerfHud: show }),
                 noteFontFamily: 'default',
                 customFonts: [],
                 setNoteFontFamily: (fontFamily: string) => {
