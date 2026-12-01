@@ -291,6 +291,29 @@ const WalletHistoryList = ({
 
 export default function BalancePage() {
     const language = useStore(state => state.language) || 'en'
+    const [showSalaryHint, setShowSalaryHint] = useState(false)
+
+    useEffect(() => {
+        const triggerHint = () => {
+            try {
+                sessionStorage.removeItem("mynotes:show-salary-hint")
+            } catch { }
+            setShowSalaryHint(true)
+        }
+        try {
+            if (sessionStorage.getItem("mynotes:show-salary-hint") === "1") {
+                triggerHint()
+            }
+        } catch { }
+        window.addEventListener("mynotes:salary-modal-closed", triggerHint)
+        return () => window.removeEventListener("mynotes:salary-modal-closed", triggerHint)
+    }, [])
+
+    useEffect(() => {
+        if (!showSalaryHint) return
+        const timer = setTimeout(() => setShowSalaryHint(false), 7000)
+        return () => clearTimeout(timer)
+    }, [showSalaryHint])
     const currency = useStore(state => state.currency) || (language === 'zh' ? '¥' : '$')
     const setCurrency = useStore(state => state.setCurrency)
     const rawTransactions = useStore(useShallow(state => state.transactions ?? []))
@@ -1324,13 +1347,41 @@ export default function BalancePage() {
                                 >
                                     {pick(language, { es: "Gaste", en: "Spent", zh: "花费" })}
                                 </button>
-                                <button
-                                    onClick={() => window.dispatchEvent(new Event("mynotes:open-salary-modal"))}
-                                    className="px-4 py-3 bg-black/5 dark:bg-white/10 hover:bg-black/10 dark:hover:bg-white/15 text-foreground font-black text-xs uppercase tracking-wider rounded-2xl transition-all hover:scale-[1.02] active:scale-95 cursor-pointer"
-                                    title={pick(language, { es: "Configurar salario automático", en: "Configure automatic salary", zh: "设置自动薪资" })}
-                                >
-                                    {pick(language, { es: "Salario", en: "Salary", zh: "薪资" })}
-                                </button>
+                                <div className="relative flex items-center justify-center">
+                                    {showSalaryHint && (
+                                        <div
+                                            onClick={() => setShowSalaryHint(false)}
+                                            className="absolute bottom-full left-1/2 -translate-x-1/2 mb-3 z-50 w-52 px-4 py-3 rounded-2xl bg-white dark:bg-zinc-900 text-zinc-900 dark:text-white border border-zinc-200 dark:border-white/15 shadow-[0_14px_34px_rgba(0,0,0,0.18)] text-center text-xs leading-snug cursor-pointer select-none animate-in fade-in zoom-in-95 duration-200"
+                                        >
+                                            <div>
+                                                {pick(language, {
+                                                    es: "Aquí puedes configurar tu",
+                                                    en: "Here you can configure your",
+                                                    zh: "您可以在这里设置您的"
+                                                })}
+                                            </div>
+                                            <div className="font-black text-sm mt-0.5">
+                                                {pick(language, { es: "salario", en: "salary", zh: "薪资" })}
+                                            </div>
+                                            <div className="absolute top-full left-1/2 -translate-x-1/2 -mt-[7px] w-3.5 h-3.5 rotate-45 bg-white dark:bg-zinc-900 border-r border-b border-zinc-200 dark:border-white/15" />
+                                        </div>
+                                    )}
+                                    <button
+                                        onClick={() => {
+                                            setShowSalaryHint(false)
+                                            window.dispatchEvent(new Event("mynotes:open-salary-modal"))
+                                        }}
+                                        className="w-11 h-11 bg-black/5 dark:bg-white/10 hover:bg-black/10 dark:hover:bg-white/15 text-foreground rounded-2xl transition-all hover:scale-[1.04] active:scale-95 cursor-pointer flex items-center justify-center shrink-0"
+                                        title={pick(language, { es: "Configurar salario automático", en: "Configure automatic salary", zh: "设置自动薪资" })}
+                                    >
+                                        <span
+                                            className="text-2xl leading-none select-none"
+                                            style={{ fontFamily: 'var(--font-dancing-script), cursive' }}
+                                        >
+                                            S
+                                        </span>
+                                    </button>
+                                </div>
                                 <button
                                     onClick={handleResetBalance}
                                     className="p-3 text-zinc-950 dark:text-white hover:text-zinc-700 dark:hover:text-zinc-300 hover:bg-black/5 dark:hover:bg-white/5 rounded-2xl transition-all hover:scale-110 active:scale-95 shrink-0 flex items-center justify-center"

@@ -1079,7 +1079,16 @@ export default function Layout({ children }: { children: React.ReactNode }) {
             <HabitNotificationToast />
             <CelebrationModal />
             <GlassToast />
-            <SalaryIncomeModal isOpen={showSalaryModal} onClose={() => setShowSalaryModal(false)} />
+            <SalaryIncomeModal
+                isOpen={showSalaryModal}
+                onClose={() => {
+                    setShowSalaryModal(false)
+                    try {
+                        sessionStorage.setItem("mynotes:show-salary-hint", "1")
+                    } catch { }
+                    window.dispatchEvent(new Event("mynotes:salary-modal-closed"))
+                }}
+            />
             <BossReturnedModal isOpen={showBossReturnedModal} onClose={() => setShowBossReturnedModal(false)} />
             <CloudPrompt />
             <SyncConflictDialog />
