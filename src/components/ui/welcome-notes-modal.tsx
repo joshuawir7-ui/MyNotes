@@ -43,32 +43,33 @@ export function WelcomeNotesModal() {
         };
     }, [isOpen]);
 
-    if (!isOpen) return null;
-
     return (
         <AnimatePresence>
-            <motion.div
-                initial={{ opacity: 0 }}
-                animate={{ opacity: 1 }}
-                exit={{ opacity: 0 }}
-                className={`fixed inset-0 z-[100] flex items-center justify-center p-4 bg-black/40 ${scrimBlur ? "backdrop-blur-sm" : ""}`}
-                onClick={onClose}
-            >
-                <style>{`
-                    @import url('https://fonts.googleapis.com/css2?family=Dancing+Script:wght@500;700&display=swap');
-                    .font-handwriting {
-                        font-family: 'Dancing Script', cursive;
-                    }
-                `}</style>
-                <motion.div 
-                    ref={wrapperRef}
-                    initial={{ scale: 0.95, opacity: 0, y: 20 }}
-                    animate={{ scale: 1, opacity: 1, y: 0 }}
-                    exit={{ scale: 0.95, opacity: 0, y: 20 }}
-                    className="w-full relative overflow-hidden flex-shrink-0" 
-                    style={{ aspectRatio: '876 / 494', maxWidth: '876px' }}
-                    onClick={(e) => e.stopPropagation()}
+            {isOpen && (
+                <motion.div
+                    initial={{ opacity: 0, backdropFilter: "blur(0px)" }}
+                    animate={{ opacity: 1, backdropFilter: scrimBlur ? "blur(10px)" : "blur(0px)" }}
+                    exit={{ opacity: 0, backdropFilter: "blur(0px)" }}
+                    transition={{ duration: 0.45, ease: [0.16, 1, 0.3, 1] }}
+                    className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-black/40"
+                    onClick={onClose}
                 >
+                    <style>{`
+                        @import url('https://fonts.googleapis.com/css2?family=Dancing+Script:wght@500;700&display=swap');
+                        .font-handwriting {
+                            font-family: 'Dancing Script', cursive;
+                        }
+                    `}</style>
+                    <motion.div 
+                        ref={wrapperRef}
+                        initial={{ scale: 0.94, opacity: 0, y: 16, filter: "blur(12px)" }}
+                        animate={{ scale: 1, opacity: 1, y: 0, filter: "blur(0px)" }}
+                        exit={{ scale: 0.94, opacity: 0, y: 16, filter: "blur(12px)" }}
+                        transition={{ duration: 0.45, ease: [0.16, 1, 0.3, 1] }}
+                        className="w-full relative overflow-hidden flex-shrink-0" 
+                        style={{ aspectRatio: '876 / 494', maxWidth: '876px' }}
+                        onClick={(e) => e.stopPropagation()}
+                    >
                     <div
                         ref={cardRef}
                         className="bg-white dark:bg-[#121212] rounded-[32px] px-[48px] py-[40px] flex flex-row w-[876px] h-[494px] absolute top-0 left-0 shadow-[0_20px_60px_rgba(0,0,0,0.15)] items-stretch border border-zinc-100 dark:border-zinc-800 gap-[48px] overflow-hidden origin-top-left"
@@ -144,6 +145,7 @@ export function WelcomeNotesModal() {
                 </div>
                 </motion.div>
             </motion.div>
+            )}
         </AnimatePresence>
     )
 }
