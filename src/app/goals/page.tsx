@@ -173,7 +173,7 @@ export default function GoalsPage() {
                                 animate={{ opacity: 1, scale: 1, y: 0 }}
                                 exit={{ opacity: 0, scale: 0.97, y: 12 }}
                                 transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
-                                className="relative z-10 w-full max-w-lg md:max-w-3xl will-change-[transform,opacity]"
+                                className="relative z-10 w-full max-w-lg md:max-w-3xl"
                                 onClick={(e) => e.stopPropagation()}
                             >
                                 <GlassSurface variant="sheet" className="w-full rounded-3xl">

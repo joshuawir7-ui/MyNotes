@@ -1286,7 +1286,7 @@ export function SettingsDialog() {
                                 animate={{ opacity: 1, scale: 1, y: 0 }}
                                 exit={{ opacity: 0, scale: 0.97, y: 12 }}
                                 transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
-                                className="relative w-full max-w-sm md:max-w-4xl rounded-[2rem] will-change-[transform,opacity]"
+                                className="relative w-full max-w-sm md:max-w-4xl rounded-[2rem]"
                             >
                                 <div
                                     data-settings-scroll
