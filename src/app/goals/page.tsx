@@ -167,12 +167,12 @@ export default function GoalsPage() {
                                 onClick={() => setIsCreating(false)}
                             />
 
-                            {/* Modal Panel */}
+                            {/* Modal Panel: animates ONLY transform (scale, y), NO opacity on panel */}
                             <motion.div
-                                initial={{ opacity: 0, scale: 0.97, y: 12 }}
-                                animate={{ opacity: 1, scale: 1, y: 0 }}
-                                exit={{ opacity: 0, scale: 0.97, y: 12 }}
-                                transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
+                                initial={{ scale: 0.95, y: 15 }}
+                                animate={{ scale: 1, y: 0 }}
+                                exit={{ scale: 0.95, y: 15 }}
+                                transition={{ type: "spring", damping: 25, stiffness: 350 }}
                                 className="relative z-10 w-full max-w-lg md:max-w-3xl"
                                 onClick={(e) => e.stopPropagation()}
                             >
