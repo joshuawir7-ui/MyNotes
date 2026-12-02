@@ -1408,10 +1408,10 @@ export default function TasksPage() {
                             <GlassSurface
                                 as={motion.div}
                                 variant="sheet"
-                                initial={{ y: 20, scale: 0.95 }}
-                                animate={{ y: 0, scale: 1 }}
-                                exit={{ y: 20, scale: 0.95 }}
-                                transition={{ type: "spring", damping: 25, stiffness: 300 }}
+                                initial={{ y: 24 }}
+                                animate={{ y: 0 }}
+                                exit={{ y: 24 }}
+                                transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
                                 className="relative w-full max-w-lg md:max-w-3xl rounded-3xl"
                             >
                                 <div

@@ -444,29 +444,25 @@ html.perf-no-motion *::after {
   box-shadow:inset 0 1px 0 rgba(255,255,255,.06); }
 .dark .glass-field{ background:rgba(255,255,255,.08); border-color:rgba(255,255,255,.12); }
 
-/* ---------- SHEET: más blanco y denso para modales grandes (Nueva Meta, Ajustes, Gane, Gasto) ---------- */
+/* ---------- SHEET: Glassmorphism uniforme y nítido para modales grandes (Nueva Meta, Ajustes, Hábitos) ---------- */
 .glass--sheet{ box-shadow:0 24px 60px rgba(20,24,40,.22), 0 6px 18px rgba(20,24,40,.10); }
-.glass--sheet .g1{ -webkit-backdrop-filter:blur(8px); backdrop-filter:blur(8px);
-  -webkit-mask-image:linear-gradient(to bottom,#000 0px,#000 20px,transparent 44px);
-          mask-image:linear-gradient(to bottom,#000 0px,#000 20px,transparent 44px); }
-.glass--sheet .g2{ -webkit-backdrop-filter:blur(16px); backdrop-filter:blur(16px);
-  -webkit-mask-image:linear-gradient(to bottom,transparent 16px,#000 36px,#000 58px,transparent 84px);
-          mask-image:linear-gradient(to bottom,transparent 16px,#000 36px,#000 58px,transparent 84px); }
-.glass--sheet .g3{ -webkit-backdrop-filter:blur(26px) saturate(1.5); backdrop-filter:blur(26px) saturate(1.5);
-  -webkit-mask-image:linear-gradient(to bottom,transparent 50px,#000 88px,#000 100%);
-          mask-image:linear-gradient(to bottom,transparent 50px,#000 88px,#000 100%); }
-.glass--sheet .tint{ background:linear-gradient(to bottom,
-  rgba(255,255,255,.78) 0px, rgba(255,255,255,.88) 88px, rgba(255,255,255,.95) 100%); }
-.glass--sheet .rim{ border:none; box-shadow:none;
-  background:linear-gradient(to bottom, rgba(255,255,255,.28), rgba(255,255,255,0) 35%); }
+.glass--sheet .g1,
+.glass--sheet .g2{ display:none; }
+.glass--sheet .g3{ -webkit-backdrop-filter:blur(26px) saturate(1.55); backdrop-filter:blur(26px) saturate(1.55);
+  -webkit-mask-image:none;
+          mask-image:none; }
+.glass--sheet .tint{ background:linear-gradient(160deg,
+  rgba(255,255,255,.72) 0%, rgba(255,255,255,.62) 100%); }
+.glass--sheet .rim{ border:1px solid rgba(255,255,255,.65); box-shadow:inset 0 1px 0 rgba(255,255,255,.85);
+  background:linear-gradient(to bottom, rgba(255,255,255,.22), rgba(255,255,255,0) 35%); }
 .dark .glass--sheet{ box-shadow:0 24px 60px rgba(0,0,0,.65), 0 6px 18px rgba(0,0,0,.40); }
-.dark .glass--sheet .g1{ -webkit-backdrop-filter:blur(8px) saturate(0); backdrop-filter:blur(8px) saturate(0); }
-.dark .glass--sheet .g2{ -webkit-backdrop-filter:blur(16px) saturate(0); backdrop-filter:blur(16px) saturate(0); }
-.dark .glass--sheet .g3{ -webkit-backdrop-filter:blur(26px) saturate(0); backdrop-filter:blur(26px) saturate(0); }
-.dark .glass--sheet .tint{ background:linear-gradient(to bottom,
-  rgba(18,18,18,.80) 0px, rgba(14,14,14,.88) 88px, rgba(10,10,10,.95) 100%); }
-.dark .glass--sheet .rim{ border:none; box-shadow:none;
-  background:linear-gradient(to bottom, rgba(255,255,255,.05), rgba(255,255,255,0) 35%); }
+.dark .glass--sheet .g1,
+.dark .glass--sheet .g2{ display:none; }
+.dark .glass--sheet .g3{ -webkit-backdrop-filter:blur(26px) saturate(1.25); backdrop-filter:blur(26px) saturate(1.25); }
+.dark .glass--sheet .tint{ background:linear-gradient(160deg,
+  rgba(24,24,28,.74) 0%, rgba(14,14,18,.68) 100%); }
+.dark .glass--sheet .rim{ border:1px solid rgba(255,255,255,.14); box-shadow:inset 0 1px 0 rgba(255,255,255,.12);
+  background:linear-gradient(to bottom, rgba(255,255,255,.06), rgba(255,255,255,0) 35%); }
 
 /* ---------- SHEET-ACTION: 3 capas principales de blur concentradas en la franja superior (~0px a 90px) ---------- */
 .glass--sheet-action{ box-shadow:0 -12px 44px rgba(20,24,40,.16), 0 20px 50px rgba(20,24,40,.18); }

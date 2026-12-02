@@ -1282,12 +1282,11 @@ export function SettingsDialog() {
                             <GlassSurface
                                 as={motion.div}
                                 variant="sheet"
-                                initial={{ scale: 0.95, y: 20 }}
-                                animate={{ scale: 1, y: 0 }}
-                                exit={{ scale: 0.95, y: 20 }}
-                                transition={{ type: "spring", damping: 26, stiffness: 360, mass: 0.7 }}
+                                initial={{ y: 24 }}
+                                animate={{ y: 0 }}
+                                exit={{ y: 24 }}
+                                transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
                                 className="relative w-full max-w-sm md:max-w-4xl rounded-[2rem]"
-                                style={{ contain: 'layout paint' }}
                             >
                                 <div
                                     data-settings-scroll

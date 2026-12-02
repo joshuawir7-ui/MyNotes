@@ -1049,10 +1049,10 @@ export const GoalCard = memo(function GoalCard({ goal }: { goal: Goal }) {
                                 onClick={() => setIsEditingGoal(false)}
                             />
                             <motion.div
-                                initial={{ scale: 0.95, y: 15 }}
-                                animate={{ scale: 1, y: 0 }}
-                                exit={{ scale: 0.95, y: 15 }}
-                                transition={{ type: "spring", damping: 25, stiffness: 350 }}
+                                initial={{ y: 24 }}
+                                animate={{ y: 0 }}
+                                exit={{ y: 24 }}
+                                transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
                                 className="relative z-10 w-full max-w-lg md:max-w-3xl"
                                 onClick={(e) => e.stopPropagation()}
                             >
