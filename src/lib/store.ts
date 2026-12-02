@@ -3306,16 +3306,17 @@ export const useStore = create<AppState>()(
                             let newStreak = task.streak || 0;
 
                             // Determinar desde qué fecha evaluar días perdidos para este hábito (hasta ayer inclusive)
+                            // Nota: lastMissedCheckDate y lastProcessedDate guardan el `today` en que se corrió el check
+                            // (cuando solo se había evaluado hasta `today - 1`), por lo que en la siguiente corrida
+                            // se debe empezar a evaluar DESDE esa misma fecha sin sumarle +1 día.
                             let anchorDate: Date | null = null;
                             if (task.lastMissedCheckDate) {
                                 anchorDate = parseYmd(task.lastMissedCheckDate);
-                                anchorDate.setDate(anchorDate.getDate() + 1);
                             } else if (task.lostDaysResetDate) {
                                 anchorDate = parseYmd(task.lostDaysResetDate);
                                 anchorDate.setDate(anchorDate.getDate() + 1);
                             } else if (state.lastProcessedDate && state.lastProcessedDate < today) {
                                 anchorDate = parseYmd(state.lastProcessedDate);
-                                anchorDate.setDate(anchorDate.getDate() + 1);
                             } else {
                                 // Hábito sin lastMissedCheckDate previo (ej. recién restaurado o afectado por el bug anterior)
                                 const pastCompleted = completedDates.filter(d => typeof d === 'string' && d <= yesterday).sort();

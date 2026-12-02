@@ -1397,6 +1397,7 @@ export default function TasksPage() {
                                 initial={{ opacity: 0 }}
                                 animate={{ opacity: 1 }}
                                 exit={{ opacity: 0 }}
+                                transition={{ duration: 0.18 }}
                                 onClick={() => {
                                     setShowCreator(false)
                                     if (tourStep !== null) {
@@ -1408,11 +1409,11 @@ export default function TasksPage() {
                             <GlassSurface
                                 as={motion.div}
                                 variant="sheet"
-                                initial={{ y: 20, scale: 0.95 }}
-                                animate={{ y: 0, scale: 1 }}
-                                exit={{ y: 20, scale: 0.95 }}
-                                transition={{ type: "spring", damping: 25, stiffness: 300 }}
-                                className="relative w-full max-w-lg md:max-w-3xl rounded-3xl"
+                                initial={{ opacity: 0, y: 12, scale: 0.97 }}
+                                animate={{ opacity: 1, y: 0, scale: 1 }}
+                                exit={{ opacity: 0, y: 12, scale: 0.97 }}
+                                transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
+                                className="relative w-full max-w-lg md:max-w-3xl rounded-3xl will-change-[transform,opacity]"
                             >
                                 <div
                                     ref={creatorScrollContainerRef}
