@@ -71,13 +71,25 @@ export function SyncConflictDialog() {
                         </h2>
                     </div>
 
-                    <p className="text-sm text-zinc-600 dark:text-zinc-400 mb-6 mt-2 leading-relaxed">
+                    <p className="text-sm text-zinc-600 dark:text-zinc-400 mb-4 mt-2 leading-relaxed">
                         {pick(language, {
-                            es: "Ambas versiones tienen cambios recientes. ¿Cuál versión deseas conservar?",
-                            en: "Both versions have recent changes. Which version do you want to keep?",
-                            zh: "两个版本都有最近的更改。您想保留哪个版本？"
+                            es: "Se detectaron cambios diferentes entre tu dispositivo (Offline) y Google Drive (Nube). Elige con qué versión deseas quedarte:",
+                            en: "Different changes were detected between this device (Offline) and Google Drive (Cloud). Choose which version to keep:",
+                            zh: "检测到此设备（离线）与 Google 云端硬盘（云端）存在不同更改。请选择要保留的版本："
                         })}
                     </p>
+
+                    {syncConflict.conflictingTitles && syncConflict.conflictingTitles.length > 0 && (
+                        <div className="mb-4 px-3 py-2 rounded-xl bg-amber-50 dark:bg-amber-500/10 border border-amber-200/80 dark:border-amber-500/20 text-xs text-amber-800 dark:text-amber-300">
+                            <span className="font-bold">
+                                {pick(language, { es: "Elementos en conflicto: ", en: "Conflicting items: ", zh: "冲突项目：" })}
+                            </span>
+                            {syncConflict.conflictingTitles.join(", ")}
+                            {(syncConflict.conflictingCount || 0) > syncConflict.conflictingTitles.length
+                                ? ` (+${(syncConflict.conflictingCount || 0) - syncConflict.conflictingTitles.length})`
+                                : ""}
+                        </div>
+                    )}
 
                     <div className="flex flex-col gap-3">
                         {/* Local Option */}
@@ -91,9 +103,16 @@ export function SyncConflictDialog() {
                                     <Smartphone className="w-5 h-5" />
                                 </div>
                                 <div className="flex-1">
-                                    <h3 className="font-semibold text-zinc-900 dark:text-white group-hover:text-violet-700 dark:group-hover:text-violet-300 transition-colors">
-                                        {pick(language, { es: "Este dispositivo (Local)", en: "This device (Local)", zh: "此设备（本地）" })}
-                                    </h3>
+                                    <div className="flex items-center justify-between gap-2">
+                                        <h3 className="font-semibold text-zinc-900 dark:text-white group-hover:text-violet-700 dark:group-hover:text-violet-300 transition-colors">
+                                            {pick(language, { es: "Offline / Local (Subir a la nube)", en: "Offline / Local (Upload to Cloud)", zh: "离线 / 本地（上传到云端）" })}
+                                        </h3>
+                                        {syncConflict.localTimestamp > syncConflict.remoteTimestamp && (
+                                            <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-300 shrink-0">
+                                                {pick(language, { es: "Más reciente", en: "Newer", zh: "最新" })}
+                                            </span>
+                                        )}
+                                    </div>
                                     <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-1">
                                         {pick(language, { es: "Modificado: ", en: "Modified: ", zh: "修改时间：" })} 
                                         <span className="font-medium text-zinc-700 dark:text-zinc-300">
@@ -123,9 +142,16 @@ export function SyncConflictDialog() {
                                     <Cloud className="w-5 h-5" />
                                 </div>
                                 <div className="flex-1">
-                                    <h3 className="font-semibold text-zinc-900 dark:text-white group-hover:text-blue-700 dark:group-hover:text-blue-300 transition-colors">
-                                        {pick(language, { es: "Google Drive (Nube)", en: "Google Drive (Cloud)", zh: "Google 云端硬盘（云端）" })}
-                                    </h3>
+                                    <div className="flex items-center justify-between gap-2">
+                                        <h3 className="font-semibold text-zinc-900 dark:text-white group-hover:text-blue-700 dark:group-hover:text-blue-300 transition-colors">
+                                            {pick(language, { es: "Google Drive (Restaurar Nube)", en: "Google Drive (Restore Cloud)", zh: "Google 云端硬盘（恢复云端）" })}
+                                        </h3>
+                                        {syncConflict.remoteTimestamp > syncConflict.localTimestamp && (
+                                            <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-300 shrink-0">
+                                                {pick(language, { es: "Más reciente", en: "Newer", zh: "最新" })}
+                                            </span>
+                                        )}
+                                    </div>
                                     <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-1">
                                         {pick(language, { es: "Modificado: ", en: "Modified: ", zh: "修改时间：" })}
                                         <span className="font-medium text-zinc-700 dark:text-zinc-300">

@@ -480,6 +480,12 @@ export function NoteEditor({ note, onClose }: NoteEditorProps) {
     }, [blocks, title, note.id])
 
     const handleSave = async (isAuto = false) => {
+        if (isAuto) {
+            const changed =
+                title !== lastSavedValuesRef.current.title ||
+                JSON.stringify(blocks) !== JSON.stringify(lastSavedValuesRef.current.blocks)
+            if (!changed) return
+        }
         if (!isAuto) setIsSaving(true)
 
         updateNote(note.id, title, blocks)

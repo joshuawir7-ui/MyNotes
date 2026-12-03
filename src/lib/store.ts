@@ -60,7 +60,7 @@ if (isNative) {
 }
 
 import { Filesystem, Directory, Encoding } from '@capacitor/filesystem'
-import { mergeBackupData, sanitizeDataForDriveUpload, shouldEarlyExit } from './sync-logic'
+import { detectSyncConflicts, mergeBackupData, sanitizeDataForDriveUpload, shouldEarlyExit } from './sync-logic'
 import { getOrCreateBackupFolderStructure, getTargetSubfolderId, moveDriveFile, organizeLooseDriveFiles } from './drive-folder-manager'
 
 const writeDebounces: Record<string, any> = {};
@@ -1290,6 +1290,8 @@ interface AppState {
         fileId: string,
         localTimestamp: number,
         remoteTimestamp: number,
+        conflictingTitles?: string[],
+        conflictingCount?: number,
     } | null
     resolveSyncConflict: (keepLocal: boolean) => Promise<void>
 
@@ -4150,7 +4152,11 @@ export const useStore = create<AppState>()(
                     if (isNative) WidgetSync.stopTaskGroupReminder().catch(console.error);
                 },
 
-                setGoogleUser: (user) => set({ googleUser: user, googleSessionExpired: false }),
+                setGoogleUser: (user) => set(
+                    user
+                        ? { googleUser: user, googleSessionExpired: false }
+                        : { googleUser: null, googleSessionExpired: false, lastCloudSync: undefined, lastSyncedMd5: undefined, syncConflict: null }
+                ),
 
                 downloadAttachment: async (noteId: string, blockId: string) => {
                     const state = get();
@@ -4197,9 +4203,9 @@ export const useStore = create<AppState>()(
 
                     try {
                         const chosenData = keepLocal ? conflict.localData : conflict.remoteData;
-                        const newTimestamp = Date.now();
-                        const chosenNotes = chosenData.notes ? stripLargePayloads(chosenData.notes) : [];
-                        const dataToUpload = { ...chosenData, notes: chosenNotes, lastUpdated: newTimestamp };
+                        const newTimestamp = keepLocal
+                            ? Math.max(Date.now(), (conflict.remoteTimestamp || 0) + 1)
+                            : (conflict.remoteTimestamp || Date.now());
 
                         // Apply chosen data to local state
                         await saveAllNotesToDisk(chosenData.notes || []);
@@ -4224,24 +4230,20 @@ export const useStore = create<AppState>()(
                             areTasksLoaded: true
                         });
 
-                        // Upload chosen version to Drive
-                        const updateRes = await fetchWithTimeout(
-                            `https://www.googleapis.com/upload/drive/v3/files/${conflict.fileId}?uploadType=media`,
-                            {
-                                method: 'PATCH',
-                                headers: {
-                                    Authorization: `Bearer ${conflictToken}`,
-                                    'Content-Type': 'application/json'
-                                },
-                                body: JSON.stringify(dataToUpload)
+                        if (keepLocal) {
+                            const sanitizedUpload = sanitizeDataForDriveUpload({
+                                ...chosenData,
+                                notes: stripLargePayloads(chosenData.notes || []),
+                                lastUpdated: newTimestamp
+                            });
+                            const updateRes = await patchBackupToDrive(conflictToken, conflict.fileId, sanitizedUpload, newTimestamp);
+                            if (!updateRes.ok) {
+                                const errBody = await updateRes.text().catch(() => 'Unknown error');
+                                throw new Error(`Conflict resolve upload failed (${updateRes.status}): ${errBody}`);
                             }
-                        );
-
-                        if (!updateRes.ok) {
-                            const errBody = await updateRes.text().catch(() => 'Unknown error');
-                            throw new Error(`Conflict resolve upload failed (${updateRes.status}): ${errBody}`);
                         }
 
+                        isCloudSyncDirty = false;
                         set({
                             isSyncingCloud: false,
                             ...syncStamp()
@@ -4706,6 +4708,25 @@ export const useStore = create<AppState>()(
 
                         const prevDriveIds = new Set<string>();
                         collectDriveIds(diskNotes, freshState.goals || [], diskTasks, prevDriveIds);
+
+                        const lastSyncedAtMs = freshState.lastCloudSync ? (Date.parse(freshState.lastCloudSync) || 0) : 0;
+                        const conflictInfo = detectSyncConflicts(localDataToMerge, driveData, lastSyncedAtMs);
+                        if (conflictInfo.hasConflict) {
+                            console.log(`[Sync] Conflicto detectado (${conflictInfo.conflictingCount} elementos) -> solicitando decisión al usuario.`);
+                            set({
+                                isSyncingCloud: false,
+                                syncConflict: {
+                                    localData: localDataToMerge,
+                                    remoteData: driveData,
+                                    fileId: existingFile.id,
+                                    localTimestamp: conflictInfo.latestLocalModified || localLastUpdated,
+                                    remoteTimestamp: conflictInfo.latestRemoteModified || driveLastUpdated,
+                                    conflictingTitles: conflictInfo.conflictingTitles,
+                                    conflictingCount: conflictInfo.conflictingCount
+                                }
+                            });
+                            return false;
+                        }
 
                         const { merged, changedLocal, changedRemote } = mergeBackupData(localDataToMerge, driveData, useLocalForConflicts);
 

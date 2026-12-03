@@ -59,6 +59,18 @@ export const itemHasContent = (item: any): boolean => {
     return true;
 };
 
+/** Obtiene la marca de tiempo más fiable de modificación de un ítem (lastUpdated o createdAt). */
+export const getItemModifiedTime = (item: any): number => {
+    if (!item) return 0;
+    const lu = Number(item.lastUpdated);
+    if (Number.isFinite(lu) && lu > 0) return lu;
+    if (item.createdAt) {
+        const parsed = typeof item.createdAt === 'number' ? item.createdAt : Date.parse(String(item.createdAt));
+        if (Number.isFinite(parsed) && parsed > 0) return parsed;
+    }
+    return 0;
+};
+
 /**
  * Fusiona dos listas de elementos (tasks, goals, etc.) calculando si hubo cambios
  * locales (remoto aportó algo más nuevo) o remotos (local tiene algo más nuevo que subir).
@@ -92,8 +104,8 @@ export const mergeListsWithDiff = <T extends SyncableItem>(
         const remoteItem = remoteMap.get(id);
         const delTime = deletes[id] || 0;
 
-        const localTime = localItem?.lastUpdated || 0;
-        const remoteTime = remoteItem?.lastUpdated || 0;
+        const localTime = getItemModifiedTime(localItem);
+        const remoteTime = getItemModifiedTime(remoteItem);
 
         const localTombstoned = localItem ? (delTime > 0 && localTime <= delTime) : true;
         const remoteTombstoned = remoteItem ? (delTime > 0 && remoteTime <= delTime) : true;
@@ -561,4 +573,103 @@ export const shouldEarlyExit = (input: {
     if (localLastUpdated !== remoteLastUpdated) return false;
     if (remoteMd5 && localMd5 && remoteMd5 !== localMd5) return false;
     return true;
+};
+
+export interface SyncConflictDetection {
+    hasConflict: boolean;
+    conflictingTitles: string[];
+    conflictingCount: number;
+    latestLocalModified: number;
+    latestRemoteModified: number;
+}
+
+const stripVolatileForCompare = (item: any, kind: 'note' | 'task' | 'goal' | 'expense'): any => {
+    if (!item || typeof item !== 'object') return item;
+    const { lastUpdated, lastMissedCheckDate, ...rest } = item;
+    if (kind === 'note' && Array.isArray(rest.blocks)) {
+        return {
+            ...rest,
+            blocks: rest.blocks.map(normalizeBlockForDrive)
+        };
+    }
+    return rest;
+};
+
+/**
+ * Detecta conflictos reales antes de sobrescribir datos:
+ * - Si un mismo ítem difiere en contenido entre Local y Nube:
+ *   1) Ambos fueron modificados independientemente tras el último sync (`localTime > lastSyncedAt && remoteTime > lastSyncedAt`), O
+ *   2) Tienen la misma marca de tiempo (empate / sin timestamp), O
+ *   3) Es una reconexión sin sync previo (`lastSyncedAt === 0`) donde la versión local sobrescribiría una versión diferente en la nube (`localTime >= remoteTime`).
+ * Si solo la nube es más reciente (`remoteTime > localTime` y local no fue modificado tras el último sync), NO hay conflicto y se restaura la versión más reciente automáticamente.
+ */
+export const detectSyncConflicts = (
+    local: SyncBackupData,
+    remote: SyncBackupData,
+    lastSyncedAt: number = 0
+): SyncConflictDetection => {
+    const deletes = mergeDeletedItemsWithDiff(local.deletedItems, remote.deletedItems).merged;
+    const conflictingTitles: string[] = [];
+    let conflictingCount = 0;
+    let latestLocalModified = local.lastUpdated || 0;
+    let latestRemoteModified = remote.lastUpdated || 0;
+
+    const inspectCollection = (
+        localArr: any[] | undefined,
+        remoteArr: any[] | undefined,
+        kind: 'note' | 'task' | 'goal' | 'expense'
+    ) => {
+        const localMap = new Map<string, any>();
+        for (const it of localArr || []) if (it && it.id) localMap.set(it.id, it);
+        const remoteMap = new Map<string, any>();
+        for (const it of remoteArr || []) if (it && it.id) remoteMap.set(it.id, it);
+
+        localMap.forEach((localItem, id) => {
+            const remoteItem = remoteMap.get(id);
+            if (!remoteItem) return;
+
+            const delTime = deletes[id] || 0;
+            const localTime = getItemModifiedTime(localItem);
+            const remoteTime = getItemModifiedTime(remoteItem);
+
+            if (localTime > latestLocalModified) latestLocalModified = localTime;
+            if (remoteTime > latestRemoteModified) latestRemoteModified = remoteTime;
+
+            if (delTime > 0 && (localTime <= delTime || remoteTime <= delTime)) return;
+            if (!itemHasContent(localItem) || !itemHasContent(remoteItem)) return;
+
+            const localNorm = stripVolatileForCompare(localItem, kind);
+            const remoteNorm = stripVolatileForCompare(remoteItem, kind);
+            if (JSON.stringify(localNorm) === JSON.stringify(remoteNorm)) return;
+
+            const bothModifiedSinceSync = lastSyncedAt > 0 && localTime > lastSyncedAt && remoteTime > lastSyncedAt;
+            const tiedTimestamps = localTime === remoteTime;
+            const reconnectLocalWouldOverwrite = lastSyncedAt === 0 && localTime >= remoteTime;
+
+            if (bothModifiedSinceSync || tiedTimestamps || reconnectLocalWouldOverwrite) {
+                conflictingCount += 1;
+                const label = typeof localItem.title === 'string' && localItem.title.trim()
+                    ? localItem.title.trim()
+                    : typeof remoteItem.title === 'string' && remoteItem.title.trim()
+                        ? remoteItem.title.trim()
+                        : '';
+                if (label && conflictingTitles.length < 5 && !conflictingTitles.includes(label)) {
+                    conflictingTitles.push(label);
+                }
+            }
+        });
+    };
+
+    inspectCollection(local.notes, remote.notes, 'note');
+    inspectCollection(local.tasks, remote.tasks, 'task');
+    inspectCollection(local.goals, remote.goals, 'goal');
+    inspectCollection(local.expenseNotes, remote.expenseNotes, 'expense');
+
+    return {
+        hasConflict: conflictingCount > 0,
+        conflictingTitles,
+        conflictingCount,
+        latestLocalModified,
+        latestRemoteModified
+    };
 };
