@@ -516,7 +516,8 @@ export function NoteEditor({ note, onClose }: NoteEditorProps) {
         const newBlock: NoteBlock = {
             id: Math.random().toString(36).substring(7),
             type,
-            content: getDefaultContent(type)
+            content: getDefaultContent(type),
+            lastUpdated: Date.now()
         }
 
         const currentActiveId = afterBlockId || activeBlockId
@@ -537,7 +538,8 @@ export function NoteEditor({ note, onClose }: NoteEditorProps) {
     }
 
     const updateBlock = useCallback((id: string, content: any, extraProps?: any) => {
-        const next = blocksRef.current.map(b => b.id === id ? { ...b, content, ...extraProps } : b);
+        const now = Date.now();
+        const next = blocksRef.current.map(b => b.id === id ? { ...b, content, ...extraProps, lastUpdated: now } : b);
         blocksRef.current = next;
         recordHistorySnapshot(titleRef.current, next);
         setBlocks(next);

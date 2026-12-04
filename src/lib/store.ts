@@ -60,7 +60,7 @@ if (isNative) {
 }
 
 import { Filesystem, Directory, Encoding } from '@capacitor/filesystem'
-import { detectSyncConflicts, mergeBackupData, sanitizeDataForDriveUpload, shouldEarlyExit } from './sync-logic'
+import { combineBackupData, detectSyncConflicts, mergeBackupData, sanitizeDataForDriveUpload, shouldEarlyExit } from './sync-logic'
 import { getOrCreateBackupFolderStructure, getTargetSubfolderId, moveDriveFile, organizeLooseDriveFiles } from './drive-folder-manager'
 
 const writeDebounces: Record<string, any> = {};
@@ -1073,6 +1073,7 @@ export interface NoteBlock {
     thumbnailPath?: string
     durationSeconds?: number
     imageWidth?: number
+    lastUpdated?: number
 }
 
 export interface Note {
@@ -1293,7 +1294,7 @@ interface AppState {
         conflictingTitles?: string[],
         conflictingCount?: number,
     } | null
-    resolveSyncConflict: (keepLocal: boolean) => Promise<void>
+    resolveSyncConflict: (resolution: boolean | 'local' | 'remote' | 'combine') => Promise<void>
 
     isCloudSyncDirty: boolean
     scheduleSyncDebounced: () => void
@@ -4188,13 +4189,21 @@ export const useStore = create<AppState>()(
                     return true;
                 },
 
-                resolveSyncConflict: async (keepLocal: boolean) => {
+                resolveSyncConflict: async (resolution: boolean | 'local' | 'remote' | 'combine') => {
                     const conflict = get().syncConflict;
                     if (!conflict) return;
 
+                    const mode: 'local' | 'remote' | 'combine' =
+                        resolution === true ? 'local' : resolution === false ? 'remote' : resolution;
+
+                    const isDemoConflict = conflict.fileId === 'demo-conflict';
                     const user = get().googleUser;
-                    const conflictToken = user?.isDemo ? 'demo-token' : await resolveGoogleAccessToken();
-                    if (!user || !conflictToken) {
+                    const conflictToken = isDemoConflict
+                        ? 'demo-token'
+                        : user?.isDemo
+                            ? 'demo-token'
+                            : await resolveGoogleAccessToken();
+                    if (!isDemoConflict && (!user || !conflictToken)) {
                         set({ syncConflict: null });
                         return;
                     }
@@ -4202,10 +4211,16 @@ export const useStore = create<AppState>()(
                     set({ isSyncingCloud: true, syncConflict: null });
 
                     try {
-                        const chosenData = keepLocal ? conflict.localData : conflict.remoteData;
-                        const newTimestamp = keepLocal
-                            ? Math.max(Date.now(), (conflict.remoteTimestamp || 0) + 1)
-                            : (conflict.remoteTimestamp || Date.now());
+                        const chosenData =
+                            mode === 'combine'
+                                ? combineBackupData(conflict.localData, conflict.remoteData)
+                                : mode === 'local'
+                                    ? conflict.localData
+                                    : conflict.remoteData;
+                        const newTimestamp =
+                            mode === 'remote'
+                                ? (conflict.remoteTimestamp || Date.now())
+                                : Math.max(Date.now(), (conflict.remoteTimestamp || 0) + 1);
 
                         // Apply chosen data to local state
                         await saveAllNotesToDisk(chosenData.notes || []);
@@ -4230,13 +4245,13 @@ export const useStore = create<AppState>()(
                             areTasksLoaded: true
                         });
 
-                        if (keepLocal) {
+                        if (!isDemoConflict && (mode === 'local' || mode === 'combine')) {
                             const sanitizedUpload = sanitizeDataForDriveUpload({
                                 ...chosenData,
                                 notes: stripLargePayloads(chosenData.notes || []),
                                 lastUpdated: newTimestamp
                             });
-                            const updateRes = await patchBackupToDrive(conflictToken, conflict.fileId, sanitizedUpload, newTimestamp);
+                            const updateRes = await patchBackupToDrive(conflictToken!, conflict.fileId, sanitizedUpload, newTimestamp);
                             if (!updateRes.ok) {
                                 const errBody = await updateRes.text().catch(() => 'Unknown error');
                                 throw new Error(`Conflict resolve upload failed (${updateRes.status}): ${errBody}`);

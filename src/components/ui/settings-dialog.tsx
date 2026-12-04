@@ -2275,7 +2275,7 @@ export function SettingsDialog() {
                                                 }}
                                                 whileHover="hover"
                                                 whileTap="tap"
-                                                className="flex items-center justify-between p-4 glass-card rounded-2xl cursor-pointer hover:bg-black/10 dark:hover:bg-white/10 transition-all duration-300 md:col-span-2"
+                                                className="flex items-center justify-between p-4 glass-card rounded-2xl cursor-pointer hover:bg-black/10 dark:hover:bg-white/10 transition-all duration-300"
                                             >
                                                 <div className="flex items-center gap-3">
                                                     <div className="shrink-0 text-violet-500 dark:text-violet-400">
@@ -2284,6 +2284,58 @@ export function SettingsDialog() {
                                                     <div>
                                                         <p className="font-bold text-sm">{lt(language, "Simular primera vez en Balance", "Simulate first time in Balance")}</p>
                                                         <p className="text-xs text-muted-foreground">{lt(language, "Abrir aviso inicial de Ingreso Salarial", "Open initial Salary Income modal")}</p>
+                                                    </div>
+                                                </div>
+                                            </motion.div>
+
+                                            {/* Probar Modal de Conflicto de Sincronización */}
+                                            <motion.div
+                                                onClick={() => {
+                                                    const st = useStore.getState();
+                                                    const now = Date.now();
+                                                    const snapshot = {
+                                                        notes: st.notes || [],
+                                                        tasks: st.tasks || [],
+                                                        goals: st.goals || [],
+                                                        appointments: st.appointments || [],
+                                                        projects: st.projects || [],
+                                                        taskGroups: st.taskGroups || [],
+                                                        completedOnceHabits: st.completedOnceHabits || [],
+                                                        transactions: st.transactions || [],
+                                                        expenseNotes: st.expenseNotes || [],
+                                                        savingsGoal: st.savingsGoal ?? 400,
+                                                        dailySnapshots: st.dailySnapshots || {},
+                                                        user: st.user,
+                                                        deletedItems: st.deletedItems || {},
+                                                        lastUpdated: now
+                                                    };
+                                                    setIsOpen(false);
+                                                    useStore.setState({
+                                                        syncConflict: {
+                                                            localData: snapshot,
+                                                            remoteData: { ...snapshot, lastUpdated: now - 180000 },
+                                                            fileId: 'demo-conflict',
+                                                            localTimestamp: now,
+                                                            remoteTimestamp: now - 180000,
+                                                            conflictingTitles: [
+                                                                st.goals?.[0]?.title || "La Gorra del 57 México",
+                                                                st.notes?.[0]?.title || "Notas del supermercado"
+                                                            ],
+                                                            conflictingCount: 2
+                                                        }
+                                                    });
+                                                }}
+                                                whileHover="hover"
+                                                whileTap="tap"
+                                                className="flex items-center justify-between p-4 glass-card rounded-2xl cursor-pointer hover:bg-black/10 dark:hover:bg-white/10 transition-all duration-300"
+                                            >
+                                                <div className="flex items-center gap-3">
+                                                    <div className="shrink-0 text-rose-500 dark:text-rose-400">
+                                                        <RefreshCw className="w-5 h-5" />
+                                                    </div>
+                                                    <div>
+                                                        <p className="font-bold text-sm">{lt(language, "Probar: Conflicto de Sincronización", "Test: Sync Conflict")}</p>
+                                                        <p className="text-xs text-muted-foreground">{lt(language, "Abrir modal de conflicto Offline vs Nube", "Preview Offline vs Cloud conflict modal")}</p>
                                                     </div>
                                                 </div>
                                             </motion.div>

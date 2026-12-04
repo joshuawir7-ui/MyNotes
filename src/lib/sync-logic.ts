@@ -595,7 +595,14 @@ const stripVolatileForCompare = (item: any, kind: 'note' | 'task' | 'goal' | 'ex
     if (kind === 'note' && Array.isArray(rest.blocks)) {
         return {
             ...rest,
-            blocks: rest.blocks.map(normalizeBlockForDrive)
+            blocks: rest.blocks.map((b: any) => {
+                const norm = normalizeBlockForDrive(b);
+                if (norm && typeof norm === 'object') {
+                    const { lastUpdated: _lu, ...bRest } = norm;
+                    return bRest;
+                }
+                return norm;
+            })
         };
     }
     if ((kind === 'goal' || kind === 'task') && Array.isArray(rest.photos)) {
@@ -685,5 +692,271 @@ export const detectSyncConflicts = (
         conflictingCount,
         latestLocalModified,
         latestRemoteModified
+    };
+};
+
+const stripHtmlText = (html: string): string =>
+    html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+
+const mergeTextContent = (olderRaw: any, newerRaw: any): string => {
+    const older = typeof olderRaw === 'string' ? olderRaw : '';
+    const newer = typeof newerRaw === 'string' ? newerRaw : '';
+    const olderPlain = stripHtmlText(older);
+    const newerPlain = stripHtmlText(newer);
+    if (!olderPlain) return newer;
+    if (!newerPlain) return older;
+    if (olderPlain === newerPlain) return newer;
+    if (newerPlain.includes(olderPlain)) return newer;
+    if (olderPlain.includes(newerPlain)) return older;
+
+    const olderLines = new Set(olderPlain.split(/\r?\n/).map(l => l.trim()).filter(Boolean));
+    const newUniqueLines = newer
+        .split(/\r?\n/)
+        .filter(line => {
+            const p = stripHtmlText(line);
+            return p && !olderLines.has(p);
+        });
+
+    if (newUniqueLines.length === 0) return newer;
+    const sep = older.includes('<') || newer.includes('<') ? '<br/>' : '\n';
+    return `${older}${sep}${newUniqueLines.join(sep)}`;
+};
+
+const mergeTaskListContent = (olderContent: any, newerContent: any): any => {
+    const olderArr = Array.isArray(olderContent)
+        ? olderContent
+        : Array.isArray(olderContent?.items)
+            ? olderContent.items
+            : [];
+    const newerArr = Array.isArray(newerContent)
+        ? newerContent
+        : Array.isArray(newerContent?.items)
+            ? newerContent.items
+            : [];
+
+    const byId = new Map<string, any>();
+    const seenText = new Set<string>();
+    const mergedItems: any[] = [];
+
+    for (const item of olderArr) {
+        if (!item) continue;
+        const copy = { ...item };
+        if (copy.id) byId.set(copy.id, copy);
+        if (typeof copy.text === 'string') seenText.add(copy.text.trim().toLowerCase());
+        mergedItems.push(copy);
+    }
+
+    for (const item of newerArr) {
+        if (!item) continue;
+        const normText = typeof item.text === 'string' ? item.text.trim().toLowerCase() : '';
+        if (item.id && byId.has(item.id)) {
+            const existing = byId.get(item.id);
+            existing.checked = Boolean(existing.checked || item.checked);
+            if (item.text && item.text.length >= (existing.text || '').length) {
+                existing.text = item.text;
+            }
+        } else if (normText && seenText.has(normText)) {
+            const existing = mergedItems.find(
+                m => typeof m.text === 'string' && m.text.trim().toLowerCase() === normText
+            );
+            if (existing) existing.checked = Boolean(existing.checked || item.checked);
+        } else {
+            const copy = { ...item };
+            if (copy.id) byId.set(copy.id, copy);
+            if (normText) seenText.add(normText);
+            mergedItems.push(copy);
+        }
+    }
+
+    if (Array.isArray(newerContent) || Array.isArray(olderContent)) {
+        return mergedItems;
+    }
+    return {
+        ...(olderContent && typeof olderContent === 'object' ? olderContent : {}),
+        ...(newerContent && typeof newerContent === 'object' ? newerContent : {}),
+        items: mergedItems
+    };
+};
+
+const combineSingleNote = (localNote: any, remoteNote: any): any => {
+    const localTime = getItemModifiedTime(localNote);
+    const remoteTime = getItemModifiedTime(remoteNote);
+    const [olderNote, newerNote] = localTime <= remoteTime ? [localNote, remoteNote] : [remoteNote, localNote];
+    const olderTime = Math.min(localTime, remoteTime);
+    const newerTime = Math.max(localTime, remoteTime);
+
+    const olderBlocks: any[] = Array.isArray(olderNote?.blocks) ? olderNote.blocks : [];
+    const newerBlocks: any[] = Array.isArray(newerNote?.blocks) ? newerNote.blocks : [];
+
+    const olderMap = new Map<string, any>();
+    for (const b of olderBlocks) if (b?.id) olderMap.set(b.id, b);
+    const newerMap = new Map<string, any>();
+    for (const b of newerBlocks) if (b?.id) newerMap.set(b.id, b);
+
+    const combinedEntries: { block: any; time: number; order: number }[] = [];
+    let seq = 0;
+
+    // 1. Bloques de la versión más antigua (combinando si existen en ambos)
+    for (const ob of olderBlocks) {
+        if (!ob) continue;
+        const nb = ob.id ? newerMap.get(ob.id) : null;
+        if (!nb) {
+            combinedEntries.push({
+                block: ob,
+                time: Number(ob.lastUpdated) || olderTime,
+                order: seq++
+            });
+            continue;
+        }
+        const obTime = Number(ob.lastUpdated) || olderTime;
+        const nbTime = Number(nb.lastUpdated) || newerTime;
+        const [firstB, secondB] = obTime <= nbTime ? [ob, nb] : [nb, ob];
+
+        if (ob.type === 'text' && nb.type === 'text') {
+            combinedEntries.push({
+                block: {
+                    ...secondB,
+                    content: mergeTextContent(firstB.content, secondB.content),
+                    lastUpdated: Math.max(obTime, nbTime)
+                },
+                time: Math.min(obTime, nbTime),
+                order: seq++
+            });
+        } else if (ob.type === 'task-list' && nb.type === 'task-list') {
+            combinedEntries.push({
+                block: {
+                    ...secondB,
+                    content: mergeTaskListContent(firstB.content, secondB.content),
+                    lastUpdated: Math.max(obTime, nbTime)
+                },
+                time: Math.min(obTime, nbTime),
+                order: seq++
+            });
+        } else {
+            // Para imagen/archivo/dibujo/tabla, conservar el más reciente (y mantener URI local si aplica)
+            combinedEntries.push({
+                block: { ...secondB, lastUpdated: Math.max(obTime, nbTime) },
+                time: Math.max(obTime, nbTime),
+                order: seq++
+            });
+        }
+    }
+
+    // 2. Bloques nuevos añadidos solo en la versión más reciente
+    for (const nb of newerBlocks) {
+        if (!nb) continue;
+        if (nb.id && olderMap.has(nb.id)) continue;
+        combinedEntries.push({
+            block: nb,
+            time: Number(nb.lastUpdated) || newerTime,
+            order: seq++
+        });
+    }
+
+    // Orden cronológico (el que se escribió antes va primero, el posterior después)
+    combinedEntries.sort((a, b) => (a.time !== b.time ? a.time - b.time : a.order - b.order));
+
+    const combinedTitle = (() => {
+        const ot = typeof olderNote?.title === 'string' ? olderNote.title.trim() : '';
+        const nt = typeof newerNote?.title === 'string' ? newerNote.title.trim() : '';
+        if (!nt) return ot;
+        return newerNote.title;
+    })();
+
+    return {
+        ...newerNote,
+        title: combinedTitle,
+        isPinned: Boolean(localNote?.isPinned || remoteNote?.isPinned),
+        blocks: combinedEntries.map(e => e.block),
+        lastUpdated: Math.max(Date.now(), localTime, remoteTime)
+    };
+};
+
+/**
+ * Combina cambios de Offline/Local y Nube sin descartar el trabajo de ninguno de los dos dispositivos.
+ */
+export const combineBackupData = (local: SyncBackupData, remote: SyncBackupData): SyncBackupData => {
+    const localTime = local.lastUpdated || 0;
+    const remoteTime = remote.lastUpdated || 0;
+    const baseMerged = mergeBackupData(local, remote, localTime >= remoteTime).merged;
+
+    const localNoteMap = new Map((local.notes || []).filter(Boolean).map(n => [n.id, n]));
+    const remoteNoteMap = new Map((remote.notes || []).filter(Boolean).map(n => [n.id, n]));
+    const combinedNotes = (baseMerged.notes || []).map((n: any) => {
+        const ln = localNoteMap.get(n.id);
+        const rn = remoteNoteMap.get(n.id);
+        if (ln && rn) {
+            const lnNorm = stripVolatileForCompare(ln, 'note');
+            const rnNorm = stripVolatileForCompare(rn, 'note');
+            if (JSON.stringify(lnNorm) !== JSON.stringify(rnNorm)) {
+                return combineSingleNote(ln, rn);
+            }
+        }
+        return n;
+    });
+
+    const localTaskMap = new Map((local.tasks || []).filter(Boolean).map(t => [t.id, t]));
+    const remoteTaskMap = new Map((remote.tasks || []).filter(Boolean).map(t => [t.id, t]));
+    const combinedTasks = (baseMerged.tasks || []).map((t: any) => {
+        const lt = localTaskMap.get(t.id);
+        const rt = remoteTaskMap.get(t.id);
+        if (lt && rt) {
+            const dates = Array.from(
+                new Set([
+                    ...(Array.isArray(lt.completedDates) ? lt.completedDates : []),
+                    ...(Array.isArray(rt.completedDates) ? rt.completedDates : [])
+                ])
+            ).sort();
+            return {
+                ...t,
+                completedDates: dates,
+                streak: Math.max(lt.streak || 0, rt.streak || 0),
+                lastUpdated: Math.max(Date.now(), getItemModifiedTime(lt), getItemModifiedTime(rt))
+            };
+        }
+        return t;
+    });
+
+    const localGoalMap = new Map((local.goals || []).filter(Boolean).map(g => [g.id, g]));
+    const remoteGoalMap = new Map((remote.goals || []).filter(Boolean).map(g => [g.id, g]));
+    const combinedGoals = (baseMerged.goals || []).map((g: any) => {
+        const lg = localGoalMap.get(g.id);
+        const rg = remoteGoalMap.get(g.id);
+        if (lg && rg) {
+            const objMap = new Map<string, any>();
+            for (const o of Array.isArray(lg.objectives) ? lg.objectives : []) {
+                if (o?.id) objMap.set(o.id, { ...o });
+            }
+            for (const o of Array.isArray(rg.objectives) ? rg.objectives : []) {
+                if (!o?.id) continue;
+                const prev = objMap.get(o.id);
+                if (prev) {
+                    objMap.set(o.id, { ...prev, ...o, completed: Boolean(prev.completed || o.completed) });
+                } else {
+                    objMap.set(o.id, { ...o });
+                }
+            }
+            const photos = Array.from(
+                new Set([
+                    ...(Array.isArray(lg.photos) ? lg.photos : []),
+                    ...(Array.isArray(rg.photos) ? rg.photos : [])
+                ])
+            );
+            return {
+                ...g,
+                objectives: Array.from(objMap.values()),
+                photos,
+                lastUpdated: Math.max(Date.now(), getItemModifiedTime(lg), getItemModifiedTime(rg))
+            };
+        }
+        return g;
+    });
+
+    return {
+        ...baseMerged,
+        notes: combinedNotes,
+        tasks: combinedTasks,
+        goals: combinedGoals,
+        lastUpdated: Math.max(Date.now(), localTime, remoteTime)
     };
 };
