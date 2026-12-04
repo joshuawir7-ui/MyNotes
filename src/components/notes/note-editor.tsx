@@ -600,7 +600,7 @@ export function NoteEditor({ note, onClose }: NoteEditorProps) {
                 WebkitBackdropFilter: 'blur(20px) saturate(1.2)'
             } : undefined}
         >
-            <div className="w-full max-w-4xl h-[90vh] bg-white dark:bg-[#0c0c0e] border border-zinc-200 dark:border-white/10 rounded-2xl flex flex-col relative overflow-hidden shadow-2xl">
+            <div className="w-full max-w-4xl h-[90vh] bg-white dark:bg-[#0c0c0e] border border-zinc-200 dark:border-white/10 rounded-2xl flex flex-col relative overflow-hidden shadow-2xl animate-note-expand-in transform-gpu will-change-transform">
 
                 {/* PREMIUM GLASS HEADER - Floating above content with bar-top progressive blur & dead zone */}
                 <GlassSurface

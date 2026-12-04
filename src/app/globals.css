@@ -282,6 +282,16 @@ html.perf-no-backdrop *:not(.nav-shell):not(.nav-glass):not(.bl)::after {
   animation: goal-image-shake 0.36s ease-out both;
 }
 
+@keyframes note-expand-in {
+  0% { opacity: 0; transform: scale(0.91) translate3d(0, 18px, 0); }
+  70% { opacity: 1; transform: scale(1.01) translate3d(0, -2px, 0); }
+  100% { opacity: 1; transform: scale(1) translate3d(0, 0, 0); }
+}
+
+.animate-note-expand-in {
+  animation: note-expand-in 0.34s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
 .modal-hide-nav .nav-shell {
   display: none !important;
 }
@@ -1637,6 +1647,16 @@ html.mobile-landscape .nav-shell {
 
 .animate-goal-image-shake {
   animation: goal-image-shake 0.36s ease-out both;
+}
+
+@keyframes note-expand-in {
+  0% { opacity: 0; transform: scale(0.91) translate3d(0, 18px, 0); }
+  70% { opacity: 1; transform: scale(1.01) translate3d(0, -2px, 0); }
+  100% { opacity: 1; transform: scale(1) translate3d(0, 0, 0); }
+}
+
+.animate-note-expand-in {
+  animation: note-expand-in 0.34s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 .modal-hide-nav .nav-shell {

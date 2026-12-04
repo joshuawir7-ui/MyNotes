@@ -840,7 +840,7 @@ export default function TasksPage() {
                                                         <div className="flex items-center gap-2 flex-wrap">
                                                             <h3 className="font-bold text-lg flex items-center gap-2 truncate">
                                                                 {group.title}
-                                                                <ChevronDown className={`w-4 h-4 shrink-0 transition-transform ${isCollapsed ? '-rotate-90' : ''}`} />
+                                                                <ChevronDown className={`w-4 h-4 shrink-0 transition-transform duration-300 ease-out ${isCollapsed ? '-rotate-90' : ''}`} />
                                                             </h3>
                                                             <button
                                                                 onClick={(e) => {
@@ -875,8 +875,16 @@ export default function TasksPage() {
                                                     </div>
                                                 </div>
 
-                                                {!isCollapsed && (
-                                                    <div className="space-y-4 overflow-hidden pt-2">
+                                                <AnimatePresence initial={false}>
+                                                    {!isCollapsed && (
+                                                        <motion.div
+                                                            initial={{ height: 0, opacity: 0 }}
+                                                            animate={{ height: "auto", opacity: 1 }}
+                                                            exit={{ height: 0, opacity: 0 }}
+                                                            transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
+                                                            className="overflow-hidden"
+                                                        >
+                                                            <div className="space-y-4 pt-2">
                                                             <div className="space-y-2">
                                                                 {group.tasks.map(task => (
                                                                     <MobileContextMenu
@@ -947,8 +955,10 @@ export default function TasksPage() {
                                                                     <Trash2 className="w-5 h-5" />
                                                                 </button>
                                                             </div>
-                                                        </div>
+                                                            </div>
+                                                        </motion.div>
                                                     )}
+                                                </AnimatePresence>
                                             </motion.div>
                                         );
                                     })}
