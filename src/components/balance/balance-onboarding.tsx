@@ -236,23 +236,23 @@ export function BalanceOnboarding({ onClose }: BalanceOnboardingProps) {
                         className="w-full max-w-[750px] max-h-full relative flex flex-col items-center justify-center gap-4"
                         onClick={(e) => e.stopPropagation()}
                     >
-                        {/* Main Card Box: animates height smoothly on step size changes */}
+                        {/* Main Card Box: animates height smoothly with spring physics on step size changes */}
                         <motion.div
                             animate={measuredHeight ? { height: measuredHeight } : undefined}
-                            transition={{ duration: 0.36, ease: [0.22, 1, 0.36, 1] }}
-                            className="w-full bg-white dark:bg-[#121212] rounded-[24px] sm:rounded-[32px] shadow-[0_20px_60px_rgba(0,0,0,0.15)] border border-zinc-100 dark:border-zinc-800 overflow-hidden flex flex-col max-h-[calc(100dvh-120px)]"
+                            transition={{ type: "spring", stiffness: 280, damping: 30, mass: 0.85 }}
+                            className="w-full bg-white dark:bg-[#121212] rounded-[24px] sm:rounded-[32px] shadow-[0_20px_60px_rgba(0,0,0,0.15)] border border-zinc-100 dark:border-zinc-800 overflow-hidden flex flex-col max-h-[calc(100dvh-120px)] will-change-[height]"
                         >
-                            <div className="w-full flex-1 overflow-y-auto overflow-x-hidden">
-                                <div ref={contentMeasureRef} className="w-full">
-                                    <AnimatePresence mode="wait" initial={false}>
+                            <div className="w-full flex-1 overflow-y-auto overflow-x-hidden scrollbar-hide no-scrollbar">
+                                <div ref={contentMeasureRef} className="w-full relative">
+                                    <AnimatePresence mode="popLayout" initial={false}>
                                         {step === 1 ? (
                                             <motion.div
                                                 key="step-1"
-                                                initial={{ opacity: 0, x: direction * 24 }}
+                                                initial={{ opacity: 0, x: direction * 28 }}
                                                 animate={{ opacity: 1, x: 0 }}
-                                                exit={{ opacity: 0, x: direction * -24 }}
-                                                transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
-                                                className="flex flex-col w-full px-[24px] py-[32px] sm:px-[48px] sm:py-[36px] items-center justify-center text-center"
+                                                exit={{ opacity: 0, x: direction * -28 }}
+                                                transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
+                                                className="flex flex-col w-full px-[24px] py-[32px] sm:px-[48px] sm:py-[36px] items-center justify-center text-center transform-gpu will-change-[transform,opacity]"
                                             >
                                                 {/* Dollar Bill Image */}
                                                 <div className="relative mb-4 sm:mb-3 flex-shrink-0">
@@ -301,11 +301,11 @@ export function BalanceOnboarding({ onClose }: BalanceOnboardingProps) {
                                         ) : (
                                             <motion.div
                                                 key={`step-${step}`}
-                                                initial={{ opacity: 0, x: direction * 24 }}
+                                                initial={{ opacity: 0, x: direction * 28 }}
                                                 animate={{ opacity: 1, x: 0 }}
-                                                exit={{ opacity: 0, x: direction * -24 }}
-                                                transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
-                                                className="w-full"
+                                                exit={{ opacity: 0, x: direction * -28 }}
+                                                transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
+                                                className="w-full transform-gpu will-change-[transform,opacity]"
                                             >
                                                 {renderCarouselContent()}
                                             </motion.div>
