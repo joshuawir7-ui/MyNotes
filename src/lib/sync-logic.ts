@@ -583,6 +583,12 @@ export interface SyncConflictDetection {
     latestRemoteModified: number;
 }
 
+const normalizeMediaRef = (val: any): any => {
+    if (typeof val !== 'string') return val;
+    if (val.startsWith('drive://') || isLocalAttachmentUri(val)) return '__media__';
+    return val;
+};
+
 const stripVolatileForCompare = (item: any, kind: 'note' | 'task' | 'goal' | 'expense'): any => {
     if (!item || typeof item !== 'object') return item;
     const { lastUpdated, lastMissedCheckDate, ...rest } = item;
@@ -591,6 +597,14 @@ const stripVolatileForCompare = (item: any, kind: 'note' | 'task' | 'goal' | 'ex
             ...rest,
             blocks: rest.blocks.map(normalizeBlockForDrive)
         };
+    }
+    if ((kind === 'goal' || kind === 'task') && Array.isArray(rest.photos)) {
+        rest.photos = rest.photos.map(normalizeMediaRef);
+    }
+    if (kind === 'goal' && Array.isArray(rest.objectives)) {
+        rest.objectives = rest.objectives.map((o: any) =>
+            o && typeof o === 'object' && o.image ? { ...o, image: normalizeMediaRef(o.image) } : o
+        );
     }
     return rest;
 };
@@ -642,8 +656,8 @@ export const detectSyncConflicts = (
             const remoteNorm = stripVolatileForCompare(remoteItem, kind);
             if (JSON.stringify(localNorm) === JSON.stringify(remoteNorm)) return;
 
-            const bothModifiedSinceSync = lastSyncedAt > 0 && localTime > lastSyncedAt && remoteTime > lastSyncedAt;
-            const tiedTimestamps = localTime === remoteTime;
+            const bothModifiedSinceSync = lastSyncedAt > 0 && localTime > lastSyncedAt + 5000 && remoteTime > lastSyncedAt + 5000;
+            const tiedTimestamps = localTime > 0 && localTime === remoteTime;
             const reconnectLocalWouldOverwrite = lastSyncedAt === 0 && localTime >= remoteTime;
 
             if (bothModifiedSinceSync || tiedTimestamps || reconnectLocalWouldOverwrite) {

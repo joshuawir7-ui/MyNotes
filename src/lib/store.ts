@@ -4155,7 +4155,7 @@ export const useStore = create<AppState>()(
                 setGoogleUser: (user) => set(
                     user
                         ? { googleUser: user, googleSessionExpired: false }
-                        : { googleUser: null, googleSessionExpired: false, lastCloudSync: undefined, lastSyncedMd5: undefined, syncConflict: null }
+                        : { googleUser: null, googleSessionExpired: false, lastCloudSync: undefined, lastCloudSyncAt: undefined, lastSyncedMd5: undefined, syncConflict: null }
                 ),
 
                 downloadAttachment: async (noteId: string, blockId: string) => {
@@ -4612,6 +4612,7 @@ export const useStore = create<AppState>()(
 
                             set({ isSyncingCloud: false, ...syncStamp() });
                             isCloudSyncDirty = false;
+                            set({ ...syncStamp() });
                             return true;
                         }
 
@@ -4709,7 +4710,7 @@ export const useStore = create<AppState>()(
                         const prevDriveIds = new Set<string>();
                         collectDriveIds(diskNotes, freshState.goals || [], diskTasks, prevDriveIds);
 
-                        const lastSyncedAtMs = freshState.lastCloudSync ? (Date.parse(freshState.lastCloudSync) || 0) : 0;
+                        const lastSyncedAtMs = freshState.lastCloudSyncAt || 0;
                         const conflictInfo = detectSyncConflicts(localDataToMerge, driveData, lastSyncedAtMs);
                         if (conflictInfo.hasConflict) {
                             console.log(`[Sync] Conflicto detectado (${conflictInfo.conflictingCount} elementos) -> solicitando decisión al usuario.`);
@@ -4788,6 +4789,7 @@ export const useStore = create<AppState>()(
                                 throw new Error(`Update failed (${updateRes.status}): ${errBody}`);
                             }
                             isCloudSyncDirty = false;
+                            set({ ...syncStamp() });
                             return true;
                         }
 
@@ -4837,6 +4839,7 @@ export const useStore = create<AppState>()(
                                 }
                             }
                             isCloudSyncDirty = false;
+                            set({ ...syncStamp() });
                             return true;
                         }
 
