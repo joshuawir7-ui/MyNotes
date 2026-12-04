@@ -1,5 +1,5 @@
 import { motion, AnimatePresence } from "framer-motion"
-import { useState, useRef, useEffect } from "react"
+import { useState, useRef, useLayoutEffect } from "react"
 import { useStore } from "@/lib/store"
 import { translations } from "@/lib/translations"
 import { ChevronRight, ChevronLeft } from "lucide-react"
@@ -15,7 +15,7 @@ export function BalanceOnboarding({ onClose }: BalanceOnboardingProps) {
     const [isOpen, setIsOpen] = useState(true);
     const [archiveShakeKey, setArchiveShakeKey] = useState(0);
     const [measuredHeight, setMeasuredHeight] = useState<number | undefined>(undefined);
-    const contentMeasureRef = useRef<HTMLDivElement>(null);
+    const activeStepRef = useRef<HTMLDivElement>(null);
     const scrimBlur = useDeferredBlur(isOpen);
     const language = useStore(state => state.language) || 'en';
     
@@ -28,13 +28,13 @@ export function BalanceOnboarding({ onClose }: BalanceOnboardingProps) {
         t = (translations as any)['en']?.pages?.balance?.onboarding;
     }
 
-    useEffect(() => {
-        const el = contentMeasureRef.current;
+    useLayoutEffect(() => {
+        const el = activeStepRef.current;
         if (!el) return;
 
         const updateHeight = () => {
             const maxH = typeof window !== 'undefined' ? window.innerHeight - 120 : 600;
-            const h = Math.min(el.scrollHeight, maxH);
+            const h = Math.min(Math.ceil(el.getBoundingClientRect().height), maxH);
             if (h > 0) setMeasuredHeight(h);
         };
 
@@ -243,11 +243,12 @@ export function BalanceOnboarding({ onClose }: BalanceOnboardingProps) {
                             className="w-full bg-white dark:bg-[#121212] rounded-[24px] sm:rounded-[32px] shadow-[0_20px_60px_rgba(0,0,0,0.15)] border border-zinc-100 dark:border-zinc-800 overflow-hidden flex flex-col max-h-[calc(100dvh-120px)] will-change-[height]"
                         >
                             <div className="w-full flex-1 overflow-y-auto overflow-x-hidden scrollbar-hide no-scrollbar">
-                                <div ref={contentMeasureRef} className="w-full relative">
+                                <div className="w-full relative">
                                     <AnimatePresence mode="popLayout" initial={false}>
                                         {step === 1 ? (
                                             <motion.div
                                                 key="step-1"
+                                                ref={activeStepRef}
                                                 initial={{ opacity: 0, x: direction * 28 }}
                                                 animate={{ opacity: 1, x: 0 }}
                                                 exit={{ opacity: 0, x: direction * -28 }}
@@ -301,6 +302,7 @@ export function BalanceOnboarding({ onClose }: BalanceOnboardingProps) {
                                         ) : (
                                             <motion.div
                                                 key={`step-${step}`}
+                                                ref={activeStepRef}
                                                 initial={{ opacity: 0, x: direction * 28 }}
                                                 animate={{ opacity: 1, x: 0 }}
                                                 exit={{ opacity: 0, x: direction * -28 }}
