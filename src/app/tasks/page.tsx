@@ -2175,7 +2175,7 @@ const HabitCard = memo(({
         const target = e.target as HTMLElement;
         if (target.closest('button') || target.closest('input')) return;
 
-        if (habit.countLostDays && onOpenLostDaysModal) {
+        if (habit.countLostDays && missed > 0 && onOpenLostDaysModal) {
             onOpenLostDaysModal(habit);
             return;
         }
@@ -2223,16 +2223,16 @@ const HabitCard = memo(({
                     <div className="flex items-center justify-between w-full min-w-0 gap-4">
                         <div className="flex items-center gap-4 min-w-0 flex-1">
                             <button
-                                disabled={!isTodayActive && !habit.countLostDays}
+                                disabled={!isTodayActive && (!habit.countLostDays || missed <= 0)}
                                 onClick={(e) => {
                                     e.stopPropagation();
-                                    if (habit.countLostDays && onOpenLostDaysModal) {
+                                    if (habit.countLostDays && missed > 0 && onOpenLostDaysModal) {
                                         onOpenLostDaysModal(habit);
                                     } else if (isTodayActive) {
                                         handleToggleTask(habit);
                                     }
                                 }}
-                                className={`relative group/check flex-shrink-0 ${!isTodayActive && !habit.countLostDays ? 'cursor-not-allowed' : ''}`}
+                                className={`relative group/check flex-shrink-0 ${!isTodayActive && (!habit.countLostDays || missed <= 0) ? 'cursor-not-allowed' : ''}`}
                             >
                                 <div
                                     className={`w-8 h-8 rounded-full border-2 flex items-center justify-center transition-transform transition-colors duration-200 active:scale-90 relative z-10
