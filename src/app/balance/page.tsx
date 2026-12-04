@@ -355,16 +355,42 @@ export default function BalancePage() {
                     ? startOfMonth
                     : startOfWeek;
 
+        const parseLocalTxDate = (raw: string | undefined): Date | null => {
+            if (!raw || typeof raw !== 'string') return null;
+            const trimmed = raw.trim();
+            // YYYY-MM-DD (o ISO YYYY-MM-DDT...) -> siempre en fecha local (evita desfase UTC)
+            const ymd = trimmed.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
+            if (ymd) {
+                return new Date(parseInt(ymd[1], 10), parseInt(ymd[2], 10) - 1, parseInt(ymd[3], 10));
+            }
+            // DD/MM/YYYY heredado
+            const dmy = trimmed.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/);
+            if (dmy) {
+                return new Date(parseInt(dmy[3], 10), parseInt(dmy[2], 10) - 1, parseInt(dmy[1], 10));
+            }
+            const fallback = new Date(trimmed);
+            if (Number.isNaN(fallback.getTime())) return null;
+            return new Date(fallback.getFullYear(), fallback.getMonth(), fallback.getDate());
+        };
+
+        const isResetAdjustment = (desc: string | undefined): boolean => {
+            if (!desc) return false;
+            const lower = desc.toLowerCase();
+            return (
+                lower.startsWith('ajuste: balance reiniciado') ||
+                lower.startsWith('adjustment: balance reset') ||
+                lower.startsWith('调整：余额已重置')
+            );
+        };
+
         let gained = 0;
         let spent = 0;
         for (const t of transactions) {
-            if (!t) continue;
-            const rawDate = t.date;
-            if (!rawDate) continue;
-            const parsed = new Date(rawDate);
-            if (Number.isNaN(parsed.getTime())) continue;
-            if (parsed < cutoff) continue;
-            const amt = Number(t.amount) || 0;
+            if (!t || isResetAdjustment(t.description)) continue;
+            const txDate = parseLocalTxDate(t.date);
+            if (!txDate) continue;
+            if (txDate < cutoff || txDate > startOfToday) continue;
+            const amt = Math.abs(Number(t.amount) || 0);
             if (t.type === 'expense') spent += amt;
             else gained += amt;
         }
@@ -1447,58 +1473,73 @@ export default function BalancePage() {
                             </div>
 
                             {/* Resumen semanal / mensual / diario */}
-                            <div className="relative flex flex-col items-center pt-1">
-                                <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-xs sm:text-sm">
-                                    <div className="flex items-center gap-1">
-                                        <span className="text-emerald-600 dark:text-emerald-400 font-medium">
-                                            {balanceSummaryPeriod === 'day'
-                                                ? pick(language, { es: "Hoy ganaste", en: "Earned today", zh: "今天赚取" })
-                                                : balanceSummaryPeriod === 'month'
-                                                    ? pick(language, { es: "Este mes ganaste", en: "Earned this month", zh: "本月赚取" })
-                                                    : pick(language, { es: "Esta semana ganaste", en: "Earned this week", zh: "本周赚取" })}
-                                        </span>
-                                        <span className="font-black text-foreground">
-                                            {Number.isInteger(periodTotals.gained) ? periodTotals.gained : periodTotals.gained.toFixed(2)}{currency}
-                                        </span>
-                                    </div>
-                                    <span className="w-px h-3.5 bg-zinc-300 dark:bg-white/20" />
-                                    <div className="flex items-center gap-1">
-                                        <span className="text-red-500 font-medium">
-                                            {balanceSummaryPeriod === 'day'
-                                                ? pick(language, { es: "Hoy gastaste", en: "Spent today", zh: "今天花费" })
-                                                : balanceSummaryPeriod === 'month'
-                                                    ? pick(language, { es: "Este mes gastaste", en: "Spent this month", zh: "本月花费" })
-                                                    : pick(language, { es: "Esta semana gastaste", en: "Spent this week", zh: "本周花费" })}
-                                        </span>
-                                        <span className="font-black text-foreground">
-                                            {Number.isInteger(periodTotals.spent) ? periodTotals.spent : periodTotals.spent.toFixed(2)}{currency}
-                                        </span>
-                                    </div>
-                                </div>
-
-                                {showPeriodHint && (
-                                    <div
-                                        onClick={() => setShowPeriodHint(false)}
-                                        className="absolute top-full left-1/2 -translate-x-1/2 mt-3 z-50 w-72 px-4 py-3 rounded-2xl bg-white dark:bg-zinc-900 text-zinc-900 dark:text-white border border-zinc-200 dark:border-white/15 shadow-[0_14px_34px_rgba(0,0,0,0.18)] text-center text-xs leading-snug cursor-pointer select-none animate-in fade-in zoom-in-95 duration-200"
-                                    >
-                                        <div className="absolute bottom-full left-1/2 -translate-x-1/2 -mb-[7px] w-3.5 h-3.5 rotate-45 bg-white dark:bg-zinc-900 border-l border-t border-zinc-200 dark:border-white/15" />
-                                        <div>
-                                            {pick(language, {
-                                                es: "En ajustes puedes elegir si quieres que te mostremos por ",
-                                                en: "In settings you can choose to show by ",
-                                                zh: "您可以在设置中选择按"
-                                            })}
-                                            <span className="font-black">
-                                                {pick(language, {
-                                                    es: "Semana, mes o día",
-                                                    en: "Week, month, or day",
-                                                    zh: "周、月或日显示"
-                                                })}
-                                            </span>
+                            {(() => {
+                                const gainedStr = Number.isInteger(periodTotals.gained) ? String(periodTotals.gained) : periodTotals.gained.toFixed(2);
+                                const spentStr = Number.isInteger(periodTotals.spent) ? String(periodTotals.spent) : periodTotals.spent.toFixed(2);
+                                const isLargeAmount = periodTotals.gained >= 10000 || periodTotals.spent >= 10000;
+                                return (
+                                    <div className="relative flex flex-col items-center pt-1 w-full">
+                                        <div
+                                            className={`flex items-center justify-center gap-x-2 sm:gap-x-3 gap-y-1 text-[11px] sm:text-xs md:text-sm ${
+                                                isLargeAmount ? 'flex-col sm:flex-row' : 'flex-nowrap'
+                                            }`}
+                                        >
+                                            <div className="flex items-center gap-1 whitespace-nowrap">
+                                                <span className="text-emerald-600 dark:text-emerald-400 font-medium">
+                                                    {balanceSummaryPeriod === 'day'
+                                                        ? pick(language, { es: "Hoy ganaste", en: "Earned today", zh: "今天赚取" })
+                                                        : balanceSummaryPeriod === 'month'
+                                                            ? pick(language, { es: "Este mes ganaste", en: "Earned this month", zh: "本月赚取" })
+                                                            : pick(language, { es: "Esta semana ganaste", en: "Earned this week", zh: "本周赚取" })}
+                                                </span>
+                                                <span className="font-black text-foreground">
+                                                    {gainedStr}{currency}
+                                                </span>
+                                            </div>
+                                            <span
+                                                className={`w-px h-3.5 bg-zinc-300 dark:bg-white/20 shrink-0 ${
+                                                    isLargeAmount ? 'hidden sm:inline-block' : 'inline-block'
+                                                }`}
+                                            />
+                                            <div className="flex items-center gap-1 whitespace-nowrap">
+                                                <span className="text-red-500 font-medium">
+                                                    {balanceSummaryPeriod === 'day'
+                                                        ? pick(language, { es: "Hoy gastaste", en: "Spent today", zh: "今天花费" })
+                                                        : balanceSummaryPeriod === 'month'
+                                                            ? pick(language, { es: "Este mes gastaste", en: "Spent this month", zh: "本月花费" })
+                                                            : pick(language, { es: "Esta semana gastaste", en: "Spent this week", zh: "本周花费" })}
+                                                </span>
+                                                <span className="font-black text-foreground">
+                                                    {spentStr}{currency}
+                                                </span>
+                                            </div>
                                         </div>
+
+                                        {showPeriodHint && (
+                                            <div
+                                                onClick={() => setShowPeriodHint(false)}
+                                                className="absolute top-full left-1/2 -translate-x-1/2 mt-3 z-50 w-72 px-4 py-3 rounded-2xl bg-white dark:bg-zinc-900 text-zinc-900 dark:text-white border border-zinc-200 dark:border-white/15 shadow-[0_14px_34px_rgba(0,0,0,0.18)] text-center text-xs leading-snug cursor-pointer select-none animate-in fade-in zoom-in-95 duration-200"
+                                            >
+                                                <div className="absolute bottom-full left-1/2 -translate-x-1/2 -mb-[7px] w-3.5 h-3.5 rotate-45 bg-white dark:bg-zinc-900 border-l border-t border-zinc-200 dark:border-white/15" />
+                                                <div>
+                                                    {pick(language, {
+                                                        es: "En ajustes puedes elegir si quieres que te mostremos por ",
+                                                        en: "In settings you can choose to show by ",
+                                                        zh: "您可以在设置中选择按"
+                                                    })}
+                                                    <span className="font-black">
+                                                        {pick(language, {
+                                                            es: "Semana, mes o día",
+                                                            en: "Week, month, or day",
+                                                            zh: "周、月或日显示"
+                                                        })}
+                                                    </span>
+                                                </div>
+                                            </div>
+                                        )}
                                     </div>
-                                )}
-                            </div>
+                                );
+                            })()}
 
                         </div>
                     </Reveal>
