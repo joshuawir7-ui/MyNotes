@@ -531,6 +531,8 @@ export function SettingsDialog() {
     const setDeveloperMode = useStore(state => state.setDeveloperMode)
     const showPerfHud = useStore(state => state.showPerfHud ?? true)
     const setShowPerfHud = useStore(state => state.setShowPerfHud)
+    const balanceSummaryPeriod = useStore(state => state.balanceSummaryPeriod ?? 'week')
+    const setBalanceSummaryPeriod = useStore(state => state.setBalanceSummaryPeriod)
     const googleUser = useStore(state => state.googleUser)
     const setGoogleUser = useStore(state => state.setGoogleUser)
     const googleSessionExpired = useStore(state => state.googleSessionExpired)
@@ -1567,6 +1569,41 @@ export function SettingsDialog() {
                                                 <span>{lt(language, "Negro", "Black")}</span>
                                             </button>
                                         </div>
+                                    </div>
+                                </div>
+
+                                {/* Resumen de Balance (Semana / Mes / Día) */}
+                                <div className="p-4 glass-card rounded-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                                    <div className="flex flex-col">
+                                        <span className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
+                                            {lt(language, "Resumen de Balance", "Balance Summary")}
+                                        </span>
+                                        <span className="text-[11px] text-muted-foreground/80">
+                                            {lt(language, "Periodo mostrado para ganancias y gastos", "Period shown for earnings and expenses")}
+                                        </span>
+                                    </div>
+                                    <div className="flex gap-2">
+                                        {([
+                                            { id: 'week', label: lt(language, "Semana", "Week") },
+                                            { id: 'month', label: lt(language, "Mes", "Month") },
+                                            { id: 'day', label: lt(language, "Día", "Day") },
+                                        ] as const).map((opt) => {
+                                            const active = balanceSummaryPeriod === opt.id;
+                                            return (
+                                                <button
+                                                    key={opt.id}
+                                                    type="button"
+                                                    onClick={() => setBalanceSummaryPeriod && setBalanceSummaryPeriod(opt.id)}
+                                                    className={`px-3.5 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                                                        active
+                                                            ? 'bg-black text-white dark:bg-white dark:text-black shadow-sm'
+                                                            : 'bg-black/5 dark:bg-white/5 text-muted-foreground hover:bg-black/10 dark:hover:bg-white/10'
+                                                    }`}
+                                                >
+                                                    {opt.label}
+                                                </button>
+                                            );
+                                        })}
                                     </div>
                                 </div>
 

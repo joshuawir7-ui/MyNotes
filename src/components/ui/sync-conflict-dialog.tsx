@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { motion } from "framer-motion";
 import { Cloud, Smartphone, Plus } from "lucide-react";
@@ -14,6 +14,7 @@ export function SyncConflictDialog() {
     const resolveSyncConflict = useStore((state) => state.resolveSyncConflict);
     const [mounted, setMounted] = useState(false);
     const [isResolving, setIsResolving] = useState(false);
+    const lastOutsideClickRef = useRef<number>(0);
     const scrimBlur = useDeferredBlur(Boolean(mounted && syncConflict));
 
     useEffect(() => {
@@ -23,9 +24,21 @@ export function SyncConflictDialog() {
     if (!mounted || !syncConflict) return null;
 
     const handleResolve = async (mode: "local" | "remote" | "combine") => {
+        if (isResolving) return;
         setIsResolving(true);
         await resolveSyncConflict(mode);
         setIsResolving(false);
+    };
+
+    const handleOutsideClick = () => {
+        if (isResolving) return;
+        const now = Date.now();
+        if (now - lastOutsideClickRef.current <= 1000) {
+            lastOutsideClickRef.current = 0;
+            handleResolve("combine");
+        } else {
+            lastOutsideClickRef.current = now;
+        }
     };
 
     const formatDate = (timestamp: number) => {
@@ -49,6 +62,7 @@ export function SyncConflictDialog() {
                 initial={{ opacity: 0 }}
                 animate={{ opacity: 1 }}
                 exit={{ opacity: 0 }}
+                onClick={handleOutsideClick}
                 className={`fixed inset-0 bg-black/40 z-[99998] ${scrimBlur ? "backdrop-blur-md" : ""}`}
             />
             <div className="fixed inset-0 z-[99999] flex items-center justify-center p-4 pointer-events-none">

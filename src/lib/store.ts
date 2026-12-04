@@ -1280,6 +1280,8 @@ interface AppState {
     setDeveloperMode?: (active: boolean) => void
     showPerfHud?: boolean
     setShowPerfHud?: (show: boolean) => void
+    balanceSummaryPeriod?: 'week' | 'month' | 'day'
+    setBalanceSummaryPeriod?: (period: 'week' | 'month' | 'day') => void
     toast: { message: string; type: 'success' | 'error' | 'info' | 'warning' } | null
     showToast: (message: string, type?: 'success' | 'error' | 'info' | 'warning') => void
     clearToast: () => void
@@ -2550,6 +2552,8 @@ export const useStore = create<AppState>()(
                 setDeveloperMode: (active: boolean) => set({ developerMode: active }),
                 showPerfHud: true,
                 setShowPerfHud: (show: boolean) => set({ showPerfHud: show }),
+                balanceSummaryPeriod: 'week',
+                setBalanceSummaryPeriod: (period: 'week' | 'month' | 'day') => set({ balanceSummaryPeriod: period }),
                 noteFontFamily: 'default',
                 customFonts: [],
                 setNoteFontFamily: (fontFamily: string) => {

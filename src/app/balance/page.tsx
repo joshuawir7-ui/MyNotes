@@ -291,7 +291,28 @@ const WalletHistoryList = ({
 
 export default function BalancePage() {
     const language = useStore(state => state.language) || 'en'
+    const balanceSummaryPeriod = useStore(state => state.balanceSummaryPeriod ?? 'week')
     const [showSalaryHint, setShowSalaryHint] = useState(false)
+    const [showPeriodHint, setShowPeriodHint] = useState(false)
+
+    useEffect(() => {
+        try {
+            const rawCount = parseInt(localStorage.getItem("mynotes_balance_open_count") || "0", 10);
+            const nextCount = (Number.isFinite(rawCount) ? rawCount : 0) + 1;
+            localStorage.setItem("mynotes_balance_open_count", String(nextCount));
+            const alreadyShown = localStorage.getItem("mynotes_balance_period_hint_shown") === "1";
+            if (nextCount >= 3 && !alreadyShown) {
+                localStorage.setItem("mynotes_balance_period_hint_shown", "1");
+                setShowPeriodHint(true);
+            }
+        } catch { }
+    }, [])
+
+    useEffect(() => {
+        if (!showPeriodHint) return
+        const timer = setTimeout(() => setShowPeriodHint(false), 7000)
+        return () => clearTimeout(timer)
+    }, [showPeriodHint])
 
     useEffect(() => {
         const triggerHint = () => {
@@ -318,6 +339,40 @@ export default function BalancePage() {
     const setCurrency = useStore(state => state.setCurrency)
     const rawTransactions = useStore(useShallow(state => state.transactions ?? []))
     const transactions = Array.isArray(rawTransactions) ? rawTransactions : []
+    const periodTotals = useMemo(() => {
+        const now = new Date();
+        const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+        const startOfWeek = new Date(startOfToday);
+        const dayOfWeek = startOfWeek.getDay();
+        const diffToMonday = dayOfWeek === 0 ? 6 : dayOfWeek - 1;
+        startOfWeek.setDate(startOfWeek.getDate() - diffToMonday);
+        const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
+
+        const cutoff =
+            balanceSummaryPeriod === 'day'
+                ? startOfToday
+                : balanceSummaryPeriod === 'month'
+                    ? startOfMonth
+                    : startOfWeek;
+
+        let gained = 0;
+        let spent = 0;
+        for (const t of transactions) {
+            if (!t) continue;
+            const rawDate = t.date;
+            if (!rawDate) continue;
+            const parsed = new Date(rawDate);
+            if (Number.isNaN(parsed.getTime())) continue;
+            if (parsed < cutoff) continue;
+            const amt = Number(t.amount) || 0;
+            if (t.type === 'expense') spent += amt;
+            else gained += amt;
+        }
+        return {
+            gained: Number(gained.toFixed(2)),
+            spent: Number(spent.toFixed(2))
+        };
+    }, [transactions, balanceSummaryPeriod])
     const balance = useMemo(() => {
         const raw = transactions.reduce((sum, t) => {
             const amt = Number(t.amount) || 0;
@@ -1389,6 +1444,60 @@ export default function BalancePage() {
                                 >
                                     <RotateCcw className="w-5 h-5" />
                                 </button>
+                            </div>
+
+                            {/* Resumen semanal / mensual / diario */}
+                            <div className="relative flex flex-col items-center pt-1">
+                                <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-xs sm:text-sm">
+                                    <div className="flex items-center gap-1">
+                                        <span className="text-emerald-600 dark:text-emerald-400 font-medium">
+                                            {balanceSummaryPeriod === 'day'
+                                                ? pick(language, { es: "Hoy ganaste", en: "Earned today", zh: "今天赚取" })
+                                                : balanceSummaryPeriod === 'month'
+                                                    ? pick(language, { es: "Este mes ganaste", en: "Earned this month", zh: "本月赚取" })
+                                                    : pick(language, { es: "Esta semana ganaste", en: "Earned this week", zh: "本周赚取" })}
+                                        </span>
+                                        <span className="font-black text-foreground">
+                                            {Number.isInteger(periodTotals.gained) ? periodTotals.gained : periodTotals.gained.toFixed(2)}{currency}
+                                        </span>
+                                    </div>
+                                    <span className="w-px h-3.5 bg-zinc-300 dark:bg-white/20" />
+                                    <div className="flex items-center gap-1">
+                                        <span className="text-red-500 font-medium">
+                                            {balanceSummaryPeriod === 'day'
+                                                ? pick(language, { es: "Hoy gastaste", en: "Spent today", zh: "今天花费" })
+                                                : balanceSummaryPeriod === 'month'
+                                                    ? pick(language, { es: "Este mes gastaste", en: "Spent this month", zh: "本月花费" })
+                                                    : pick(language, { es: "Esta semana gastaste", en: "Spent this week", zh: "本周花费" })}
+                                        </span>
+                                        <span className="font-black text-foreground">
+                                            {Number.isInteger(periodTotals.spent) ? periodTotals.spent : periodTotals.spent.toFixed(2)}{currency}
+                                        </span>
+                                    </div>
+                                </div>
+
+                                {showPeriodHint && (
+                                    <div
+                                        onClick={() => setShowPeriodHint(false)}
+                                        className="absolute top-full left-1/2 -translate-x-1/2 mt-3 z-50 w-72 px-4 py-3 rounded-2xl bg-white dark:bg-zinc-900 text-zinc-900 dark:text-white border border-zinc-200 dark:border-white/15 shadow-[0_14px_34px_rgba(0,0,0,0.18)] text-center text-xs leading-snug cursor-pointer select-none animate-in fade-in zoom-in-95 duration-200"
+                                    >
+                                        <div className="absolute bottom-full left-1/2 -translate-x-1/2 -mb-[7px] w-3.5 h-3.5 rotate-45 bg-white dark:bg-zinc-900 border-l border-t border-zinc-200 dark:border-white/15" />
+                                        <div>
+                                            {pick(language, {
+                                                es: "En ajustes puedes elegir si quieres que te mostremos por ",
+                                                en: "In settings you can choose to show by ",
+                                                zh: "您可以在设置中选择按"
+                                            })}
+                                            <span className="font-black">
+                                                {pick(language, {
+                                                    es: "Semana, mes o día",
+                                                    en: "Week, month, or day",
+                                                    zh: "周、月或日显示"
+                                                })}
+                                            </span>
+                                        </div>
+                                    </div>
+                                )}
                             </div>
 
                         </div>
