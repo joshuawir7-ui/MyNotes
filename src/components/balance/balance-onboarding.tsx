@@ -1,5 +1,5 @@
 import { motion, AnimatePresence } from "framer-motion"
-import { useState } from "react"
+import { useState, useRef, useEffect } from "react"
 import { useStore } from "@/lib/store"
 import { translations } from "@/lib/translations"
 import { ChevronRight, ChevronLeft } from "lucide-react"
@@ -11,7 +11,11 @@ interface BalanceOnboardingProps {
 
 export function BalanceOnboarding({ onClose }: BalanceOnboardingProps) {
     const [step, setStep] = useState(1);
+    const [direction, setDirection] = useState(1);
     const [isOpen, setIsOpen] = useState(true);
+    const [archiveShakeKey, setArchiveShakeKey] = useState(0);
+    const [measuredHeight, setMeasuredHeight] = useState<number | undefined>(undefined);
+    const contentMeasureRef = useRef<HTMLDivElement>(null);
     const scrimBlur = useDeferredBlur(isOpen);
     const language = useStore(state => state.language) || 'en';
     
@@ -24,27 +28,50 @@ export function BalanceOnboarding({ onClose }: BalanceOnboardingProps) {
         t = (translations as any)['en']?.pages?.balance?.onboarding;
     }
 
+    useEffect(() => {
+        const el = contentMeasureRef.current;
+        if (!el) return;
+
+        const updateHeight = () => {
+            const maxH = typeof window !== 'undefined' ? window.innerHeight - 120 : 600;
+            const h = Math.min(el.scrollHeight, maxH);
+            if (h > 0) setMeasuredHeight(h);
+        };
+
+        updateHeight();
+        if (typeof ResizeObserver !== 'undefined') {
+            const ro = new ResizeObserver(updateHeight);
+            ro.observe(el);
+            return () => ro.disconnect();
+        }
+    }, [step, isOpen]);
+
     const handleClose = () => {
         setIsOpen(false);
-        setTimeout(onClose, 300); // match exit animation
+        setTimeout(onClose, 260); // match exit animation
     };
 
     const nextStep = () => {
-        if (step < 5) setStep(step + 1);
-        else handleClose();
+        if (step < 5) {
+            setDirection(1);
+            setStep(step + 1);
+        } else {
+            handleClose();
+        }
     };
 
     const prevStep = () => {
-        if (step > 1) setStep(step - 1);
+        if (step > 1) {
+            setDirection(-1);
+            setStep(step - 1);
+        }
     };
-
-    if (!isOpen) return null;
 
     const renderCarouselContent = () => {
         switch (step) {
             case 2:
                 return (
-                    <div className="flex flex-col sm:flex-row w-full h-full p-[24px] sm:p-[40px] items-center gap-[24px] sm:gap-[40px]">
+                    <div className="flex flex-col sm:flex-row w-full p-[24px] sm:p-[40px] items-center gap-[24px] sm:gap-[40px]">
                         <div className="w-full sm:w-[45%] flex items-center justify-center relative order-1">
                             {/* Visual representation of Balance circle */}
                             <div className="w-[200px] h-[200px] sm:w-[280px] sm:h-[280px] flex-shrink-0 rounded-full border-[8px] sm:border-[12px] border-zinc-100 dark:border-zinc-800 relative flex items-center justify-center shadow-lg bg-white dark:bg-[#1c1c1c]">
@@ -76,7 +103,7 @@ export function BalanceOnboarding({ onClose }: BalanceOnboardingProps) {
                 );
             case 3:
                 return (
-                    <div className="flex flex-col sm:flex-row w-full h-full p-[24px] sm:p-[40px] gap-[24px] sm:gap-[40px]">
+                    <div className="flex flex-col sm:flex-row w-full p-[24px] sm:p-[40px] gap-[24px] sm:gap-[40px]">
                         <div className="w-full sm:w-[45%] min-h-[220px] sm:min-h-0 sm:h-full relative rounded-[20px] overflow-hidden bg-zinc-50 dark:bg-zinc-900/60 border border-zinc-200 dark:border-zinc-800 shadow-inner flex items-center justify-center p-2 order-1 flex-shrink-0">
                             <img 
                                 src="/assets/onboarding/gane-screen.png" 
@@ -115,7 +142,7 @@ export function BalanceOnboarding({ onClose }: BalanceOnboardingProps) {
                 );
             case 4:
                 return (
-                    <div className="flex flex-col sm:flex-row w-full h-full p-[24px] sm:p-[40px] gap-[24px] sm:gap-[40px]">
+                    <div className="flex flex-col sm:flex-row w-full p-[24px] sm:p-[40px] gap-[24px] sm:gap-[40px]">
                         <div className="w-full sm:w-[45%] min-h-[220px] sm:min-h-0 sm:h-full relative rounded-[20px] overflow-hidden bg-zinc-50 dark:bg-zinc-900/60 border border-zinc-200 dark:border-zinc-800 shadow-inner flex items-center justify-center p-2 order-1 flex-shrink-0">
                             <img 
                                 src="/assets/onboarding/gaste-screen.png" 
@@ -154,12 +181,25 @@ export function BalanceOnboarding({ onClose }: BalanceOnboardingProps) {
                 );
             case 5:
                 return (
-                    <div className="flex flex-col sm:flex-row w-full h-full p-[24px] sm:p-[40px] gap-[24px] sm:gap-[40px] items-center">
-                        <div className="w-full sm:w-[45%] flex-shrink-0 flex items-center justify-center sm:h-full order-1">
-                            <img 
-                                src="/assets/onboarding/archive-box.png" 
-                                alt="Archive Box" 
-                                className="w-[60%] sm:w-[85%] max-w-[200px] sm:max-w-[260px] object-contain shadow-none filter-none" 
+                    <div className="flex flex-col sm:flex-row w-full p-[24px] sm:p-[40px] gap-[24px] sm:gap-[40px] items-center">
+                        <div className="w-full sm:w-[45%] flex-shrink-0 flex items-center justify-center order-1">
+                            <motion.img
+                                key={`archive-${archiveShakeKey}`}
+                                src="/assets/onboarding/archive-box.png"
+                                alt="Archive Box"
+                                initial={{ scale: 0.9, rotate: 0, x: 0 }}
+                                animate={{
+                                    scale: [0.92, 1.06, 1.03, 1.01, 1],
+                                    x: [0, -5, 5, -4, 4, -2, 2, 0],
+                                    rotate: [0, -5, 5, -3.5, 3.5, -1.5, 1.5, 0],
+                                }}
+                                transition={{
+                                    duration: 0.65,
+                                    delay: archiveShakeKey === 0 ? 0.14 : 0,
+                                    ease: "easeOut",
+                                }}
+                                onClick={() => setArchiveShakeKey((k) => k + 1)}
+                                className="w-[60%] sm:w-[85%] max-w-[200px] sm:max-w-[260px] object-contain shadow-none filter-none cursor-pointer transform-gpu will-change-transform"
                                 onError={(e) => {
                                     (e.target as HTMLImageElement).src = '/images/archive-box.png'
                                 }}
@@ -179,122 +219,145 @@ export function BalanceOnboarding({ onClose }: BalanceOnboardingProps) {
 
     return (
         <AnimatePresence>
-            <motion.div
-                initial={{ opacity: 0 }}
-                animate={{ opacity: 1 }}
-                exit={{ opacity: 0 }}
-                className={`fixed top-0 left-0 w-full h-[100dvh] z-[100] flex items-center justify-center p-4 sm:p-6 bg-black/40 ${scrimBlur ? "backdrop-blur-sm" : ""}`}
-                onClick={step === 1 ? undefined : handleClose}
-            >
-                <motion.div 
-                    initial={{ scale: 0.95, opacity: 0, y: 20 }}
-                    animate={{ scale: 1, opacity: 1, y: 0 }}
-                    exit={{ scale: 0.95, opacity: 0, y: 20 }}
-                    className="w-full max-w-[750px] max-h-full relative flex flex-col items-center justify-center gap-4" 
-                    onClick={(e) => e.stopPropagation()}
+            {isOpen && (
+                <motion.div
+                    initial={{ opacity: 0 }}
+                    animate={{ opacity: 1 }}
+                    exit={{ opacity: 0 }}
+                    transition={{ duration: 0.24 }}
+                    className={`fixed top-0 left-0 w-full h-[100dvh] z-[100] flex items-center justify-center p-4 sm:p-6 bg-black/40 ${scrimBlur ? "backdrop-blur-sm" : ""}`}
+                    onClick={step === 1 ? undefined : handleClose}
                 >
-                    {/* Main Card Box */}
-                    <div className="w-full bg-white dark:bg-[#121212] rounded-[24px] sm:rounded-[32px] shadow-[0_20px_60px_rgba(0,0,0,0.15)] border border-zinc-100 dark:border-zinc-800 overflow-hidden flex flex-col max-h-[calc(100dvh-120px)] sm:h-[440px]">
-                        {step === 1 ? (
-                            // Step 1: Centered Onboarding Card
-                            <div className="flex flex-col w-full h-full px-[24px] py-[32px] sm:px-[48px] sm:py-[36px] items-center justify-center text-center overflow-y-auto">
-                                {/* Dollar Bill Image */}
-                                <div className="relative mb-4 sm:mb-3 flex-shrink-0">
-                                    <img 
-                                        src="/assets/onboarding/dollar-bill.png" 
-                                        alt="Dollar Bill" 
-                                        className="w-[160px] sm:w-[230px] max-w-full h-auto object-contain cursor-pointer hover:scale-105 transition-transform duration-300" 
-                                        onError={(e) => {
-                                            (e.target as HTMLImageElement).src = '/images/dollar-bill.png'
-                                        }}
-                                    />
-                                </div>
-                                
-                                {/* Title */}
-                                <h2 className="text-[20px] sm:text-[28px] font-extrabold tracking-tight text-black dark:text-white uppercase mb-3 sm:mb-2 leading-tight">
-                                    {t.step1.title}
-                                </h2>
+                    <motion.div
+                        initial={{ scale: 0.95, opacity: 0, y: 20 }}
+                        animate={{ scale: 1, opacity: 1, y: 0 }}
+                        exit={{ scale: 0.95, opacity: 0, y: 16 }}
+                        transition={{ duration: 0.26, ease: [0.22, 1, 0.36, 1] }}
+                        className="w-full max-w-[750px] max-h-full relative flex flex-col items-center justify-center gap-4"
+                        onClick={(e) => e.stopPropagation()}
+                    >
+                        {/* Main Card Box: animates height smoothly on step size changes */}
+                        <motion.div
+                            animate={measuredHeight ? { height: measuredHeight } : undefined}
+                            transition={{ duration: 0.36, ease: [0.22, 1, 0.36, 1] }}
+                            className="w-full bg-white dark:bg-[#121212] rounded-[24px] sm:rounded-[32px] shadow-[0_20px_60px_rgba(0,0,0,0.15)] border border-zinc-100 dark:border-zinc-800 overflow-hidden flex flex-col max-h-[calc(100dvh-120px)]"
+                        >
+                            <div className="w-full flex-1 overflow-y-auto overflow-x-hidden">
+                                <div ref={contentMeasureRef} className="w-full">
+                                    <AnimatePresence mode="wait" initial={false}>
+                                        {step === 1 ? (
+                                            <motion.div
+                                                key="step-1"
+                                                initial={{ opacity: 0, x: direction * 24 }}
+                                                animate={{ opacity: 1, x: 0 }}
+                                                exit={{ opacity: 0, x: direction * -24 }}
+                                                transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+                                                className="flex flex-col w-full px-[24px] py-[32px] sm:px-[48px] sm:py-[36px] items-center justify-center text-center"
+                                            >
+                                                {/* Dollar Bill Image */}
+                                                <div className="relative mb-4 sm:mb-3 flex-shrink-0">
+                                                    <img
+                                                        src="/assets/onboarding/dollar-bill.png"
+                                                        alt="Dollar Bill"
+                                                        className="w-[160px] sm:w-[230px] max-w-full h-auto object-contain cursor-pointer hover:scale-105 transition-transform duration-300"
+                                                        onError={(e) => {
+                                                            (e.target as HTMLImageElement).src = '/images/dollar-bill.png'
+                                                        }}
+                                                    />
+                                                </div>
 
-                                {/* Body with Dancing Script Quote */}
-                                <div className="max-w-[660px] text-center mb-6 sm:mb-5">
-                                    <p className="font-dancing text-[18px] sm:text-[22px] font-semibold text-black dark:text-white mb-3 sm:mb-2 leading-snug">
-                                        {t.step1.quote || "“Quien carga su propio balde da valor a cada gota que es derramada”"}
-                                    </p>
-                                    <p 
-                                        className="text-[13px] sm:text-[14px] text-zinc-700 dark:text-zinc-300 leading-relaxed font-sans"
-                                        dangerouslySetInnerHTML={{ __html: t.step1.bodyText || t.step1.body }}
-                                    />
-                                </div>
-                                
-                                {/* Action Buttons */}
-                                <div className="flex flex-col sm:flex-row items-center justify-center gap-3 flex-shrink-0 w-full sm:w-auto mt-auto sm:mt-0">
-                                    <button 
-                                        onClick={nextStep}
-                                        className="w-full sm:w-auto px-7 py-3 sm:py-2.5 bg-black dark:bg-white text-white dark:text-black rounded-full font-bold text-[14px] sm:hover:scale-105 transition-transform shadow-md"
-                                    >
-                                        {t.step1.ctaLearn}
-                                    </button>
-                                    <button 
-                                        onClick={handleClose}
-                                        className="w-full sm:w-auto px-7 py-3 sm:py-2.5 bg-zinc-200 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300 rounded-full font-bold text-[14px] hover:bg-zinc-300 dark:hover:bg-zinc-700 transition-colors"
-                                    >
-                                        {t.step1.ctaDismiss}
-                                    </button>
+                                                {/* Title */}
+                                                <h2 className="text-[20px] sm:text-[28px] font-extrabold tracking-tight text-black dark:text-white uppercase mb-3 sm:mb-2 leading-tight">
+                                                    {t.step1.title}
+                                                </h2>
+
+                                                {/* Body with Dancing Script Quote */}
+                                                <div className="max-w-[660px] text-center mb-6 sm:mb-5">
+                                                    <p className="font-dancing text-[18px] sm:text-[22px] font-semibold text-black dark:text-white mb-3 sm:mb-2 leading-snug">
+                                                        {t.step1.quote || "“Quien carga su propio balde da valor a cada gota que es derramada”"}
+                                                    </p>
+                                                    <p
+                                                        className="text-[13px] sm:text-[14px] text-zinc-700 dark:text-zinc-300 leading-relaxed font-sans"
+                                                        dangerouslySetInnerHTML={{ __html: t.step1.bodyText || t.step1.body }}
+                                                    />
+                                                </div>
+
+                                                {/* Action Buttons */}
+                                                <div className="flex flex-col sm:flex-row items-center justify-center gap-3 flex-shrink-0 w-full sm:w-auto mt-auto sm:mt-0">
+                                                    <button
+                                                        onClick={nextStep}
+                                                        className="w-full sm:w-auto px-7 py-3 sm:py-2.5 bg-black dark:bg-white text-white dark:text-black rounded-full font-bold text-[14px] sm:hover:scale-105 transition-transform shadow-md cursor-pointer"
+                                                    >
+                                                        {t.step1.ctaLearn}
+                                                    </button>
+                                                    <button
+                                                        onClick={handleClose}
+                                                        className="w-full sm:w-auto px-7 py-3 sm:py-2.5 bg-zinc-200 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300 rounded-full font-bold text-[14px] hover:bg-zinc-300 dark:hover:bg-zinc-700 transition-colors cursor-pointer"
+                                                    >
+                                                        {t.step1.ctaDismiss}
+                                                    </button>
+                                                </div>
+                                            </motion.div>
+                                        ) : (
+                                            <motion.div
+                                                key={`step-${step}`}
+                                                initial={{ opacity: 0, x: direction * 24 }}
+                                                animate={{ opacity: 1, x: 0 }}
+                                                exit={{ opacity: 0, x: direction * -24 }}
+                                                transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+                                                className="w-full"
+                                            >
+                                                {renderCarouselContent()}
+                                            </motion.div>
+                                        )}
+                                    </AnimatePresence>
                                 </div>
                             </div>
-                        ) : (
-                            // Steps 2-5: Carousel
-                            <div className="w-full h-full relative overflow-y-auto overflow-x-hidden">
-                                <AnimatePresence mode="wait">
-                                    <motion.div
-                                        key={step}
-                                        initial={{ opacity: 0, x: 20 }}
-                                        animate={{ opacity: 1, x: 0 }}
-                                        exit={{ opacity: 0, x: -20 }}
-                                        transition={{ duration: 0.2 }}
-                                        className="w-full h-full min-h-min"
-                                    >
-                                        {renderCarouselContent()}
-                                    </motion.div>
-                                </AnimatePresence>
-                            </div>
-                        )}
-                    </div>
+                        </motion.div>
 
-                    {/* Bottom Navigation Control Bar */}
-                    {step > 1 && (
-                        <div className="flex-shrink-0 flex items-center justify-center gap-3 bg-white/95 dark:bg-[#1c1c1c]/95 backdrop-blur-md px-6 py-2.5 rounded-full border border-white/20 dark:border-zinc-700/50 shadow-2xl z-30">
-                            {step > 2 && (
-                                <button 
-                                    onClick={prevStep}
-                                    className="w-[36px] h-[36px] rounded-full border border-zinc-200 dark:border-zinc-700 flex items-center justify-center text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors"
+                        {/* Bottom Navigation Control Bar */}
+                        <AnimatePresence>
+                            {step > 1 && (
+                                <motion.div
+                                    initial={{ opacity: 0, y: 12, scale: 0.96 }}
+                                    animate={{ opacity: 1, y: 0, scale: 1 }}
+                                    exit={{ opacity: 0, y: 10, scale: 0.96 }}
+                                    transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
+                                    className="flex-shrink-0 flex items-center justify-center gap-3 bg-white/95 dark:bg-[#1c1c1c]/95 backdrop-blur-md px-6 py-2.5 rounded-full border border-white/20 dark:border-zinc-700/50 shadow-2xl z-30"
                                 >
-                                    <ChevronLeft size={18} />
-                                </button>
+                                    {step > 2 && (
+                                        <button
+                                            onClick={prevStep}
+                                            className="w-[36px] h-[36px] rounded-full border border-zinc-200 dark:border-zinc-700 flex items-center justify-center text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
+                                        >
+                                            <ChevronLeft size={18} />
+                                        </button>
+                                    )}
+
+                                    {/* Progress dots */}
+                                    <div className="flex gap-1.5 items-center px-2">
+                                        {[2, 3, 4, 5].map((idx) => (
+                                            <div
+                                                key={idx}
+                                                className={`h-[7px] rounded-full transition-all duration-300 ${step === idx ? 'w-[22px] bg-black dark:bg-white' : 'w-[7px] bg-zinc-300 dark:bg-zinc-700'}`}
+                                            />
+                                        ))}
+                                    </div>
+
+                                    {/* Action Button (Siguiente / Entendido) */}
+                                    <button
+                                        onClick={nextStep}
+                                        className="px-6 h-[38px] rounded-full bg-black dark:bg-white text-white dark:text-black font-semibold text-[13px] flex items-center gap-1.5 hover:scale-105 transition-transform shadow-md cursor-pointer"
+                                    >
+                                        {step === 5 ? t.step5.ctaFinish : t.next}
+                                        {step < 5 && <ChevronRight size={16} />}
+                                    </button>
+                                </motion.div>
                             )}
-
-                            {/* Progress dots */}
-                            <div className="flex gap-1.5 items-center px-2">
-                                {[2, 3, 4, 5].map((idx) => (
-                                    <div 
-                                        key={idx} 
-                                        className={`h-[7px] rounded-full transition-all duration-300 ${step === idx ? 'w-[22px] bg-black dark:bg-white' : 'w-[7px] bg-zinc-300 dark:bg-zinc-700'}`} 
-                                    />
-                                ))}
-                            </div>
-
-                            {/* Action Button (Siguiente / Entendido) */}
-                            <button 
-                                onClick={nextStep}
-                                className="px-6 h-[38px] rounded-full bg-black dark:bg-white text-white dark:text-black font-semibold text-[13px] flex items-center gap-1.5 hover:scale-105 transition-transform shadow-md"
-                            >
-                                {step === 5 ? t.step5.ctaFinish : t.next}
-                                {step < 5 && <ChevronRight size={16} />}
-                            </button>
-                        </div>
-                    )}
+                        </AnimatePresence>
+                    </motion.div>
                 </motion.div>
-            </motion.div>
+            )}
         </AnimatePresence>
     )
 }
