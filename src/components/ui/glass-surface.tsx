@@ -2,8 +2,6 @@
 
 import React, { ReactNode, ElementType, useEffect } from "react";
 import { markAnimationWindow } from "@/lib/frame-sampler";
-import { useDeferredBlur } from "@/hooks/use-deferred-blur";
-import { usePerfTier, resolveEffectiveAttributes } from "@/lib/perf-tier";
 
 type Props = {
   variant: "sheet" | "sheet-action" | "bar-top";
@@ -22,11 +20,6 @@ export function GlassSurface({
   children,
   ...rest
 }: Props) {
-  const tierState = usePerfTier();
-  const attrs = resolveEffectiveAttributes(tierState);
-  const isSheetHigh = variant === "sheet" && attrs.tier === "high" && attrs.fxBlur === "on";
-  const sheetBlurReady = useDeferredBlur(isSheetHigh, 240);
-
   useEffect(() => {
     if (variant === "sheet" || variant === "sheet-action") {
       markAnimationWindow(450);
@@ -44,19 +37,11 @@ export function GlassSurface({
     }
   }, [variant]);
 
-  const animatingProp =
-    rest["data-animating"] !== undefined
-      ? rest["data-animating"]
-      : isSheetHigh && !sheetBlurReady
-        ? "true"
-        : undefined;
-
   return (
     <Tag
       className={`glass glass--${variant} ${className}`}
       style={style}
       {...rest}
-      {...(animatingProp !== undefined ? { "data-animating": animatingProp } : {})}
     >
       <div className="glass-layers" aria-hidden="true">
         <i className="g1" />
