@@ -443,7 +443,7 @@ html.perf-no-motion *::after {
 /* scrim sin blur */
 .glass-scrim{ position:fixed; inset:0; background:rgba(0,0,0,.26); }
 .dark .glass-scrim{ background:rgba(0,0,0,.52); }
-.glass-scrim--light{ position:fixed; inset:0; background:rgba(0,0,0,.16); }
+.glass-scrim--light{ position:fixed; inset:0; background:rgba(0,0,0,.17); }
 .dark .glass-scrim--light{ background:rgba(0,0,0,.40); }
 
 /* tarjetas y campos internos: translúcidos, SIN backdrop-filter */
@@ -455,16 +455,16 @@ html.perf-no-motion *::after {
 .dark .glass-field{ background:rgba(255,255,255,.08); border-color:rgba(255,255,255,.12); }
 
 /* ---------- SHEET: Glassmorphism uniforme y nítido para modales grandes (Nueva Meta, Ajustes, Hábitos) ---------- */
-.glass--sheet{ box-shadow:0 24px 60px rgba(20,24,40,.22), 0 6px 18px rgba(20,24,40,.10); }
+.glass--sheet{ border-radius:24px; box-shadow:0 24px 60px rgba(20,24,40,.16), 0 6px 18px rgba(20,24,40,.08); }
 .glass--sheet .g1,
 .glass--sheet .g2{ display:none; }
-.glass--sheet .g3{ -webkit-backdrop-filter:blur(26px) saturate(1.55); backdrop-filter:blur(26px) saturate(1.55);
+.glass--sheet .g3{ -webkit-backdrop-filter:blur(24px) saturate(1.25); backdrop-filter:blur(24px) saturate(1.25);
   -webkit-mask-image:none;
           mask-image:none; }
 .glass--sheet .tint{ background:linear-gradient(160deg,
-  rgba(255,255,255,.72) 0%, rgba(255,255,255,.62) 100%); }
-.glass--sheet .rim{ border:1px solid rgba(255,255,255,.65); box-shadow:inset 0 1px 0 rgba(255,255,255,.85);
-  background:linear-gradient(to bottom, rgba(255,255,255,.22), rgba(255,255,255,0) 35%); }
+  rgba(255,255,255,.76) 0%, rgba(255,255,255,.70) 100%); }
+.glass--sheet .rim{ border:1px solid rgba(255,255,255,.85); box-shadow:inset 0 1px 0 rgba(255,255,255,.95);
+  background:none; }
 .dark .glass--sheet{ box-shadow:0 24px 60px rgba(0,0,0,.65), 0 6px 18px rgba(0,0,0,.40); }
 .dark .glass--sheet .g1,
 .dark .glass--sheet .g2{ display:none; }
@@ -536,7 +536,14 @@ html.perf-no-motion *::after {
 
 /* ===== TIERS (Fuente única de verdad por atributos en <html>) ===== */
 
-/* MEDIO: conserva todas las capas progresivas de Glassmorphism (4 en barra inferior, 3 en hojas/cabeceras) */
+/* MEDIO: conserva capas progresivas en barra/cabeceras; en hojas (modo claro) 12px sin saturate y sin sombra de 6px */
+html[data-tier="medium"]:not(.dark) .glass--sheet .g3 {
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+}
+html[data-tier="medium"]:not(.dark) .glass--sheet {
+  box-shadow: 0 24px 60px rgba(20, 24, 40, .16);
+}
 
 /* BAJO: 1 capa de 12px sin máscara en barra inferior; sin backdrop-filter en hojas/cabeceras */
 html[data-tier="low"] .nav-glass .bl1,
@@ -561,6 +568,7 @@ html[data-fx-blur="off"] .glass .g3,
 html[data-tier="low"] .glass .tint,
 html[data-fx-blur="off"] .glass .tint,
 .glass[data-animating="true"] .tint { background: rgba(255, 255, 255, .92); }
+html[data-tier="low"]:not(.dark) .glass--sheet .tint { background: rgba(255, 255, 255, .94); }
 html.dark[data-tier="low"] .glass .tint,
 html.dark[data-fx-blur="off"] .glass .tint,
 .dark .glass[data-animating="true"] .tint { background: rgba(14, 14, 14, .94); }
@@ -577,7 +585,8 @@ html[data-fx-shadow="simple"] .nav-shell {
 html.dark[data-fx-shadow="simple"] .nav-shell {
   box-shadow: 0 6px 16px rgba(0, 0, 0, .50);
 }
-html[data-fx-shadow="simple"] .glass--sheet,
+html[data-fx-shadow="simple"]:not([data-tier="medium"]) .glass--sheet,
+html.dark[data-fx-shadow="simple"] .glass--sheet,
 html[data-fx-shadow="simple"] .glass--sheet-action {
   box-shadow: 0 10px 24px rgba(0, 0, 0, .18);
 }
