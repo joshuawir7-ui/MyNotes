@@ -28,7 +28,16 @@ export function WidgetsPromoModal() {
 
         const updateCardScale = () => {
             if (wrapperRef.current && cardRef.current) {
-                const scale = wrapperRef.current.offsetWidth / 876
+                const extraTop = step === 2 ? 56 : 0
+                const maxW = Math.max(240, window.innerWidth - 32)
+                const maxH = Math.max(200, window.innerHeight - 40)
+                const scaleByW = Math.min(1, maxW / 876)
+                const scaleByH = Math.min(1, maxH / (494 + extraTop))
+                const scale = Math.min(scaleByW, scaleByH)
+
+                wrapperRef.current.style.width = `${876 * scale}px`
+                wrapperRef.current.style.height = `${494 * scale}px`
+                wrapperRef.current.style.marginTop = `${extraTop * scale}px`
                 cardRef.current.style.transform = `scale(${scale})`
             }
         }
@@ -105,8 +114,8 @@ export function WidgetsPromoModal() {
                         animate={{ scale: 1, opacity: 1, y: 0, filter: "blur(0px)" }}
                         exit={{ scale: 0.96, opacity: 0, y: 12, filter: "blur(8px)" }}
                         transition={{ duration: 2.5, ease: [0.16, 1, 0.3, 1] }}
-                        className="w-full relative overflow-visible flex-shrink-0 will-change-[transform,opacity,filter] transform-gpu"
-                        style={{ aspectRatio: '876 / 494', maxWidth: '876px' }}
+                        className="relative overflow-visible flex-shrink-0 will-change-[transform,opacity,filter] transform-gpu transition-[margin-top] duration-300 ease-out"
+                        style={{ width: '876px', height: '494px' }}
                         onClick={(e) => {
                             e.stopPropagation()
                             if (step === 1) {
