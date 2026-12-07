@@ -7,6 +7,8 @@ import { useStore, WidgetSync, syncWidgetData, checkAndRunAutoBackup2Days } from
 import { useEffect } from "react"
 import { useTheme } from "next-themes"
 import { FloatingTimer } from "@/components/dashboard/floating-timer"
+import { HabitTimerModal } from "@/components/dashboard/habit-timer-modal"
+import { WidgetsPromoModal } from "@/components/ui/widgets-promo-modal"
 import { HabitNotificationToast } from "@/components/ui/habit-notification-toast"
 import { GlassToast } from "@/components/ui/glass-toast"
 import { motion, AnimatePresence, LayoutGroup, MotionConfig } from "framer-motion"
@@ -634,6 +636,47 @@ export default function Layout({ children }: { children: React.ReactNode }) {
 
         // Optional listener for capacitor app plugin deep links
         let appListener: any;
+        let appStateBalanceListener: any;
+        const processedWidgetTxIds = new Set<string>();
+
+        const applyWidgetBalanceTx = (tx: any) => {
+            if (!tx || typeof tx !== 'object') return;
+            const txId = String(tx.id || `${tx.amount}_${tx.type}_${tx.lastUpdated || ''}`);
+            if (processedWidgetTxIds.has(txId)) return;
+            processedWidgetTxIds.add(txId);
+
+            useStore.getState().addTransaction({
+                amount: Number(tx.amount) || 0,
+                type: tx.type === 'income' ? 'income' : 'expense',
+                description: tx.description || (tx.type === 'income' ? 'Ingreso (widget)' : 'Gasto (widget)'),
+                date: tx.date || new Date().toISOString().split('T')[0],
+                currency: tx.currency || '$',
+            });
+        };
+
+        const drainPendingBalanceTransactions = async () => {
+            if (!Capacitor.isNativePlatform()) return;
+            try {
+                const res = await WidgetSync.getPendingBalanceTransactions?.();
+                if (res?.transactions) {
+                    const arr = JSON.parse(res.transactions);
+                    if (Array.isArray(arr) && arr.length > 0) {
+                        for (const tx of arr) {
+                            applyWidgetBalanceTx(tx);
+                        }
+                    }
+                }
+                // Always keep widget transactions & savingsGoal in sync with current store
+                const st = useStore.getState();
+                await WidgetSync.updateBalanceTransactions?.({
+                    transactions: JSON.stringify(st.transactions || []),
+                    goal: st.savingsGoal ?? 400
+                });
+            } catch (err) {
+                console.error("Failed to drain pending balance transactions:", err);
+            }
+        };
+
         const initDeepLinks = async () => {
             if (Capacitor.isNativePlatform()) {
                 appListener = await CapacitorApp.addListener('appUrlOpen', data => {
@@ -646,6 +689,14 @@ export default function Layout({ children }: { children: React.ReactNode }) {
                     }
                 });
 
+                appStateBalanceListener = await CapacitorApp.addListener('appStateChange', ({ isActive }) => {
+                    if (isActive) {
+                        drainPendingBalanceTransactions();
+                    }
+                });
+
+                await drainPendingBalanceTransactions();
+
                 // Check if there is a pending widget deep link (app was closed)
                 try {
                     const { noteId } = await WidgetSync.getPendingOpenNote();
@@ -654,6 +705,15 @@ export default function Layout({ children }: { children: React.ReactNode }) {
                     }
                 } catch (err) {
                     console.error("Failed to check pending open note:", err);
+                }
+                try {
+                    const res = await WidgetSync.getPendingOpenHabitTimer?.();
+                    if (res?.taskId) {
+                        useStore.getState().openHabitTimerModal(res.taskId);
+                        await WidgetSync.clearPendingOpenHabitTimer?.();
+                    }
+                } catch (err) {
+                    console.error("Failed to check pending open habit timer:", err);
                 }
             }
         };
@@ -664,6 +724,8 @@ export default function Layout({ children }: { children: React.ReactNode }) {
         let appointmentsListener: any;
         let notesListener: any;
         let noteOpenListener: any;
+        let habitTimerOpenListener: any;
+        let balanceTxListener: any;
         const setupListener = async () => {
             if (isNative) {
                 try {
@@ -685,6 +747,24 @@ export default function Layout({ children }: { children: React.ReactNode }) {
                             router.push(`/notes?noteId=${noteId}`);
                         }
                     });
+                    habitTimerOpenListener = await (WidgetSync as any).addListener('habitTimerOpenRequested', ({ taskId }: any) => {
+                        if (taskId) {
+                            useStore.getState().openHabitTimerModal(taskId);
+                            WidgetSync.clearPendingOpenHabitTimer?.().catch(() => {});
+                        }
+                    });
+                    balanceTxListener = await (WidgetSync as any).addListener('balanceTransactionAdded', ({ transaction }: any) => {
+                        try {
+                            if (transaction) {
+                                const tx = JSON.parse(transaction);
+                                applyWidgetBalanceTx(tx);
+                                // Clear pending queue since we already applied it live
+                                WidgetSync.getPendingBalanceTransactions?.().catch(() => {});
+                            }
+                        } catch (e) {
+                            console.error("balanceTransactionAdded parse error:", e);
+                        }
+                    });
                 } catch (e) {
                     console.error("Failed to add listeners:", e);
                 }
@@ -703,6 +783,12 @@ export default function Layout({ children }: { children: React.ReactNode }) {
             if (appListener && appListener.remove) {
                 appListener.remove();
             }
+            if (appStateBalanceListener && appStateBalanceListener.remove) {
+                appStateBalanceListener.remove();
+            }
+            if (balanceTxListener && balanceTxListener.remove) {
+                balanceTxListener.remove();
+            }
             if (updatedListener && updatedListener.remove) {
                 updatedListener.remove();
             }
@@ -714,6 +800,9 @@ export default function Layout({ children }: { children: React.ReactNode }) {
             }
             if (noteOpenListener && noteOpenListener.remove) {
                 noteOpenListener.remove();
+            }
+            if (habitTimerOpenListener && habitTimerOpenListener.remove) {
+                habitTimerOpenListener.remove();
             }
         };
     }, [])
@@ -1101,6 +1190,8 @@ export default function Layout({ children }: { children: React.ReactNode }) {
             <SyncConflictDialog />
             <AppSidebar />
             <FloatingTimer />
+            <HabitTimerModal />
+            <WidgetsPromoModal />
 
             <main
                 className={`flex-1 max-w-full bg-background text-foreground ${

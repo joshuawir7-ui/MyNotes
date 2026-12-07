@@ -30,7 +30,19 @@ export default function CalendarPage() {
     const modalBlur = useDeferredBlur(showAddModal)
     const [newApptTitle, setNewApptTitle] = useState("")
     const [newApptNotes, setNewApptNotes] = useState("")
+    const [newApptTime, setNewApptTime] = useState("12:00")
     const [selectedColor, setSelectedColor] = useState("#7f0df2") // Default to primary
+
+    const formatTime12h = (timeStr?: string) => {
+        if (!timeStr || !timeStr.includes(':')) return timeStr || 'All Day'
+        const [hStr, mStr] = timeStr.split(':')
+        const h = parseInt(hStr, 10)
+        const m = parseInt(mStr, 10)
+        if (isNaN(h) || isNaN(m)) return timeStr
+        const period = h >= 12 ? 'PM' : 'AM'
+        const h12 = h % 12 === 0 ? 12 : h % 12
+        return `${h12}:${m.toString().padStart(2, '0')} ${period}`
+    }
     const [quickNoteText, setQuickNoteText] = useState("")
     const [quickNoteTitle, setQuickNoteTitle] = useState("")
     const [noteSaved, setNoteSaved] = useState(false)
@@ -248,13 +260,14 @@ export default function CalendarPage() {
         addAppointment({
             title: newApptTitle,
             date: selectedDate,
-            time: "12:00",
+            time: newApptTime || "12:00",
             notes: newApptNotes,
             status: 'pending',
             color: selectedColor
         })
         setNewApptTitle("")
         setNewApptNotes("")
+        setNewApptTime("12:00")
         setSelectedColor("#7f0df2")
         setShowAddModal(false)
     }
@@ -552,7 +565,7 @@ export default function CalendarPage() {
                                                                 </div>
                                                             )}
                                                             <div className="text-[10px] font-bold text-muted-foreground flex items-center gap-1.5 mt-2 tracking-wide uppercase opacity-50">
-                                                                <Clock className="w-3 h-3 text-primary" /> {apt.time || 'All Day'}
+                                                                <Clock className="w-3 h-3 text-primary" /> {formatTime12h(apt.time)}
                                                             </div>
                                                         </div>
                                                     </div>
@@ -752,6 +765,27 @@ export default function CalendarPage() {
                                                     {selectedColor === color.value && <div className="w-1.5 h-1.5 bg-white rounded-full" />}
                                                 </button>
                                             ))}
+                                        </div>
+                                    </div>
+
+                                    {/* Event Time Picker */}
+                                    <div className="space-y-2 pt-2">
+                                        <label className="text-[10px] font-black text-muted-foreground/60 uppercase tracking-widest ml-4 flex items-center gap-1.5">
+                                            <Clock className="w-3.5 h-3.5" />
+                                            <span>{language === 'es' ? 'Hora del evento' : language === 'zh' ? '事件时间' : 'Time'}</span>
+                                        </label>
+                                        <div className="flex items-center gap-3">
+                                            <div className="relative flex-1">
+                                                <input
+                                                    type="time"
+                                                    value={newApptTime}
+                                                    onChange={(e) => setNewApptTime(e.target.value)}
+                                                    className="w-full h-12 bg-black/[0.03] dark:bg-white/5 border border-black/10 dark:border-white/10 rounded-2xl px-4 outline-none focus:ring-2 focus:ring-zinc-400 dark:focus:ring-white/20 transition-all text-sm font-bold text-foreground shadow-inner"
+                                                />
+                                            </div>
+                                            <div className="px-3.5 h-12 rounded-2xl bg-black/[0.04] dark:bg-white/[0.06] border border-black/5 dark:border-white/10 flex items-center justify-center text-xs font-black tracking-wide text-foreground shrink-0">
+                                                {formatTime12h(newApptTime)}
+                                            </div>
                                         </div>
                                     </div>
                                 </div>

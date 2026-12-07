@@ -931,6 +931,9 @@ body[data-modal-open] .nav-glass .bl{ display:none; }
 }
 
 /* Styling for headings inside note editor's rich text & previews */
+.rich-text-editor {
+  display: flow-root;
+}
 .rich-text-editor h1 {
   font-size: 1.6em;
   font-weight: 800;
@@ -1306,16 +1309,33 @@ html.mobile-landscape .nav-shell {
 
 .note-inline-img-wrapper .img-resize-handle {
   position: absolute;
-  width: 20px;
-  height: 20px;
-  background: #7f0df2;
-  border: 2.5px solid #fff;
+  width: 26px;
+  height: 26px;
+  background: transparent;
+  border: none;
   border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   z-index: 10;
   touch-action: none;
-  box-shadow: 0 2px 6px rgba(0,0,0,0.35);
   opacity: 0;
   transition: opacity 0.15s;
+}
+
+.note-inline-img-wrapper .img-resize-handle::after {
+  content: '';
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: #ffffff;
+  box-shadow: 0 1px 4px rgba(0,0,0,0.48);
+  pointer-events: none;
+}
+
+.note-inline-img-wrapper.img-light-bg .img-resize-handle::after {
+  background: #18181b;
+  box-shadow: 0 1px 3px rgba(255,255,255,0.85);
 }
 
 .note-inline-img-wrapper:hover .img-resize-handle,
@@ -1324,13 +1344,13 @@ html.mobile-landscape .nav-shell {
 }
 
 .note-inline-img-wrapper .img-resize-handle.br {
-  right: -7px; bottom: -7px; cursor: se-resize;
+  right: -10px; bottom: -10px; cursor: se-resize;
 }
 .note-inline-img-wrapper .img-resize-handle.bl {
-  left: -7px; bottom: -7px; cursor: sw-resize;
+  left: -10px; bottom: -10px; cursor: sw-resize;
 }
 .note-inline-img-wrapper .img-resize-handle.bm {
-  left: calc(50% - 10px); bottom: -7px; cursor: s-resize;
+  left: calc(50% - 13px); bottom: -10px; cursor: s-resize;
 }
 
 /* ─── Standalone image block — rounded + resize handles ─── */
@@ -1358,16 +1378,33 @@ html.mobile-landscape .nav-shell {
 
 .note-image-block-resizable .img-resize-handle {
   position: absolute;
-  width: 22px;
-  height: 22px;
-  background: rgba(161,161,170,0.92);
-  border: 2.5px solid #fff;
+  width: 26px;
+  height: 26px;
+  background: transparent;
+  border: none;
   border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   z-index: 20;
   touch-action: none;
-  box-shadow: 0 2px 8px rgba(0,0,0,0.3);
   opacity: 0;
   transition: opacity 0.15s;
+}
+
+.note-image-block-resizable .img-resize-handle::after {
+  content: '';
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: #ffffff;
+  box-shadow: 0 1px 4px rgba(0,0,0,0.48);
+  pointer-events: none;
+}
+
+.note-image-block-resizable.img-light-bg .img-resize-handle::after {
+  background: #18181b;
+  box-shadow: 0 1px 3px rgba(255,255,255,0.85);
 }
 
 .note-image-block-resizable.img-resizing .img-resize-handle,
@@ -1382,13 +1419,13 @@ html.mobile-landscape .nav-shell {
 }
 
 .note-image-block-resizable .img-resize-handle.br {
-  right: 8px; bottom: 8px; cursor: se-resize;
+  right: 4px; bottom: 4px; cursor: se-resize;
 }
 .note-image-block-resizable .img-resize-handle.bl {
-  left: 8px; bottom: 8px; cursor: sw-resize;
+  left: 4px; bottom: 4px; cursor: sw-resize;
 }
 .note-image-block-resizable .img-resize-handle.bm {
-  left: calc(50% - 12px); bottom: 8px; cursor: s-resize;
+  left: calc(50% - 13px); bottom: 4px; cursor: s-resize;
 }
 
 /* ─── Frosted Glassmorphism Calculator Styles ─── */

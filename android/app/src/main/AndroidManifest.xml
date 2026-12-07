@@ -111,7 +111,7 @@
 
 
         <!-- Tasks Widget -->
-        <receiver android:name=".TasksWidgetProvider" android:exported="true">
+        <receiver android:name=".TasksWidgetProvider" android:label="@string/widget_tasks_label" android:exported="true">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>
@@ -137,7 +137,7 @@
         </receiver>
 
         <!-- Notes Widget -->
-        <receiver android:name=".NotesWidgetProvider" android:exported="true">
+        <receiver android:name=".NotesWidgetProvider" android:label="@string/widget_notes_label" android:exported="true">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>
@@ -155,7 +155,7 @@
         </receiver>
 
         <!-- Quotes Widget -->
-        <receiver android:name=".QuotesWidgetProvider" android:exported="true">
+        <receiver android:name=".QuotesWidgetProvider" android:label="@string/widget_quotes_label" android:exported="true">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>
@@ -165,7 +165,7 @@
         </receiver>
 
         <!-- Weekly Breakdown Widget -->
-        <receiver android:name=".WeeklyWidgetProvider" android:exported="true">
+        <receiver android:name=".WeeklyWidgetProvider" android:label="@string/widget_weekly_label" android:exported="true">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>
@@ -175,7 +175,7 @@
         </receiver>
 
         <!-- Calendar Widget -->
-        <receiver android:name=".CalendarWidgetProvider" android:exported="true">
+        <receiver android:name=".CalendarWidgetProvider" android:label="@string/widget_calendar_label" android:exported="true">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>
@@ -190,7 +190,7 @@
             android:exported="false" />
 
         <!-- Balance Widget -->
-        <receiver android:name=".BalanceWidgetProvider" android:exported="true">
+        <receiver android:name=".BalanceWidgetProvider" android:label="@string/widget_balance_label" android:exported="true">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>

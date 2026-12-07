@@ -12,7 +12,7 @@ import { translations } from "@/lib/translations"
 import { motion, AnimatePresence } from "framer-motion"
 import { App as CapacitorApp } from "@capacitor/app"
 import { Capacitor } from "@capacitor/core"
-import { X, Type, CheckSquare, Table as TableIcon, Image as ImageIcon, PenTool, Share2, Trash2, StickyNote, Bold, Italic, Underline, AlignLeft, AlignCenter, AlignRight, List, ListOrdered, Eraser, ChevronUp, ChevronDown, Check, Plus, Minus, SeparatorHorizontal, Cloud, CheckCircle2, AlertCircle, Paperclip, FileIcon, FileText, FileSpreadsheet, FileAudio, Presentation, Film, PictureInPicture, Download, Loader2, Move, Maximize2, Undo2, Redo2 } from "lucide-react"
+import { X, Type, CheckSquare, Table as TableIcon, Image as ImageIcon, PenTool, Share2, Trash2, StickyNote, Bold, Italic, Underline, AlignLeft, AlignCenter, AlignRight, List, ListOrdered, Eraser, ChevronUp, ChevronDown, Check, Plus, Minus, SeparatorHorizontal, Cloud, CheckCircle2, AlertCircle, Paperclip, FileIcon, FileText, FileSpreadsheet, FileAudio, Presentation, Film, PictureInPicture, Download, Loader2, Move, Maximize2, Undo2, Redo2, Lock, Unlock } from "lucide-react"
 import { ConfirmationDialog } from "@/components/ui/confirmation-dialog"
 import { GlassSurface } from "@/components/ui/glass-surface"
 import { getOrCreateBackupFolderStructure, getTargetSubfolderId } from "@/lib/drive-folder-manager"
@@ -20,6 +20,40 @@ import { isNoteEmpty } from "@/lib/note-utils"
 import { useDeferredBlur } from "@/hooks/use-deferred-blur"
 import { lt } from "@/lib/i18n-inline"
 export { isNoteEmpty }
+
+function detectLightImageEdges(img: HTMLImageElement | null): boolean {
+    if (!img || !img.complete || img.naturalWidth === 0 || img.naturalHeight === 0) return false
+    try {
+        const size = 24
+        const canvas = document.createElement('canvas')
+        canvas.width = size
+        canvas.height = size
+        const ctx = canvas.getContext('2d', { willReadFrequently: true })
+        if (!ctx) return false
+        ctx.drawImage(img, 0, 0, size, size)
+        const data = ctx.getImageData(0, 0, size, size).data
+        let sumLum = 0
+        let count = 0
+        // Sample the outer 2px border (where the resize dots sit)
+        for (let y = 0; y < size; y++) {
+            for (let x = 0; x < size; x++) {
+                if (x < 2 || x >= size - 2 || y < 2 || y >= size - 2) {
+                    const idx = (y * size + x) * 4
+                    const a = data[idx + 3] / 255
+                    // Composite over white page if transparent
+                    const r = data[idx] * a + 255 * (1 - a)
+                    const g = data[idx + 1] * a + 255 * (1 - a)
+                    const b = data[idx + 2] * a + 255 * (1 - a)
+                    sumLum += 0.299 * r + 0.587 * g + 0.114 * b
+                    count++
+                }
+            }
+        }
+        return count > 0 ? (sumLum / count) >= 215 : false
+    } catch {
+        return false
+    }
+}
 
 interface NoteEditorProps {
     note: Note
@@ -1254,10 +1288,28 @@ export async function persistAndBuildMediaHtml(file: File, isVideo: boolean): Pr
         displaySrc = base64;
     }
 
+    let driveAttr = '';
+    if (!isVideo) {
+        try {
+            const { Capacitor } = await import('@capacitor/core');
+            let token: string | null = useStore.getState().googleUser?.accessToken || null;
+            if (!token && !Capacitor.isNativePlatform()) {
+                const { getValidAccessToken } = await import('@/lib/web-auth');
+                token = await getValidAccessToken().catch(() => null);
+            }
+            if (token) {
+                const driveFileId = await uploadAttachmentToDrive(base64, file.name || `inline_${Date.now()}.jpg`, token).catch(() => null);
+                if (driveFileId) {
+                    driveAttr = ` data-drive-file-id="${driveFileId}"`;
+                }
+            }
+        } catch {}
+    }
+
     if (isVideo) {
         return `<video src="${displaySrc}" data-local-uri="${persistentUri}" data-inline-video="1" controls playsinline preload="metadata" contenteditable="false" draggable="false" style="max-width:100%;border-radius:12px;margin:4px 0;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;touch-action:none;"></video>`;
     }
-    return `<img src="${displaySrc}" data-local-uri="${persistentUri}" data-inline-img="1" contenteditable="false" draggable="false" style="display:inline-block;vertical-align:top;width:48%;max-width:100%;margin:4px;border-radius:12px;cursor:pointer;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-user-drag:none;touch-action:none;" alt="imagen" />`;
+    return `<img src="${displaySrc}" data-local-uri="${persistentUri}"${driveAttr} data-inline-img="1" contenteditable="false" draggable="false" style="display:inline-block;vertical-align:top;width:48%;max-width:100%;margin:4px;border-radius:12px;cursor:pointer;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-user-drag:none;touch-action:none;" alt="imagen" />`;
 }
 
 /**
@@ -1336,39 +1388,105 @@ export async function resolveInlineImages(container: HTMLElement | null) {
         img.style.touchAction = 'none';
     }
 
-    const imgElements = container.querySelectorAll<HTMLImageElement>('img[data-inline-img="1"], img[data-local-uri]');
+    const imgElements = container.querySelectorAll<HTMLImageElement>('img[data-inline-img="1"], img[data-local-uri], img[data-drive-file-id], img[src^="drive://"]');
     if (imgElements.length === 0) return;
 
     const { createObjectURLFromIndexedDB } = await import('@/lib/blob-storage');
+    const { set: idbSet } = await import('idb-keyval');
     const { Capacitor } = await import('@capacitor/core');
+    const isNativePlatform = Capacitor.isNativePlatform();
+
+    let cachedToken: string | null | undefined = undefined;
+    const getDriveToken = async (): Promise<string | null> => {
+        if (cachedToken !== undefined) return cachedToken;
+        let tok: string | null = useStore.getState().googleUser?.accessToken || null;
+        if (!tok && !isNativePlatform) {
+            try {
+                const { getValidAccessToken } = await import('@/lib/web-auth');
+                tok = await getValidAccessToken().catch(() => null);
+            } catch {}
+        }
+        cachedToken = tok;
+        return tok;
+    };
 
     for (let i = 0; i < imgElements.length; i++) {
         const img = imgElements[i];
         if (!img.hasAttribute('contenteditable')) img.setAttribute('contenteditable', 'false');
         if (!img.hasAttribute('draggable')) img.setAttribute('draggable', 'false');
-        const localUri = img.getAttribute('data-local-uri');
+        const localUri = img.getAttribute('data-local-uri') || '';
         const currentSrc = img.getAttribute('src') || '';
+        const attrDriveId = img.getAttribute('data-drive-file-id') || '';
+        const srcDriveId = currentSrc.startsWith('drive://') ? currentSrc.replace('drive://', '').trim() : '';
+        const driveFileId = attrDriveId || srcDriveId;
 
-        if (!localUri) continue;
+        // Already resolved to a usable URL on this platform — skip
+        const isUsableOnThisPlatform =
+            currentSrc.startsWith('blob:') ||
+            currentSrc.startsWith('data:') ||
+            currentSrc.startsWith('http://') ||
+            currentSrc.startsWith('https://') ||
+            (isNativePlatform && (currentSrc.startsWith('capacitor://') || currentSrc.startsWith('ionic://')));
 
-        // Already resolved to a usable URL — skip
-        if (currentSrc.startsWith('blob:') || currentSrc.startsWith('data:') ||
-            currentSrc.startsWith('http://') || currentSrc.startsWith('https://') ||
-            (currentSrc.startsWith('capacitor://') || currentSrc.startsWith('ionic://'))) {
+        if (isUsableOnThisPlatform) {
             continue;
         }
 
-        if (localUri.startsWith('indexeddb://')) {
+        let resolved = false;
+
+        // 1. Try local storage matching current platform
+        if (localUri.startsWith('indexeddb://') && !isNativePlatform) {
             try {
                 const blobUrl = await createObjectURLFromIndexedDB(localUri);
                 if (blobUrl) {
                     img.src = blobUrl;
+                    resolved = true;
                 }
             } catch (err) {
                 console.error('[resolveInlineImages] Failed to load IndexedDB image blob:', err);
             }
-        } else if ((localUri.startsWith('file://') || localUri.startsWith('/data/')) && Capacitor.isNativePlatform()) {
-            img.src = Capacitor.convertFileSrc(localUri);
+        } else if ((localUri.startsWith('file://') || localUri.startsWith('/data/')) && isNativePlatform) {
+            try {
+                const { Filesystem } = await import('@capacitor/filesystem');
+                const cleanPath = localUri.replace('file://', '');
+                await Filesystem.stat({ path: cleanPath });
+                img.src = Capacitor.convertFileSrc(localUri);
+                resolved = true;
+            } catch {
+                // Local file missing on this native device — fall through to Drive download
+            }
+        }
+
+        // 2. If not resolved locally and we have a Drive file ID, fetch from local Drive cache or download from Google Drive
+        if (!resolved && driveFileId) {
+            const cacheId = `drive_inline_${driveFileId}`;
+            const cacheKey = `indexeddb://${cacheId}`;
+            try {
+                const cachedBlobUrl = await createObjectURLFromIndexedDB(cacheKey);
+                if (cachedBlobUrl) {
+                    img.src = cachedBlobUrl;
+                    resolved = true;
+                }
+            } catch {}
+
+            if (!resolved) {
+                try {
+                    const token = await getDriveToken();
+                    if (token) {
+                        const res = await fetch(`https://www.googleapis.com/drive/v3/files/${driveFileId}?alt=media`, {
+                            headers: { Authorization: `Bearer ${token}` }
+                        });
+                        if (res.ok) {
+                            const blob = await res.blob();
+                            await idbSet(cacheId, blob).catch(() => {});
+                            img.src = URL.createObjectURL(blob);
+                            resolved = true;
+                        }
+                    }
+                } catch (err) {
+                    console.error('[resolveInlineImages] Drive download failed for', driveFileId, err);
+                }
+            }
         }
     }
     const duration = (performance.now() - t0).toFixed(2);
@@ -1821,6 +1939,7 @@ function InlineMediaOverlay({ mediaEl, onClose, editorRef, onImageClick, onTrigg
         else if (nearTop) handle = 't';
         else if (nearBottom) handle = 'b';
 
+        if (mediaEl.getAttribute('data-locked') === 'true') return;
         const currentLeft = parseFloat(mediaEl.style.left || '0') || 0;
         const currentTop = parseFloat(mediaEl.style.top || '0') || 0;
 
@@ -1838,9 +1957,15 @@ function InlineMediaOverlay({ mediaEl, onClose, editorRef, onImageClick, onTrigg
 
     // Global window pointer/touch tracking so dragging works seamlessly on Android WebView
     useEffect(() => {
+        let lastClientX = 0;
+        let lastClientY = 0;
+
         const applyMoveOrResize = (clientX: number, clientY: number) => {
             const activeDrag = dragRef.current;
             if (!activeDrag || !mediaEl.isConnected) return;
+
+            lastClientX = clientX;
+            lastClientY = clientY;
 
             const dx = clientX - activeDrag.startX;
             const dy = clientY - activeDrag.startY;
@@ -1866,24 +1991,168 @@ function InlineMediaOverlay({ mediaEl, onClose, editorRef, onImageClick, onTrigg
                 mediaEl.style.height = 'auto';
                 setRect(mediaEl.getBoundingClientRect());
             } else if (activeDrag.mode === 'move') {
-                const newLeft = activeDrag.startLeft + dx;
-                const newTop = activeDrag.startTop + dy;
-                mediaEl.style.position = 'relative';
-                mediaEl.style.left = `${Math.round(newLeft)}px`;
-                mediaEl.style.top = `${Math.round(newTop)}px`;
-                mediaEl.style.zIndex = '20';
-                mediaEl.style.display = 'inline-block';
+                // Smooth floating preview while dragging (Word-style snap & wrap applies on drop)
+                mediaEl.style.opacity = '0.78';
+                mediaEl.style.transform = `translate3d(${Math.round(dx)}px, ${Math.round(dy)}px, 0)`;
                 setRect(mediaEl.getBoundingClientRect());
             }
+        };
+
+        const snapImageIntoFlow = (dropX: number, dropY: number) => {
+            const editor = editorRef.current;
+            mediaEl.style.transform = '';
+            mediaEl.style.position = '';
+            mediaEl.style.left = '';
+            mediaEl.style.top = '';
+            mediaEl.style.zIndex = '';
+
+            if (!editor || !mediaEl.isConnected) return;
+            const editorRect = editor.getBoundingClientRect();
+            const relX = editorRect.width > 0 ? (dropX - editorRect.left) / editorRect.width : 0.5;
+            const alignZone: 'left' | 'center' | 'right' = relX < 0.36 ? 'left' : relX > 0.64 ? 'right' : 'center';
+
+            // 1. Check if drop landed inside a >5 consecutive spaces gap (e.g., 6+ spaces / &nbsp;)
+            try {
+                let caretNode: Node | null = null;
+                let caretOffset = 0;
+                const docAny = document as any;
+                if (typeof docAny.caretRangeFromPoint === 'function') {
+                    const range = docAny.caretRangeFromPoint(dropX, dropY) as Range | null;
+                    if (range) {
+                        caretNode = range.startContainer;
+                        caretOffset = range.startOffset;
+                    }
+                } else if (typeof docAny.caretPositionFromPoint === 'function') {
+                    const pos = docAny.caretPositionFromPoint(dropX, dropY);
+                    if (pos) {
+                        caretNode = pos.offsetNode;
+                        caretOffset = pos.offset;
+                    }
+                }
+
+                if (caretNode && caretNode.nodeType === Node.TEXT_NODE && editor.contains(caretNode)) {
+                    const textVal = caretNode.textContent || '';
+                    const gapRegex = /[ \u00A0]{6,}/g;
+                    let m: RegExpExecArray | null;
+                    while ((m = gapRegex.exec(textVal)) !== null) {
+                        const start = m.index;
+                        const end = start + m[0].length;
+                        if (caretOffset >= start && caretOffset <= end) {
+                            // Split text node right inside the >5 spaces gap and place image inline there
+                            const textNode = caretNode as Text;
+                            const afterNode = textNode.splitText(caretOffset);
+                            mediaEl.style.display = 'inline-block';
+                            mediaEl.style.float = 'none';
+                            mediaEl.style.verticalAlign = 'middle';
+                            mediaEl.style.margin = '4px 8px';
+                            afterNode.parentNode?.insertBefore(mediaEl, afterNode);
+                            return;
+                        }
+                    }
+                }
+            } catch {}
+
+            // 2. Find target block (including empty <p>/<div/>/<br> spacer lines) closest to dropY
+            const blockTags = new Set(['P', 'DIV', 'H1', 'H2', 'H3', 'H4', 'LI', 'BLOCKQUOTE']);
+            const candidates: HTMLElement[] = [];
+            Array.from(editor.children).forEach((child) => {
+                if (child instanceof HTMLElement && child !== mediaEl && blockTags.has(child.tagName)) {
+                    candidates.push(child);
+                }
+            });
+
+            const isBlockEmpty = (el: HTMLElement) => {
+                const text = (el.textContent || '').replace(/[\u00A0\u200B\s]/g, '');
+                return text.length === 0;
+            };
+
+            const applyBlockFlowStyle = (zone: 'left' | 'center' | 'right', emptyTarget: boolean) => {
+                if (emptyTarget) {
+                    // Empty line / spacer: keep in flow (no float) so it occupies that empty space cleanly
+                    mediaEl.style.display = 'block';
+                    mediaEl.style.float = 'none';
+                    if (zone === 'left') {
+                        mediaEl.style.margin = '6px auto 6px 0';
+                    } else if (zone === 'right') {
+                        mediaEl.style.margin = '6px 0 6px auto';
+                    } else {
+                        mediaEl.style.margin = '8px auto';
+                    }
+                } else if (zone === 'left') {
+                    mediaEl.style.display = 'block';
+                    mediaEl.style.float = 'left';
+                    mediaEl.style.margin = '4px 14px 8px 0';
+                } else if (zone === 'right') {
+                    mediaEl.style.display = 'block';
+                    mediaEl.style.float = 'right';
+                    mediaEl.style.margin = '4px 0 8px 14px';
+                } else {
+                    mediaEl.style.display = 'block';
+                    mediaEl.style.float = 'none';
+                    mediaEl.style.margin = '10px auto';
+                }
+            };
+
+            if (candidates.length > 0) {
+                let targetBlock: HTMLElement | null = null;
+                let bestDist = Infinity;
+                for (const blk of candidates) {
+                    const bRect = blk.getBoundingClientRect();
+                    const midY = (bRect.top + bRect.bottom) / 2;
+                    const dist = (dropY >= bRect.top && dropY <= bRect.bottom) ? 0 : Math.abs(dropY - midY);
+                    if (dist < bestDist) {
+                        bestDist = dist;
+                        targetBlock = blk;
+                    }
+                }
+
+                if (targetBlock) {
+                    const emptyTarget = isBlockEmpty(targetBlock);
+                    applyBlockFlowStyle(alignZone, emptyTarget);
+
+                    if (emptyTarget) {
+                        // Place inside the empty spacer block (clearing <br> if needed)
+                        const brOnly = targetBlock.querySelector('br');
+                        if (brOnly && targetBlock.childNodes.length === 1) {
+                            targetBlock.removeChild(brOnly);
+                        }
+                        targetBlock.appendChild(mediaEl);
+                    } else if (mediaEl.style.float === 'left' || mediaEl.style.float === 'right') {
+                        // Insert at the start of the target paragraph so the paragraph's text wraps cleanly beside it
+                        if (targetBlock.firstChild !== mediaEl) {
+                            targetBlock.insertBefore(mediaEl, targetBlock.firstChild);
+                        }
+                    } else {
+                        // Centered: place before or after the target block
+                        const bRect = targetBlock.getBoundingClientRect();
+                        if (dropY < (bRect.top + bRect.bottom) / 2) {
+                            editor.insertBefore(mediaEl, targetBlock);
+                        } else {
+                            editor.insertBefore(mediaEl, targetBlock.nextSibling);
+                        }
+                    }
+                    return;
+                }
+            }
+
+            // Fallback when editor has no wrapper blocks
+            applyBlockFlowStyle(alignZone, true);
         };
 
         const finishDrag = () => {
             const activeDrag = dragRef.current;
             if (!activeDrag) return;
             const didMove = activeDrag.hasMoved;
+            const mode = activeDrag.mode;
             dragRef.current = null;
             mediaEl.style.opacity = '1';
             if (didMove) {
+                if (mode === 'move') {
+                    snapImageIntoFlow(lastClientX, lastClientY);
+                }
+                if (mediaEl.isConnected) {
+                    setRect(mediaEl.getBoundingClientRect());
+                }
                 triggerSave();
             } else if (mediaEl.isConnected) {
                 setRect(mediaEl.getBoundingClientRect());
@@ -1948,32 +2217,78 @@ function InlineMediaOverlay({ mediaEl, onClose, editorRef, onImageClick, onTrigg
     };
 
     const setAlign = (alignMode: 'left' | 'center' | 'right' | 'inline') => {
-        mediaEl.style.position = 'relative';
-        mediaEl.style.left = '0px';
-        mediaEl.style.top = '0px';
-        mediaEl.style.zIndex = 'auto';
+        mediaEl.style.transform = '';
+        mediaEl.style.position = '';
+        mediaEl.style.left = '';
+        mediaEl.style.top = '';
+        mediaEl.style.zIndex = '';
         if (alignMode === 'left') {
-            mediaEl.style.display = 'inline-block';
+            mediaEl.style.display = 'block';
             mediaEl.style.float = 'left';
-            mediaEl.style.margin = '4px 12px 4px 0';
+            mediaEl.style.margin = '4px 14px 8px 0';
         } else if (alignMode === 'center') {
             mediaEl.style.display = 'block';
             mediaEl.style.float = 'none';
-            mediaEl.style.margin = '8px auto';
+            mediaEl.style.margin = '10px auto';
         } else if (alignMode === 'right') {
-            mediaEl.style.display = 'inline-block';
+            mediaEl.style.display = 'block';
             mediaEl.style.float = 'right';
-            mediaEl.style.margin = '4px 0 4px 12px';
+            mediaEl.style.margin = '4px 0 8px 14px';
         } else if (alignMode === 'inline') {
             mediaEl.style.display = 'inline-block';
             mediaEl.style.float = 'none';
             mediaEl.style.verticalAlign = 'top';
             mediaEl.style.margin = '4px';
         }
+        setRect(mediaEl.getBoundingClientRect());
         triggerSave();
     };
 
+    const [isLocked, setIsLocked] = useState<boolean>(() => mediaEl.getAttribute('data-locked') === 'true');
+    const [isLightEdge, setIsLightEdge] = useState<boolean>(false);
+    const lastLockTapRef = useRef<number>(0);
+
+    useEffect(() => {
+        setIsLocked(mediaEl.getAttribute('data-locked') === 'true');
+        if (mediaEl instanceof HTMLImageElement) {
+            setIsLightEdge(detectLightImageEdges(mediaEl));
+        }
+    }, [mediaEl]);
+
+    const handleLockClick = (e: React.MouseEvent) => {
+        e.preventDefault();
+        e.stopPropagation();
+        const now = Date.now();
+        const lang = useStore.getState().language;
+        if (now - lastLockTapRef.current < 420) {
+            lastLockTapRef.current = 0;
+            const nextLocked = !isLocked;
+            setIsLocked(nextLocked);
+            if (nextLocked) {
+                mediaEl.setAttribute('data-locked', 'true');
+            } else {
+                mediaEl.removeAttribute('data-locked');
+            }
+            triggerSave();
+            useStore.getState().showToast(
+                nextLocked
+                    ? lt(lang, 'Imagen bloqueada', 'Image locked')
+                    : lt(lang, 'Imagen desbloqueada', 'Image unlocked'),
+                'info'
+            );
+        } else {
+            lastLockTapRef.current = now;
+            useStore.getState().showToast(
+                isLocked
+                    ? lt(lang, 'Haz doble clic en el candado para desbloquear la imagen', 'Double-click the lock to unlock the image')
+                    : lt(lang, 'Haz doble clic en el candado para bloquear la imagen', 'Double-click the lock to block the image'),
+                'info'
+            );
+        }
+    };
+
     const handleResizeStart = (e: React.PointerEvent, handle: string) => {
+        if (isLocked) return;
         e.preventDefault();
         e.stopPropagation();
         const currentLeft = parseFloat(mediaEl.style.left || '0') || 0;
@@ -1994,6 +2309,7 @@ function InlineMediaOverlay({ mediaEl, onClose, editorRef, onImageClick, onTrigg
     };
 
     const handleMoveStart = (e: React.PointerEvent) => {
+        if (isLocked) return;
         e.preventDefault();
         e.stopPropagation();
         const elRect = mediaEl.getBoundingClientRect();
@@ -2016,18 +2332,30 @@ function InlineMediaOverlay({ mediaEl, onClose, editorRef, onImageClick, onTrigg
     };
 
     const PAD = 6;
+    const dotColor = isLightEdge ? '#18181b' : '#ffffff';
+    const dotShadow = isLightEdge ? '0 1px 3px rgba(255,255,255,0.85)' : '0 1px 4px rgba(0,0,0,0.48)';
     const handleStyle = (extra: React.CSSProperties = {}): React.CSSProperties => ({
         position: 'absolute',
-        width: 20, height: 20,
-        background: handleBg,
-        border: `2.5px solid ${handleBorder}`,
+        width: 24, height: 24,
+        background: 'transparent',
+        border: 'none',
         borderRadius: '50%',
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
         pointerEvents: 'all',
         touchAction: 'none',
-        boxShadow: '0 2px 6px rgba(0,0,0,0.35)',
         zIndex: 35,
         ...extra,
     });
+    const dotInnerStyle: React.CSSProperties = {
+        width: 9,
+        height: 9,
+        borderRadius: '50%',
+        background: dotColor,
+        boxShadow: dotShadow,
+        pointerEvents: 'none',
+    };
 
     const toolbarNearTop = rect.top < 75;
 
@@ -2044,8 +2372,8 @@ function InlineMediaOverlay({ mediaEl, onClose, editorRef, onImageClick, onTrigg
                     width: Math.max(40, rect.width + PAD * 2),
                     height: Math.max(40, rect.height + PAD * 2),
                     pointerEvents: 'all',
-                    touchAction: 'none',
-                    cursor: 'grab',
+                    touchAction: isLocked ? 'auto' : 'none',
+                    cursor: isLocked ? 'default' : 'grab',
                 }}
                 onPointerDown={handleMoveStart}
                 onClick={e => e.stopPropagation()}
@@ -2056,6 +2384,38 @@ function InlineMediaOverlay({ mediaEl, onClose, editorRef, onImageClick, onTrigg
                     if (src && onImageClick) onImageClick(src);
                 }}
             >
+                {/* Locked state: ONLY show floating Lock button above image (no handles, no Mover, no toolbar) */}
+                {isLocked ? (
+                    <button
+                        type="button"
+                        onPointerDown={e => e.stopPropagation()}
+                        onClick={handleLockClick}
+                        style={{
+                            position: 'absolute',
+                            top: toolbarNearTop ? 'auto' : -44,
+                            bottom: toolbarNearTop ? -44 : 'auto',
+                            left: '50%',
+                            transform: 'translateX(-50%)',
+                            width: 36,
+                            height: 36,
+                            borderRadius: '50%',
+                            background: isDark ? '#18181b' : '#ffffff',
+                            border: `1.5px solid ${isDark ? 'rgba(255,255,255,0.2)' : 'rgba(0,0,0,0.15)'}`,
+                            color: isDark ? '#ffffff' : '#18181b',
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            boxShadow: '0 4px 14px rgba(0,0,0,0.22)',
+                            pointerEvents: 'all',
+                            cursor: 'pointer',
+                            zIndex: 45,
+                        }}
+                        title="Doble clic para desbloquear"
+                    >
+                        <Lock className="w-4 h-4" />
+                    </button>
+                ) : (
+                    <>
                 {/* Selection border — sleek medium gray */}
                 <div style={{
                     position: 'absolute', inset: 0,
@@ -2141,6 +2501,15 @@ function InlineMediaOverlay({ mediaEl, onClose, editorRef, onImageClick, onTrigg
                         title="Lado a lado (Inline)"
                     >
                         ⇄
+                    </button>
+
+                    <button
+                        type="button"
+                        onClick={handleLockClick}
+                        style={{ padding: 4, borderRadius: 6, color: isDark ? '#e4e4e7' : '#27272a' }}
+                        title="Doble clic para bloquear imagen"
+                    >
+                        <Unlock className="w-4 h-4" />
                     </button>
 
                     {onImageClick && (
@@ -2236,17 +2605,19 @@ function InlineMediaOverlay({ mediaEl, onClose, editorRef, onImageClick, onTrigg
                     onPointerDown={e => handleResizeStart(e, 't')}
                 />
 
-                {/* Corner resize handle dots (20px diameter + generous touch area) */}
-                <div style={handleStyle({ top: -7, left: -7, cursor: 'nwse-resize' })} onPointerDown={e => handleResizeStart(e, 'tl')} />
-                <div style={handleStyle({ top: -7, right: -7, cursor: 'nesw-resize' })} onPointerDown={e => handleResizeStart(e, 'tr')} />
-                <div style={handleStyle({ bottom: -7, left: -7, cursor: 'nesw-resize' })} onPointerDown={e => handleResizeStart(e, 'bl')} />
-                <div style={handleStyle({ bottom: -7, right: -7, cursor: 'nwse-resize' })} onPointerDown={e => handleResizeStart(e, 'br')} />
+                {/* Corner resize handle dots (24px touch target, fine 9px auto-contrast dot inside) */}
+                <div style={handleStyle({ top: -11, left: -11, cursor: 'nwse-resize' })} onPointerDown={e => handleResizeStart(e, 'tl')}><span style={dotInnerStyle} /></div>
+                <div style={handleStyle({ top: -11, right: -11, cursor: 'nesw-resize' })} onPointerDown={e => handleResizeStart(e, 'tr')}><span style={dotInnerStyle} /></div>
+                <div style={handleStyle({ bottom: -11, left: -11, cursor: 'nesw-resize' })} onPointerDown={e => handleResizeStart(e, 'bl')}><span style={dotInnerStyle} /></div>
+                <div style={handleStyle({ bottom: -11, right: -11, cursor: 'nwse-resize' })} onPointerDown={e => handleResizeStart(e, 'br')}><span style={dotInnerStyle} /></div>
 
                 {/* Edge mid handle dots */}
-                <div style={handleStyle({ top: -7, left: 'calc(50% - 10px)', cursor: 'ns-resize' })} onPointerDown={e => handleResizeStart(e, 't')} />
-                <div style={handleStyle({ bottom: -7, left: 'calc(50% - 10px)', cursor: 'ns-resize' })} onPointerDown={e => handleResizeStart(e, 'b')} />
-                <div style={handleStyle({ top: 'calc(50% - 10px)', left: -7, cursor: 'ew-resize' })} onPointerDown={e => handleResizeStart(e, 'l')} />
-                <div style={handleStyle({ top: 'calc(50% - 10px)', right: -7, cursor: 'ew-resize' })} onPointerDown={e => handleResizeStart(e, 'r')} />
+                <div style={handleStyle({ top: -11, left: 'calc(50% - 12px)', cursor: 'ns-resize' })} onPointerDown={e => handleResizeStart(e, 't')}><span style={dotInnerStyle} /></div>
+                <div style={handleStyle({ bottom: -11, left: 'calc(50% - 12px)', cursor: 'ns-resize' })} onPointerDown={e => handleResizeStart(e, 'b')}><span style={dotInnerStyle} /></div>
+                <div style={handleStyle({ top: 'calc(50% - 12px)', left: -11, cursor: 'ew-resize' })} onPointerDown={e => handleResizeStart(e, 'l')}><span style={dotInnerStyle} /></div>
+                <div style={handleStyle({ top: 'calc(50% - 12px)', right: -11, cursor: 'ew-resize' })} onPointerDown={e => handleResizeStart(e, 'r')}><span style={dotInnerStyle} /></div>
+                    </>
+                )}
             </div>
         </div>,
         document.body
@@ -2558,7 +2929,37 @@ function ImageBlockRenderer({ block, idx, isFirst, isLast, moveBlock, removeBloc
     }, [isResizingActive]);
 
     // Pointer-based resize & vertical block move (works for both mouse and touch)
+    const isLocked = Boolean(block.imageLocked);
+    const [isLightEdge, setIsLightEdge] = useState(false);
+    const lastLockTapRef = useRef<number>(0);
+
+    const handleBlockLockClick = (e: React.MouseEvent) => {
+        e.preventDefault();
+        e.stopPropagation();
+        const now = Date.now();
+        if (now - lastLockTapRef.current < 420) {
+            lastLockTapRef.current = 0;
+            const nextLocked = !isLocked;
+            onChange(block.content, { imageLocked: nextLocked });
+            useStore.getState().showToast(
+                nextLocked
+                    ? lt(language, 'Imagen bloqueada', 'Image locked')
+                    : lt(language, 'Imagen desbloqueada', 'Image unlocked'),
+                'info'
+            );
+        } else {
+            lastLockTapRef.current = now;
+            useStore.getState().showToast(
+                isLocked
+                    ? lt(language, 'Haz doble clic en el candado para desbloquear la imagen', 'Double-click the lock to unlock the image')
+                    : lt(language, 'Haz doble clic en el candado para bloquear la imagen', 'Double-click the lock to lock the image'),
+                'info'
+            );
+        }
+    };
+
     const startResize = (e: React.PointerEvent, handle: string) => {
+        if (isLocked) return;
         e.preventDefault();
         e.stopPropagation();
         const container = containerRef.current;
@@ -2614,8 +3015,8 @@ function ImageBlockRenderer({ block, idx, isFirst, isLast, moveBlock, removeBloc
                     }
                 }}
             >
-                {/* Compact floating overlay for mobile image */}
-                {showControls && (hasImage || isDownloading) && (
+                {/* Compact floating overlay for mobile image (hidden when locked) */}
+                {showControls && !isLocked && (hasImage || isDownloading) && (
                     <div className="absolute top-2 right-2 flex gap-1 bg-white/90 dark:bg-zinc-950/80 backdrop-blur rounded-lg p-0.5 border border-zinc-200 dark:border-white/10 z-10 animate-in fade-in duration-200">
                         <button onMouseDown={(e) => { e.preventDefault(); e.stopPropagation(); if (!isFirst) moveBlock(idx, 'up'); }}
                             disabled={isFirst} className="p-1 text-zinc-700 dark:text-white/70 hover:text-zinc-900 dark:hover:text-white disabled:opacity-30" title="Subir">
@@ -2640,12 +3041,13 @@ function ImageBlockRenderer({ block, idx, isFirst, isLast, moveBlock, removeBloc
                 ) : hasImage ? (
                     <div
                         ref={containerRef}
-                        className={`note-image-block-resizable ${isResizingActive ? 'img-resizing' : ''}`}
+                        className={`note-image-block-resizable ${isResizingActive && !isLocked ? 'img-resizing' : ''} ${isLightEdge ? 'img-light-bg' : ''}`}
                         style={{ width: imgWidth ? `${imgWidth}px` : '100%' }}
                         onPointerDown={(e) => {
                             if (hasImage && !isDownloading) {
                                 setIsResizingActive(true);
                                 setShowControls(true);
+                                if (isLocked) return;
                                 const elRect = containerRef.current?.getBoundingClientRect();
                                 if (elRect) {
                                     const EDGE = 24;
@@ -2721,6 +3123,9 @@ function ImageBlockRenderer({ block, idx, isFirst, isLast, moveBlock, removeBloc
                                     setIsResizingActive(true);
                                     setShowControls(true);
                                 }}
+                                onLoad={(e) => {
+                                    setIsLightEdge(detectLightImageEdges(e.currentTarget));
+                                }}
                                 onError={() => { if (usingThumb) setThumbFailed(true); else setImageError(true); }}
                             />
                         )}
@@ -2731,8 +3136,20 @@ function ImageBlockRenderer({ block, idx, isFirst, isLast, moveBlock, removeBloc
                                 <CheckCircle2 className="w-3 h-3 text-emerald-400" />
                             </div>
                         )}
-                        {/* Width indicator, Corner Brackets, Move cross, and Resize handles when isResizingActive */}
+                        {/* Floating Lock/Unlock button centered above image when interacting */}
                         {isResizingActive && (
+                            <button
+                                type="button"
+                                onPointerDown={(e) => e.stopPropagation()}
+                                onClick={handleBlockLockClick}
+                                className="absolute -top-11 left-1/2 -translate-x-1/2 w-9 h-9 rounded-full bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-white/20 text-zinc-900 dark:text-white shadow-md flex items-center justify-center z-40 hover:scale-105 active:scale-95 transition-transform cursor-pointer"
+                                title={isLocked ? lt(language, 'Doble clic para desbloquear', 'Double-click to unlock') : lt(language, 'Doble clic para bloquear', 'Double-click to lock')}
+                            >
+                                {isLocked ? <Lock className="w-4 h-4" /> : <Unlock className="w-4 h-4" />}
+                            </button>
+                        )}
+                        {/* Width indicator, Corner Brackets, Move cross, and Resize handles ONLY when interacting and NOT locked */}
+                        {isResizingActive && !isLocked && (
                             <>
                                 {/* Sleek selection outline */}
                                 <div className="absolute inset-0 rounded-2xl border-2 border-zinc-400 dark:border-zinc-300 pointer-events-none z-10" />

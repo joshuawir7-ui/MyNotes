@@ -96,13 +96,21 @@ public class BalanceActionReceiver extends BroadcastReceiver {
             tx.put("currency",    currency);
             tx.put("lastUpdated", System.currentTimeMillis());
 
-            // Append to stored array
+            // Append to stored array AND persistent pending queue for app sync
             String existingJson = prefs.getString("balance_transactions", "[]");
             JSONArray arr = new JSONArray(existingJson);
             arr.put(tx);
-            prefs.edit().putString("balance_transactions", arr.toString()).apply();
 
-            // Notify JS layer (Capacitor plugin listener)
+            String pendingJson = prefs.getString("pending_widget_balance_transactions", "[]");
+            JSONArray pendingArr = new JSONArray(pendingJson);
+            pendingArr.put(tx);
+
+            prefs.edit()
+                .putString("balance_transactions", arr.toString())
+                .putString("pending_widget_balance_transactions", pendingArr.toString())
+                .commit();
+
+            // Notify JS layer (Capacitor plugin listener) if app is currently active
             WidgetSyncPlugin.notifyBalanceTransactionAdded(tx.toString());
 
         } catch (Exception e) {

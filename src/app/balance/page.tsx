@@ -497,41 +497,19 @@ export default function BalancePage() {
         }
     }, [])
 
-    // ── Widget sync: push transactions to Android widget whenever they change ──
+    // ── Widget sync: push transactions & savingsGoal to Android widget whenever they change ──
     useEffect(() => {
         if (typeof window === 'undefined') return;
         const { Capacitor } = require('@capacitor/core');
         if (!Capacitor.isNativePlatform()) return;
         const { WidgetSync } = require('@/lib/store');
         try {
-            WidgetSync.updateBalanceTransactions({ transactions: JSON.stringify(transactions) }).catch(console.error);
+            WidgetSync.updateBalanceTransactions({
+                transactions: JSON.stringify(transactions),
+                goal: savingsGoal
+            }).catch(console.error);
         } catch (e) { /* ignore */ }
-    }, [transactions])
-
-    // ── Widget listener: receive transactions added from the Balance widget ──
-    useEffect(() => {
-        if (typeof window === 'undefined') return;
-        const { Capacitor } = require('@capacitor/core');
-        if (!Capacitor.isNativePlatform()) return;
-        const { WidgetSync } = require('@/lib/store');
-        let listener: any = null;
-        try {
-            (WidgetSync as any).addListener('balanceTransactionAdded', (data: { transaction: string }) => {
-                try {
-                    const tx = JSON.parse(data.transaction);
-                    // Re-map to the expected Transaction shape (strip widget-specific id prefix)
-                    addTransaction({
-                        amount: Number(tx.amount) || 0,
-                        type: tx.type === 'income' ? 'income' : 'expense',
-                        description: tx.description || (tx.type === 'income' ? 'Ingreso (widget)' : 'Gasto (widget)'),
-                        date: tx.date || new Date().toISOString().split('T')[0],
-                        currency: tx.currency || '$',
-                    });
-                } catch (e) { console.error('Balance widget tx parse error', e); }
-            }).then((l: any) => { listener = l; }).catch(console.error);
-        } catch (e) { /* ignore */ }
-        return () => { if (listener) listener.remove().catch(console.error); };
-    }, [addTransaction])
+    }, [transactions, savingsGoal])
 
     const handleCloseOnboarding = () => {
         setShowOnboarding(false)

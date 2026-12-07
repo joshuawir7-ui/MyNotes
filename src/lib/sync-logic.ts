@@ -199,6 +199,24 @@ export const isLocalAttachmentUri = (u: any): boolean => {
     );
 };
 
+const normalizeInlineImagesHtmlForDrive = (html: string): string => {
+    if (!html || !html.includes('<img')) return html;
+    return html.replace(/<img\b[^>]*>/gi, (imgTag) => {
+        const idMatch = imgTag.match(/data-drive-file-id=["']([^"']+)["']/i);
+        if (!idMatch) return imgTag;
+        const driveUri = `drive://${idMatch[1]}`;
+        let updated = imgTag;
+        if (/\bsrc=["'][^"']*["']/i.test(updated)) {
+            updated = updated.replace(/\bsrc=["'][^"']*["']/i, `src="${driveUri}"`);
+        } else {
+            updated = updated.replace(/^<img\b/i, `<img src="${driveUri}"`);
+        }
+        // Strip device-specific data-local-uri when comparing/uploading to Drive
+        updated = updated.replace(/\s*data-local-uri=["'][^"']*["']/gi, '');
+        return updated;
+    });
+};
+
 export const normalizeBlockForDrive = (b: any): any => {
     if (!b || typeof b !== 'object') return b;
     const { isDownloading, localPath, thumbnailPath, ...cleanBlock } = b;
@@ -210,6 +228,9 @@ export const normalizeBlockForDrive = (b: any): any => {
         if (typeof cleanBlock.content === 'object') {
             return { ...cleanBlock, content: { ...cleanBlock.content, url: cleanUrl } };
         }
+    }
+    if (cleanBlock.type === 'text' && typeof cleanBlock.content === 'string' && cleanBlock.content.includes('<img')) {
+        return { ...cleanBlock, content: normalizeInlineImagesHtmlForDrive(cleanBlock.content) };
     }
     return cleanBlock;
 };
@@ -599,6 +620,14 @@ const stripVolatileForCompare = (item: any, kind: 'note' | 'task' | 'goal' | 'ex
                 const norm = normalizeBlockForDrive(b);
                 if (norm && typeof norm === 'object') {
                     const { lastUpdated: _lu, ...bRest } = norm;
+                    // Also normalize volatile inline image src/local-uri attrs without driveFileId so device URLs never trigger false conflicts
+                    if (bRest.type === 'text' && typeof bRest.content === 'string' && bRest.content.includes('<img')) {
+                        bRest.content = bRest.content.replace(/<img\b[^>]*>/gi, (tag: string) =>
+                            tag
+                                .replace(/\bsrc=["'](?:blob:|capacitor:\/\/|ionic:\/\/|https?:\/\/localhost\/_capacitor_file_|file:\/\/|indexeddb:\/\/)[^"']*["']/gi, 'src="__media__"')
+                                .replace(/\s*data-local-uri=["'][^"']*["']/gi, '')
+                        );
+                    }
                     return bRest;
                 }
                 return norm;

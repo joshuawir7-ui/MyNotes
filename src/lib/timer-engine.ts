@@ -17,10 +17,31 @@ export interface TimerState {
     isFloating: boolean
     position: { x: number; y: number }
     size: { width: number; height: number }
+    // Habit timer binding
+    activeHabitId: string | null
+    activeHabitTitle: string | null
+    activeHabitMode: 'measured' | 'discipline' | null
+    activeHabitCheckInMinutes: number | null
+    totalHabitDurationMs: number | null
+    nextCheckInAt: number | null
+    checkInPendingSince: number | null
+}
+
+export interface StartHabitTimerOptions {
+    habitId: string
+    title: string
+    durationMinutes: number
+    elapsedSeconds?: number
+    mode: 'measured' | 'discipline'
+    checkInMinutes?: number | null
+    autoStart?: boolean
 }
 
 export interface TimerEngine {
     start(durationMs?: number, preset?: number): Promise<void> | void
+    startHabitTimer(opts: StartHabitTimerOptions): Promise<void> | void
+    clearHabitBinding(): void
+    confirmCheckIn(): void
     pause(): Promise<void> | void
     resume(): Promise<void> | void
     reset(): Promise<void> | void
@@ -48,6 +69,8 @@ const STORAGE_KEY = 'mynotes_isolated_timer_state_v1'
 const DEFAULT_PRESET = 25
 const DEFAULT_DURATION_MS = DEFAULT_PRESET * 60 * 1000
 
+export const CHECKIN_GRACE_MS = 30_000
+
 const INITIAL_STATE: TimerState = {
     status: 'idle',
     durationMs: DEFAULT_DURATION_MS,
@@ -58,7 +81,93 @@ const INITIAL_STATE: TimerState = {
     finishedAt: null,
     isFloating: false,
     position: { x: 0, y: 0 },
-    size: { width: 180, height: 180 }
+    size: { width: 180, height: 180 },
+    activeHabitId: null,
+    activeHabitTitle: null,
+    activeHabitMode: null,
+    activeHabitCheckInMinutes: null,
+    totalHabitDurationMs: null,
+    nextCheckInAt: null,
+    checkInPendingSince: null
+}
+
+function playCheckInAlert(habitTitle: string) {
+    try {
+        if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+            navigator.vibrate([180, 90, 180])
+        }
+    } catch {}
+
+    try {
+        if (typeof window !== 'undefined') {
+            const AudioCtx = window.AudioContext || (window as any).webkitAudioContext
+            if (AudioCtx) {
+                const ctx = new AudioCtx()
+                if (ctx.state === 'suspended') ctx.resume()
+                const now = ctx.currentTime
+                ;[587.33, 880].forEach((freq, idx) => {
+                    const osc = ctx.createOscillator()
+                    const gain = ctx.createGain()
+                    osc.type = 'sine'
+                    osc.frequency.setValueAtTime(freq, now + idx * 0.14)
+                    gain.gain.setValueAtTime(0.0001, now + idx * 0.14)
+                    gain.gain.linearRampToValueAtTime(0.16, now + idx * 0.14 + 0.015)
+                    gain.gain.exponentialRampToValueAtTime(0.0001, now + idx * 0.14 + 0.45)
+                    osc.connect(gain)
+                    gain.connect(ctx.destination)
+                    osc.start(now + idx * 0.14)
+                    osc.stop(now + idx * 0.14 + 0.5)
+                })
+            }
+        }
+    } catch {}
+
+    try {
+        if (typeof document !== 'undefined' && document.visibilityState !== 'visible') {
+            if (Capacitor.isNativePlatform()) {
+                import('@capacitor/local-notifications').then(({ LocalNotifications }) => {
+                    LocalNotifications.schedule({
+                        notifications: [{
+                            id: 94102,
+                            title: 'Modo Disciplina · Confirma presencia',
+                            body: `Toca el temporizador de "${habitTitle}" en los próximos 30s para que no se paralice.`,
+                            schedule: { at: new Date(Date.now() + 200) }
+                        }]
+                    }).catch(() => {})
+                }).catch(() => {})
+            } else if (typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'granted') {
+                new Notification('Modo Disciplina · Confirma presencia', {
+                    body: `Toca el temporizador de "${habitTitle}" en los próximos 30s para que no se paralice.`
+                })
+            }
+        }
+    } catch {}
+}
+
+function syncHabitProgressOnPause(state: TimerState, remainingMs: number) {
+    if (!state.activeHabitId || !state.totalHabitDurationMs) return
+    const elapsedSeconds = Math.max(0, Math.round((state.totalHabitDurationMs - remainingMs) / 1000))
+    const habitId = state.activeHabitId
+    if (typeof window !== 'undefined') {
+        import('./store').then(({ useStore }) => {
+            useStore.getState().recordHabitTimerProgress(habitId, elapsedSeconds, true)
+        }).catch(console.error)
+    }
+}
+
+function completeActiveHabitOnFinish(state: TimerState) {
+    if (!state.activeHabitId) return
+    const habitId = state.activeHabitId
+    const habitTitle = state.activeHabitTitle || ''
+    if (typeof window !== 'undefined') {
+        import('./store').then(({ useStore }) => {
+            const store = useStore.getState()
+            store.completeHabitFromTimer(habitId)
+            if (typeof store.showToast === 'function' && habitTitle) {
+                store.showToast(`¡Hábito completado: ${habitTitle}!`, 'success')
+            }
+        }).catch(console.error)
+    }
 }
 
 // Side effects tracker to ensure exact-once execution
@@ -143,9 +252,80 @@ class WebTimerEngineImpl implements TimerEngine {
             remainingMs: d,
             preset: p,
             finishedAt: null,
+            activeHabitId: null,
+            activeHabitTitle: null,
+            activeHabitMode: null,
+            activeHabitCheckInMinutes: null,
+            totalHabitDurationMs: null,
+            nextCheckInAt: null,
+            checkInPendingSince: null,
             version: current.version + 1
         }
 
+        useTimerStore.setState(next)
+        persistStateOnlyOnEvent(next)
+    }
+
+    startHabitTimer(opts: StartHabitTimerOptions): void {
+        const current = this.getState()
+        const totalMs = Math.max(60_000, Math.round(opts.durationMinutes * 60 * 1000))
+        const elapsedMs = Math.max(0, Math.min(totalMs - 1000, Math.round((opts.elapsedSeconds || 0) * 1000)))
+        const remainingMs = totalMs - elapsedMs
+        const checkInMins = opts.mode === 'discipline' && opts.checkInMinutes && opts.checkInMinutes > 0
+            ? opts.checkInMinutes
+            : null
+        const now = Date.now()
+        const shouldRun = opts.autoStart !== false
+
+        const next: TimerState = {
+            ...current,
+            status: shouldRun ? 'running' : (elapsedMs > 0 ? 'paused' : 'idle'),
+            durationMs: remainingMs,
+            remainingMs,
+            endAt: shouldRun ? now + remainingMs : null,
+            preset: opts.durationMinutes,
+            finishedAt: null,
+            activeHabitId: opts.habitId,
+            activeHabitTitle: opts.title,
+            activeHabitMode: opts.mode,
+            activeHabitCheckInMinutes: checkInMins,
+            totalHabitDurationMs: totalMs,
+            nextCheckInAt: shouldRun && checkInMins ? now + checkInMins * 60 * 1000 : null,
+            checkInPendingSince: null,
+            version: current.version + 1
+        }
+
+        useTimerStore.setState(next)
+        persistStateOnlyOnEvent(next)
+    }
+
+    clearHabitBinding(): void {
+        const current = this.getState()
+        const next: TimerState = {
+            ...current,
+            activeHabitId: null,
+            activeHabitTitle: null,
+            activeHabitMode: null,
+            activeHabitCheckInMinutes: null,
+            totalHabitDurationMs: null,
+            nextCheckInAt: null,
+            checkInPendingSince: null,
+            version: current.version + 1
+        }
+        useTimerStore.setState(next)
+        persistStateOnlyOnEvent(next)
+    }
+
+    confirmCheckIn(): void {
+        const current = this.getState()
+        if (current.status !== 'running' || !current.activeHabitCheckInMinutes) return
+        const now = Date.now()
+        const next: TimerState = {
+            ...current,
+            checkInPendingSince: null,
+            nextCheckInAt: now + current.activeHabitCheckInMinutes * 60 * 1000,
+            version: current.version + 1
+        }
         useTimerStore.setState(next)
         persistStateOnlyOnEvent(next)
     }
@@ -162,11 +342,14 @@ class WebTimerEngineImpl implements TimerEngine {
             status: 'paused',
             remainingMs,
             endAt: null,
+            nextCheckInAt: null,
+            checkInPendingSince: null,
             version: current.version + 1
         }
 
         useTimerStore.setState(next)
         persistStateOnlyOnEvent(next)
+        syncHabitProgressOnPause(current, remainingMs)
     }
 
     resume(): void {
@@ -175,11 +358,16 @@ class WebTimerEngineImpl implements TimerEngine {
 
         const now = Date.now()
         const endAt = now + current.remainingMs
+        const nextCheckInAt = current.activeHabitMode === 'discipline' && current.activeHabitCheckInMinutes
+            ? now + current.activeHabitCheckInMinutes * 60 * 1000
+            : null
 
         const next: TimerState = {
             ...current,
             status: 'running',
             endAt,
+            nextCheckInAt,
+            checkInPendingSince: null,
             version: current.version + 1
         }
 
@@ -189,7 +377,7 @@ class WebTimerEngineImpl implements TimerEngine {
 
     reset(): void {
         const current = this.getState()
-        const durationMs = (current.preset ?? DEFAULT_PRESET) * 60 * 1000
+        const durationMs = current.totalHabitDurationMs ?? ((current.preset ?? DEFAULT_PRESET) * 60 * 1000)
 
         const next: TimerState = {
             ...current,
@@ -198,6 +386,8 @@ class WebTimerEngineImpl implements TimerEngine {
             remainingMs: durationMs,
             endAt: null,
             finishedAt: null,
+            nextCheckInAt: null,
+            checkInPendingSince: null,
             version: current.version + 1
         }
 
@@ -248,7 +438,8 @@ class WebTimerEngineImpl implements TimerEngine {
         useTimerStore.setState(next)
         persistStateOnlyOnEvent(next)
 
-        this.triggerSideEffects(current.durationMs)
+        this.triggerSideEffects(current.totalHabitDurationMs ?? current.durationMs)
+        completeActiveHabitOnFinish(current)
     }
 
     private triggerSideEffects(durationMs: number): void {
@@ -448,7 +639,8 @@ class NativeTimerEngineImpl implements TimerEngine {
         persistStateOnlyOnEvent(next)
 
         if (next.status === 'finished') {
-            this.triggerJSSideEffectsOnly(next.durationMs)
+            this.triggerJSSideEffectsOnly(next.totalHabitDurationMs ?? next.durationMs)
+            completeActiveHabitOnFinish(current)
         }
     }
 
@@ -463,6 +655,15 @@ class NativeTimerEngineImpl implements TimerEngine {
     async start(durationMs?: number, preset?: number): Promise<void> {
         const p = preset ?? this.getState().preset ?? DEFAULT_PRESET
         const d = durationMs ?? p * 60 * 1000
+        useTimerStore.setState({
+            activeHabitId: null,
+            activeHabitTitle: null,
+            activeHabitMode: null,
+            activeHabitCheckInMinutes: null,
+            totalHabitDurationMs: null,
+            nextCheckInAt: null,
+            checkInPendingSince: null
+        })
         try {
             const res = await NativeTimer.start({ durationMs: d, preset: p })
             this.syncFromNative(res)
@@ -471,17 +672,99 @@ class NativeTimerEngineImpl implements TimerEngine {
         }
     }
 
+    async startHabitTimer(opts: StartHabitTimerOptions): Promise<void> {
+        const totalMs = Math.max(60_000, Math.round(opts.durationMinutes * 60 * 1000))
+        const elapsedMs = Math.max(0, Math.min(totalMs - 1000, Math.round((opts.elapsedSeconds || 0) * 1000)))
+        const remainingMs = totalMs - elapsedMs
+        const checkInMins = opts.mode === 'discipline' && opts.checkInMinutes && opts.checkInMinutes > 0
+            ? opts.checkInMinutes
+            : null
+        const now = Date.now()
+        const shouldRun = opts.autoStart !== false
+
+        const current = this.getState()
+        const preState: TimerState = {
+            ...current,
+            status: shouldRun ? 'running' : (elapsedMs > 0 ? 'paused' : 'idle'),
+            durationMs: remainingMs,
+            remainingMs,
+            endAt: shouldRun ? now + remainingMs : null,
+            preset: opts.durationMinutes,
+            finishedAt: null,
+            activeHabitId: opts.habitId,
+            activeHabitTitle: opts.title,
+            activeHabitMode: opts.mode,
+            activeHabitCheckInMinutes: checkInMins,
+            totalHabitDurationMs: totalMs,
+            nextCheckInAt: shouldRun && checkInMins ? now + checkInMins * 60 * 1000 : null,
+            checkInPendingSince: null,
+            version: current.version + 1
+        }
+        useTimerStore.setState(preState)
+        persistStateOnlyOnEvent(preState)
+
+        if (shouldRun) {
+            try {
+                const res = await NativeTimer.start({ durationMs: remainingMs, preset: opts.durationMinutes })
+                this.syncFromNative(res)
+            } catch (e) {
+                console.error('[NativeTimerEngine] startHabitTimer failed:', e)
+            }
+        }
+    }
+
+    clearHabitBinding(): void {
+        const current = this.getState()
+        const next: TimerState = {
+            ...current,
+            activeHabitId: null,
+            activeHabitTitle: null,
+            activeHabitMode: null,
+            activeHabitCheckInMinutes: null,
+            totalHabitDurationMs: null,
+            nextCheckInAt: null,
+            checkInPendingSince: null,
+            version: current.version + 1
+        }
+        useTimerStore.setState(next)
+        persistStateOnlyOnEvent(next)
+    }
+
+    confirmCheckIn(): void {
+        const current = this.getState()
+        if (current.status !== 'running' || !current.activeHabitCheckInMinutes) return
+        const now = Date.now()
+        const next: TimerState = {
+            ...current,
+            checkInPendingSince: null,
+            nextCheckInAt: now + current.activeHabitCheckInMinutes * 60 * 1000,
+            version: current.version + 1
+        }
+        useTimerStore.setState(next)
+        persistStateOnlyOnEvent(next)
+    }
+
     async pause(): Promise<void> {
+        const before = this.getState()
+        const estRemaining = before.endAt ? Math.max(0, before.endAt - Date.now()) : before.remainingMs
         try {
             const res = await NativeTimer.pause()
+            useTimerStore.setState({ nextCheckInAt: null, checkInPendingSince: null })
             this.syncFromNative(res)
+            syncHabitProgressOnPause(before, res?.remainingMs ?? estRemaining)
         } catch (e) {
             console.error('[NativeTimerEngine] pause failed:', e)
         }
     }
 
     async resume(): Promise<void> {
+        const before = this.getState()
+        const now = Date.now()
+        const nextCheckInAt = before.activeHabitMode === 'discipline' && before.activeHabitCheckInMinutes
+            ? now + before.activeHabitCheckInMinutes * 60 * 1000
+            : null
         try {
+            useTimerStore.setState({ nextCheckInAt, checkInPendingSince: null })
             const res = await NativeTimer.resume()
             this.syncFromNative(res)
         } catch (e) {
@@ -491,6 +774,7 @@ class NativeTimerEngineImpl implements TimerEngine {
 
     async reset(): Promise<void> {
         try {
+            useTimerStore.setState({ nextCheckInAt: null, checkInPendingSince: null })
             const res = await NativeTimer.reset()
             this.syncFromNative(res)
         } catch (e) {
@@ -659,6 +943,50 @@ function createTimerEngine(): TimerEngine {
 }
 
 export const timerEngine: TimerEngine = createTimerEngine()
+
+// Discipline active check-in watchdog (runs once globally on client)
+if (typeof window !== 'undefined') {
+    setInterval(() => {
+        const s = useTimerStore.getState()
+        if (s.status !== 'running' || s.activeHabitMode !== 'discipline' || !s.activeHabitCheckInMinutes) {
+            return
+        }
+        const now = Date.now()
+        if (s.checkInPendingSince !== null) {
+            if (now - s.checkInPendingSince >= CHECKIN_GRACE_MS) {
+                // Grace period expired — paralyze timer and record progress (yellow if >=50%)
+                timerEngine.pause()
+                import('./store').then(({ useStore }) => {
+                    const st = useStore.getState()
+                    if (typeof st.showToast === 'function') {
+                        st.showToast(
+                            `Temporizador paralizado: no se confirmó presencia en "${s.activeHabitTitle || 'hábito'}".`,
+                            'warning'
+                        )
+                    }
+                }).catch(() => {})
+            }
+        } else if (s.nextCheckInAt !== null && now >= s.nextCheckInAt) {
+            // Check if the user was away longer than the entire grace window
+            if (now - s.nextCheckInAt >= CHECKIN_GRACE_MS) {
+                timerEngine.pause()
+                import('./store').then(({ useStore }) => {
+                    const st = useStore.getState()
+                    if (typeof st.showToast === 'function') {
+                        st.showToast(
+                            `Temporizador paralizado: venció el tiempo de verificación en "${s.activeHabitTitle || 'hábito'}".`,
+                            'warning'
+                        )
+                    }
+                }).catch(() => {})
+            } else {
+                useTimerStore.setState({ checkInPendingSince: now })
+                persistStateOnlyOnEvent(useTimerStore.getState())
+                playCheckInAlert(s.activeHabitTitle || 'Hábito')
+            }
+        }
+    }, 1000)
+}
 
 /**
  * Migration helper: loads legacy timer from store data if present

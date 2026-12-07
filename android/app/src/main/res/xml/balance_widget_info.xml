@@ -6,5 +6,6 @@
     android:minResizeHeight="200dp"
     android:updatePeriodMillis="0"
     android:initialLayout="@layout/widget_balance"
+    android:previewImage="@drawable/widget_balance_preview"
     android:resizeMode="horizontal|vertical"
     android:widgetCategory="home_screen" />

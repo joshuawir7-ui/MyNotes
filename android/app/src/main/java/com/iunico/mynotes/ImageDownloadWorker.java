@@ -122,7 +122,7 @@ public class ImageDownloadWorker extends Worker {
         }
     }
 
-    private String getFreshAccessToken(Context context) {
+    public static String getFreshAccessToken(Context context) {
         try {
             MasterKey masterKey = new MasterKey.Builder(context)
                     .setKeyScheme(MasterKey.KeyScheme.AES256_GCM)
@@ -157,7 +157,7 @@ public class ImageDownloadWorker extends Worker {
         }
     }
 
-    private String refreshGoogleAccessToken(Context context, android.content.SharedPreferences encryptedPrefs, String refreshToken) {
+    private static String refreshGoogleAccessToken(Context context, android.content.SharedPreferences encryptedPrefs, String refreshToken) {
         try {
             URL url = new URL("https://oauth2.googleapis.com/token");
             HttpURLConnection conn = (HttpURLConnection) url.openConnection();

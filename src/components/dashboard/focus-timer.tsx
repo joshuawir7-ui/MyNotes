@@ -1,13 +1,13 @@
 "use client"
 
-import { useState, useEffect } from "react"
-import { Play, Pause, RotateCcw, X, Settings2, SlidersHorizontal, ExternalLink, ShieldAlert, CheckCircle2 } from "lucide-react"
+import { useState, useEffect, useMemo } from "react"
+import { Play, Pause, RotateCcw, X, Settings2, SlidersHorizontal, ExternalLink, ShieldAlert, CheckCircle2, Clock, ShieldCheck, Hand } from "lucide-react"
 import { motion, AnimatePresence } from "framer-motion"
 import { timerEngine, useTimerStore } from "@/lib/timer-engine"
 import { useTimerRemaining } from "@/hooks/use-timer-remaining"
 import { togglePictureInPicture, isPipActive } from "@/lib/pip-timer"
 import { Capacitor } from "@capacitor/core"
-import { useStore } from "@/lib/store"
+import { useStore, getLocalDateString, Task } from "@/lib/store"
 import { useDeferredBlur } from "@/hooks/use-deferred-blur"
 import { lt } from "@/lib/i18n-inline"
 
@@ -17,7 +17,16 @@ interface FocusTimerProps {
 }
 
 export function FocusTimer({ onClose, showCloseButton = true }: FocusTimerProps) {
-    const { formatted, isActive, preset: currentPreset } = useTimerRemaining()
+    const {
+        formatted,
+        isActive,
+        preset: currentPreset,
+        activeHabitId,
+        activeHabitTitle,
+        activeHabitMode,
+        checkInPending,
+        checkInRemainingSec
+    } = useTimerRemaining()
     const isFloating = useTimerStore(s => s.isFloating)
     const [customValue, setCustomValue] = useState("")
     const [showCustomInput, setShowCustomInput] = useState(false)
@@ -28,6 +37,39 @@ export function FocusTimer({ onClose, showCloseButton = true }: FocusTimerProps)
     const [isLandscape, setIsLandscape] = useState(false)
     const language = useStore(s => s.language)
     const showToast = useStore(s => s.showToast)
+    const tasks = useStore(s => s.tasks)
+
+    const today = getLocalDateString()
+    const todayDayOfWeek = new Date().getDay()
+    const todayDayOfMonth = new Date().getDate()
+
+    const timedHabits = useMemo(() => {
+        return tasks.filter((t) => {
+            if (t.timerMode !== 'measured' && t.timerMode !== 'discipline') return false
+            const isCompleted = t.recurrence !== 'None' ? (t.completedDates || []).includes(today) : t.completed
+            if (isCompleted) return false
+            if (t.recurrence === 'Weekly' || t.recurrence === 'Daily') {
+                if (t.activeDays && t.activeDays.length > 0 && !t.activeDays.includes(todayDayOfWeek)) return false
+            } else if (t.recurrence === 'Monthly') {
+                if (t.activeDays && t.activeDays.length > 0 && !t.activeDays.includes(todayDayOfMonth)) return false
+            }
+            return true
+        })
+    }, [tasks, today, todayDayOfWeek, todayDayOfMonth])
+
+    const handleSelectHabitTimer = async (habit: Task) => {
+        const durationMinutes = habit.timerDurationMinutes || 30
+        const elapsedSeconds = habit.timerProgressByDate?.[today] || 0
+        await timerEngine.startHabitTimer({
+            habitId: habit.id,
+            title: habit.title,
+            durationMinutes,
+            elapsedSeconds,
+            mode: habit.timerMode === 'discipline' ? 'discipline' : 'measured',
+            checkInMinutes: habit.disciplineCheckInMinutes ?? null,
+            autoStart: true
+        })
+    }
 
     const presets = [5, 15, 30]
 
@@ -197,12 +239,33 @@ export function FocusTimer({ onClose, showCloseButton = true }: FocusTimerProps)
                 </button>
 
                 <div className="w-full text-center mt-0">
+                    {activeHabitTitle && (
+                        <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 mb-1 rounded-full bg-black/5 dark:bg-white/10 text-[10px] font-bold text-foreground max-w-[200px] truncate">
+                            {activeHabitMode === 'discipline' ? (
+                                <ShieldCheck className="w-3 h-3 text-amber-500 shrink-0" />
+                            ) : (
+                                <Clock className="w-3 h-3 text-primary shrink-0" />
+                            )}
+                            <span className="truncate">{activeHabitTitle}</span>
+                        </div>
+                    )}
                     <motion.div
                         variants={itemVariants}
                         className="text-4xl font-bold font-mono tracking-tighter text-foreground mb-3"
                     >
                         {formatted}
                     </motion.div>
+
+                    {checkInPending && (
+                        <button
+                            type="button"
+                            onClick={() => timerEngine.confirmCheckIn()}
+                            className="mx-auto mb-2.5 px-3 py-1.5 rounded-full bg-amber-400 hover:bg-amber-500 text-black text-[11px] font-black flex items-center gap-1.5 shadow-md animate-pulse"
+                        >
+                            <Hand className="w-3.5 h-3.5" />
+                            <span>{lt(language, `Confirmar (${checkInRemainingSec}s)`, `Confirm (${checkInRemainingSec}s)`)}</span>
+                        </button>
+                    )}
 
                     <motion.div
                         variants={itemVariants}
@@ -282,6 +345,41 @@ export function FocusTimer({ onClose, showCloseButton = true }: FocusTimerProps)
                             </motion.form>
                         )}
                     </AnimatePresence>
+
+                    {timedHabits.length > 0 && (
+                        <div className="mt-2 pt-2 border-t border-black/5 dark:border-white/10 w-full">
+                            <div className="flex flex-wrap justify-center gap-1.5 max-w-full">
+                                {timedHabits.map((h) => {
+                                    const isSelected = activeHabitId === h.id
+                                    const isPartial = Array.isArray(h.partialCompletedDates) && h.partialCompletedDates.includes(today)
+                                    const mins = h.timerDurationMinutes || 30
+                                    return (
+                                        <button
+                                            key={h.id}
+                                            type="button"
+                                            onClick={() => handleSelectHabitTimer(h)}
+                                            className={`px-2.5 py-1 rounded-full text-[10px] font-bold flex items-center gap-1 transition-all border max-w-[140px] ${
+                                                isSelected
+                                                    ? 'bg-primary text-primary-foreground border-primary shadow-sm'
+                                                    : isPartial
+                                                        ? 'bg-amber-400/20 text-amber-700 dark:text-amber-300 border-amber-400/50 hover:bg-amber-400/30'
+                                                        : 'bg-black/[0.04] dark:bg-white/[0.06] text-foreground border-black/10 dark:border-white/10 hover:border-primary/40'
+                                            }`}
+                                            title={`${h.title} (${mins}m)`}
+                                        >
+                                            {h.timerMode === 'discipline' ? (
+                                                <ShieldCheck className={`w-3 h-3 shrink-0 ${isSelected ? 'text-primary-foreground' : 'text-amber-500'}`} />
+                                            ) : (
+                                                <Clock className="w-3 h-3 shrink-0 opacity-75" />
+                                            )}
+                                            <span className="truncate">{h.title}</span>
+                                            <span className="opacity-70 shrink-0">{mins}m</span>
+                                        </button>
+                                    )
+                                })}
+                            </div>
+                        </div>
+                    )}
                 </div>
             </motion.div>
 
@@ -308,6 +406,16 @@ export function FocusTimer({ onClose, showCloseButton = true }: FocusTimerProps)
                 </button>
 
                 {/* Circular Pod */}
+                {activeHabitTitle && (
+                    <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 mb-2 rounded-full bg-black/5 dark:bg-white/10 text-[10px] font-bold text-foreground max-w-[200px] truncate">
+                        {activeHabitMode === 'discipline' ? (
+                            <ShieldCheck className="w-3 h-3 text-amber-500 shrink-0" />
+                        ) : (
+                            <Clock className="w-3 h-3 text-primary shrink-0" />
+                        )}
+                        <span className="truncate">{activeHabitTitle}</span>
+                    </div>
+                )}
                 <div className="w-32 h-32 sm:w-36 sm:h-36 rounded-full bg-white dark:bg-zinc-900 border border-black/5 dark:border-white/10 shadow-[0_8px_30px_rgba(0,0,0,0.08)] dark:shadow-[0_8px_30px_rgba(0,0,0,0.35)] flex flex-col items-center justify-center select-none transition-transform hover:scale-[1.02]">
                     <span className="text-2xl sm:text-3xl font-bold font-mono tracking-tight text-foreground select-none">
                         {formatted}
@@ -390,6 +498,49 @@ export function FocusTimer({ onClose, showCloseButton = true }: FocusTimerProps)
                         </motion.form>
                     )}
                 </AnimatePresence>
+
+                {checkInPending && (
+                    <button
+                        type="button"
+                        onClick={() => timerEngine.confirmCheckIn()}
+                        className="mt-3 px-4 py-2 rounded-full bg-amber-400 hover:bg-amber-500 text-black text-xs font-black flex items-center gap-1.5 shadow-md animate-pulse"
+                    >
+                        <Hand className="w-3.5 h-3.5" />
+                        <span>{lt(language, `Confirmar presencia (${checkInRemainingSec}s)`, `Confirm presence (${checkInRemainingSec}s)`)}</span>
+                    </button>
+                )}
+
+                {timedHabits.length > 0 && (
+                    <div className="mt-3 w-full flex flex-wrap justify-center gap-1.5 px-2">
+                        {timedHabits.map((h) => {
+                            const isSelected = activeHabitId === h.id
+                            const isPartial = Array.isArray(h.partialCompletedDates) && h.partialCompletedDates.includes(today)
+                            const mins = h.timerDurationMinutes || 30
+                            return (
+                                <button
+                                    key={h.id}
+                                    type="button"
+                                    onClick={() => handleSelectHabitTimer(h)}
+                                    className={`px-2.5 py-1 rounded-full text-[11px] font-bold flex items-center gap-1 transition-all border max-w-[150px] ${
+                                        isSelected
+                                            ? 'bg-primary text-primary-foreground border-primary shadow-sm'
+                                            : isPartial
+                                                ? 'bg-amber-400/20 text-amber-700 dark:text-amber-300 border-amber-400/50'
+                                                : 'bg-black/[0.04] dark:bg-white/[0.06] text-foreground border-black/10 dark:border-white/10'
+                                    }`}
+                                >
+                                    {h.timerMode === 'discipline' ? (
+                                        <ShieldCheck className={`w-3 h-3 shrink-0 ${isSelected ? 'text-primary-foreground' : 'text-amber-500'}`} />
+                                    ) : (
+                                        <Clock className="w-3 h-3 shrink-0 opacity-75" />
+                                    )}
+                                    <span className="truncate">{h.title}</span>
+                                    <span className="opacity-70 shrink-0">{mins}m</span>
+                                </button>
+                            )
+                        })}
+                    </div>
+                )}
             </div>
 
             {/* ANDROID OVERLAY / FLOATING BUBBLE PERMISSION MODAL */}

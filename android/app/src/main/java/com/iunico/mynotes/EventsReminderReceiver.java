@@ -8,6 +8,8 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.graphics.Color;
+import android.media.AudioAttributes;
+import android.net.Uri;
 import android.os.Build;
 import android.text.Html;
 import android.text.SpannableString;
@@ -25,7 +27,7 @@ import java.util.Locale;
 import java.util.TimeZone;
 
 public class EventsReminderReceiver extends BroadcastReceiver {
-    private static final String CHANNEL_ID = "events_reminder_channel";
+    private static final String CHANNEL_ID = "events_reminder_channel_v2";
     public static final String ACTION_SHOW_EVENT_REMINDERS = "com.iunico.mynotes.ACTION_SHOW_EVENT_REMINDERS";
     public static final String ACTION_SHOW_SINGLE_EVENT    = "com.iunico.mynotes.ACTION_SHOW_SINGLE_EVENT";
     public static final String ACTION_COMPLETE_EVENT       = "com.iunico.mynotes.ACTION_COMPLETE_EVENT";
@@ -231,11 +233,27 @@ public class EventsReminderReceiver extends BroadcastReceiver {
                 int slotHour = NotificationSlots.assignSlotHour(id);
                 int slotMinute = NotificationSlots.assignSlotMinute(id);
 
-                // Alarm 1: Day of event at assigned slot hour ("Hoy tienes...")
+                // If the event specifies a time (e.g., "14:30"), trigger at that exact hour & minute
+                String timeStr = apt.optString("time", "");
+                int eventHour = slotHour;
+                int eventMinute = slotMinute;
+                if (timeStr != null && timeStr.contains(":")) {
+                    try {
+                        String[] parts = timeStr.trim().split(":");
+                        int parsedH = Integer.parseInt(parts[0].replaceAll("[^0-9]", ""));
+                        int parsedM = Integer.parseInt(parts[1].replaceAll("[^0-9]", ""));
+                        if (parsedH >= 0 && parsedH <= 23 && parsedM >= 0 && parsedM <= 59) {
+                            eventHour = parsedH;
+                            eventMinute = parsedM;
+                        }
+                    } catch (Exception ignored) {}
+                }
+
+                // Alarm 1: Day of event at event time (or assigned slot hour if no time set)
                 Calendar dayOfCal = Calendar.getInstance();
                 dayOfCal.setTime(parsedDate);
-                dayOfCal.set(Calendar.HOUR_OF_DAY, slotHour);
-                dayOfCal.set(Calendar.MINUTE, slotMinute);
+                dayOfCal.set(Calendar.HOUR_OF_DAY, eventHour);
+                dayOfCal.set(Calendar.MINUTE, eventMinute);
                 dayOfCal.set(Calendar.SECOND, 0);
                 dayOfCal.set(Calendar.MILLISECOND, 0);
 
@@ -354,12 +372,15 @@ public class EventsReminderReceiver extends BroadcastReceiver {
         PendingIntent dismissPendingIntent = PendingIntent.getBroadcast(
                 context, notificationId * 2 + 1, dismissIntent, dismissFlags);
 
+        Uri soundUri = Uri.parse("android.resource://" + context.getPackageName() + "/" + R.raw.calendar_chime);
+
         NotificationCompat.Builder builder = new NotificationCompat.Builder(context, CHANNEL_ID)
                 .setSmallIcon(R.drawable.ic_notification_small)
                 .setContentTitle(eventNotifTitle)
                 .setContentText(contentText)
                 .setStyle(new NotificationCompat.BigTextStyle().bigText(contentText))
                 .setPriority(NotificationCompat.PRIORITY_HIGH)
+                .setSound(soundUri)
                 .setColor(Color.parseColor("#7f0df2"))
                 .addAction(R.drawable.ic_check_box_outline, completeButtonText, completePendingIntent)
                 .addAction(0, dismissLabel, dismissPendingIntent)
@@ -397,12 +418,15 @@ public class EventsReminderReceiver extends BroadcastReceiver {
             contentText = Html.fromHtml(textHtml);
         }
 
+        Uri soundUri2 = Uri.parse("android.resource://" + context.getPackageName() + "/" + R.raw.calendar_chime);
+
         NotificationCompat.Builder builder = new NotificationCompat.Builder(context, CHANNEL_ID)
                 .setSmallIcon(R.drawable.ic_notification_small)
                 .setContentTitle(eventNotifTitle)
                 .setContentText(contentText)
                 .setStyle(new NotificationCompat.BigTextStyle().bigText(contentText))
-                .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+                .setPriority(NotificationCompat.PRIORITY_HIGH)
+                .setSound(soundUri2)
                 .setColor(Color.parseColor("#7f0df2"))
                 .setAutoCancel(true);
 
@@ -542,6 +566,13 @@ public class EventsReminderReceiver extends BroadcastReceiver {
             int importance = NotificationManager.IMPORTANCE_HIGH;
             NotificationChannel channel = new NotificationChannel(CHANNEL_ID, name, importance);
             channel.setDescription(description);
+            Uri soundUri = Uri.parse("android.resource://" + context.getPackageName() + "/" + R.raw.calendar_chime);
+            AudioAttributes audioAttrs = new AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_NOTIFICATION)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                    .build();
+            channel.setSound(soundUri, audioAttrs);
+            channel.enableVibration(true);
             NotificationManager notificationManager = context.getSystemService(NotificationManager.class);
             notificationManager.createNotificationChannel(channel);
         }

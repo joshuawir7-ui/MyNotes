@@ -85,6 +85,14 @@ public class WidgetSyncPlugin extends Plugin {
         }
     }
 
+    public static void notifyPendingHabitTimer(String taskId) {
+        JSObject data = new JSObject();
+        data.put("taskId", taskId);
+        if (instance != null) {
+            instance.notifyListeners("habitTimerOpenRequested", data);
+        }
+    }
+
     public static void notifySharedFile(String jsonContent) {
         if (jsonContent == null || jsonContent.isEmpty()) return;
         pendingSharedContent = jsonContent;
@@ -195,9 +203,30 @@ public class WidgetSyncPlugin extends Plugin {
             call.reject("transactions JSON is required");
             return;
         }
+        Double goalVal = call.getDouble("goal");
         Context context = getContext();
         SharedPreferences prefs = context.getSharedPreferences("WidgetData", Context.MODE_PRIVATE);
-        prefs.edit().putString("balance_transactions", transactionsJson).apply();
+
+        // Preserve any not-yet-drained widget transactions so the widget never flickers back to old balance
+        String finalJson = transactionsJson;
+        try {
+            String pendingJson = prefs.getString("pending_widget_balance_transactions", "[]");
+            JSONArray pendingArr = new JSONArray(pendingJson);
+            if (pendingArr.length() > 0) {
+                JSONArray appArr = new JSONArray(transactionsJson);
+                for (int i = 0; i < pendingArr.length(); i++) {
+                    appArr.put(pendingArr.getJSONObject(i));
+                }
+                finalJson = appArr.toString();
+            }
+        } catch (Exception ignored) {}
+
+        SharedPreferences.Editor editor = prefs.edit();
+        editor.putString("balance_transactions", finalJson);
+        if (goalVal != null && goalVal > 0) {
+            editor.putString("balance_goal", String.valueOf(goalVal));
+        }
+        editor.apply();
 
         // Refresh all Balance widget instances
         android.appwidget.AppWidgetManager manager = android.appwidget.AppWidgetManager.getInstance(context);
@@ -207,6 +236,19 @@ public class WidgetSyncPlugin extends Plugin {
         }
 
         call.resolve();
+    }
+
+    @PluginMethod
+    public void getPendingBalanceTransactions(PluginCall call) {
+        Context context = getContext();
+        SharedPreferences prefs = context.getSharedPreferences("WidgetData", Context.MODE_PRIVATE);
+        String pendingJson = prefs.getString("pending_widget_balance_transactions", "[]");
+        if (!"[]".equals(pendingJson)) {
+            prefs.edit().putString("pending_widget_balance_transactions", "[]").commit();
+        }
+        JSObject ret = new JSObject();
+        ret.put("transactions", pendingJson);
+        call.resolve(ret);
     }
 
     private void broadcastWidgetUpdate() {
@@ -379,6 +421,45 @@ public class WidgetSyncPlugin extends Plugin {
         } else {
             ret.put("noteId", JSObject.NULL);
         }
+        call.resolve(ret);
+    }
+
+    @PluginMethod
+    public void getPendingOpenHabitTimer(PluginCall call) {
+        SharedPreferences prefs = getContext().getSharedPreferences("WidgetData", Context.MODE_PRIVATE);
+        String taskId = prefs.getString("pending_open_habit_timer_id", null);
+        JSObject ret = new JSObject();
+        if (taskId != null) {
+            ret.put("taskId", taskId);
+        } else {
+            ret.put("taskId", JSObject.NULL);
+        }
+        call.resolve(ret);
+    }
+
+    @PluginMethod
+    public void clearPendingOpenHabitTimer(PluginCall call) {
+        SharedPreferences prefs = getContext().getSharedPreferences("WidgetData", Context.MODE_PRIVATE);
+        prefs.edit().remove("pending_open_habit_timer_id").apply();
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void requestPinNotesWidget(PluginCall call) {
+        JSObject ret = new JSObject();
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            AppWidgetManager appWidgetManager = AppWidgetManager.getInstance(getContext());
+            if (appWidgetManager != null && appWidgetManager.isRequestPinAppWidgetSupported()) {
+                ComponentName myProvider = new ComponentName(getContext(), NotesWidgetProvider.class);
+                boolean requested = appWidgetManager.requestPinAppWidget(myProvider, null, null);
+                ret.put("supported", true);
+                ret.put("requested", requested);
+                call.resolve(ret);
+                return;
+            }
+        }
+        ret.put("supported", false);
+        ret.put("requested", false);
         call.resolve(ret);
     }
 

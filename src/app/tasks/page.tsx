@@ -9,7 +9,7 @@ import { useStore, RecurrenceType, Task, getLocalDateString } from "@/lib/store"
 import { useState, useRef, useEffect, useMemo, useCallback, memo } from "react"
 import { createPortal } from "react-dom"
 import { GlassSurface } from "@/components/ui/glass-surface"
-import { Plus, Check, Trash2, Camera, X as XIcon, Edit2, Layers, ChevronRight, ChevronDown, History, Pin, Sparkles, RotateCcw, Activity, CircleHelp } from "lucide-react"
+import { Plus, Check, Trash2, Camera, X as XIcon, Edit2, Layers, ChevronRight, ChevronDown, History, Pin, Sparkles, RotateCcw, Activity, CircleHelp, Clock, ShieldCheck } from "lucide-react"
 import { WeeklyProgressChart } from "@/components/dashboard/weekly-progress-chart"
 import { Reveal } from "@/components/ui/reveal"
 import { Virtuoso } from "react-virtuoso"
@@ -177,6 +177,11 @@ export default function TasksPage() {
     const [energyLevel, setEnergyLevel] = useState<'High' | 'Medium' | 'Low'>('Medium')
     const [habitType, setHabitType] = useState<'good' | 'bad'>('good')
     const [countLostDays, setCountLostDays] = useState(false)
+    const [timerMode, setTimerMode] = useState<'none' | 'measured' | 'discipline'>('none')
+    const [timerDurationMinutes, setTimerDurationMinutes] = useState<number>(30)
+    const [timerDurationInput, setTimerDurationInput] = useState<string>("")
+    const [disciplineCheckInMinutes, setDisciplineCheckInMinutes] = useState<number | null>(null)
+    const [customCheckInMode, setCustomCheckInMode] = useState(false)
     const [isIconPickerOpen, setIsIconPickerOpen] = useState(false)
     const [isFrequencySelectOpen, setIsFrequencySelectOpen] = useState(false)
 
@@ -336,6 +341,12 @@ export default function TasksPage() {
         setEnergyLevel(habit.energyLevel || "Medium")
         setHabitType(habit.habitType || 'good')
         setCountLostDays(habit.countLostDays || false)
+        setTimerMode(habit.timerMode || 'none')
+        setTimerDurationMinutes(habit.timerDurationMinutes || 30)
+        setTimerDurationInput(habit.timerDurationMinutes ? `${habit.timerDurationMinutes}:00` : "")
+        const existingCheckIn = habit.disciplineCheckInMinutes ?? null
+        setDisciplineCheckInMinutes(existingCheckIn)
+        setCustomCheckInMode(Boolean(existingCheckIn && existingCheckIn !== 5 && existingCheckIn !== 10))
         setShowCreator(true)
     }
 
@@ -473,6 +484,12 @@ export default function TasksPage() {
         const today = getLocalDateString()
         const isCompleted = habit.completedDates && Array.isArray(habit.completedDates) ? habit.completedDates.includes(today) : habit.completed
 
+        const isUnlockedToday = Array.isArray(habit.disciplineUnlockedDates) && habit.disciplineUnlockedDates.includes(today)
+        if (!isCompleted && habit.timerMode === 'discipline' && !isUnlockedToday) {
+            useStore.getState().openHabitTimerModal(habit.id)
+            return
+        }
+
         if (!isCompleted && focusEffectEnabled && (habit.energyLevel === 'Medium' || habit.energyLevel === 'Low')) {
             const isTaskCompleted = (h: Task) => h.completedDates && Array.isArray(h.completedDates) ? h.completedDates.includes(today) : h.completed
             const currentByPriority = habitsByPriorityRef.current
@@ -561,6 +578,11 @@ export default function TasksPage() {
         e.preventDefault()
         if (!title) return
 
+        const normalizedDuration = Math.max(1, Number(timerDurationMinutes) || 30)
+        const normalizedCheckIn = timerMode === 'discipline' && disciplineCheckInMinutes && disciplineCheckInMinutes > 0
+            ? Math.max(1, Math.min(normalizedDuration, Number(disciplineCheckInMinutes)))
+            : null
+
         if (editingHabit) {
             updateTask(editingHabit.id, {
                 title,
@@ -571,7 +593,10 @@ export default function TasksPage() {
                 photos: tempPhotos,
                 activeDays,
                 habitType,
-                countLostDays
+                countLostDays,
+                timerMode,
+                timerDurationMinutes: timerMode !== 'none' ? normalizedDuration : undefined,
+                disciplineCheckInMinutes: timerMode === 'discipline' ? normalizedCheckIn : null
             })
             setEditingHabit(null)
             showToast(lt(language, "Hábito/Tarea actualizado", "Habit/Task updated"), "success")
@@ -587,7 +612,10 @@ export default function TasksPage() {
                 photos: tempPhotos,
                 activeDays,
                 habitType,
-                countLostDays
+                countLostDays,
+                timerMode,
+                timerDurationMinutes: timerMode !== 'none' ? normalizedDuration : undefined,
+                disciplineCheckInMinutes: timerMode === 'discipline' ? normalizedCheckIn : null
             } as any)
             showToast(lt(language, "Hábito/Tarea creado", "Habit/Task created"), "success")
         }
@@ -597,6 +625,11 @@ export default function TasksPage() {
         setActiveDays([1, 2, 3, 4, 5, 6, 0])
         setHabitType('good')
         setCountLostDays(false)
+        setTimerMode('none')
+        setTimerDurationMinutes(30)
+        setTimerDurationInput("")
+        setDisciplineCheckInMinutes(null)
+        setCustomCheckInMode(false)
         setShowCreator(false)
     }
 
@@ -1928,6 +1961,162 @@ export default function TasksPage() {
                                                     </div>
                                                 )}
                                             </div>
+
+                                            {/* Temporizador de Hábito (Medido / Disciplina) */}
+                                            <div className="space-y-3 pt-2 border-t border-zinc-200/70 dark:border-white/10">
+                                                <div className="flex items-center gap-2 ml-1">
+                                                    <Clock className="w-3.5 h-3.5 text-muted-foreground" />
+                                                    <label className="text-[10px] font-black uppercase tracking-widest text-muted-foreground/60">
+                                                        {lt(language, "Temporizador de Hábito", "Habit Timer")}
+                                                    </label>
+                                                </div>
+
+                                                <div className="grid grid-cols-3 gap-2">
+                                                    {[
+                                                        { id: 'none' as const, label: lt(language, 'Normal', 'Normal') },
+                                                        { id: 'measured' as const, label: lt(language, 'Medido', 'Measured') },
+                                                        { id: 'discipline' as const, label: lt(language, 'Disciplina', 'Discipline') }
+                                                    ].map(opt => (
+                                                        <button
+                                                            key={opt.id}
+                                                            type="button"
+                                                            onClick={() => setTimerMode(opt.id)}
+                                                            className={`py-2.5 px-2 rounded-xl border-2 text-[10px] font-black uppercase tracking-wider transition-all flex items-center justify-center gap-1.5 ${
+                                                                timerMode === opt.id
+                                                                    ? opt.id === 'discipline'
+                                                                        ? 'bg-amber-500 text-black border-transparent shadow-md shadow-amber-500/25'
+                                                                        : 'bg-primary text-primary-foreground border-transparent shadow-md shadow-primary/20'
+                                                                    : 'bg-background/40 text-muted-foreground border-white/10 hover:border-primary/30'
+                                                            }`}
+                                                        >
+                                                            {opt.id === 'discipline' && <ShieldCheck className="w-3.5 h-3.5 shrink-0" />}
+                                                            {opt.id === 'measured' && <Clock className="w-3.5 h-3.5 shrink-0" />}
+                                                            <span className="truncate">{opt.label}</span>
+                                                        </button>
+                                                    ))}
+                                                </div>
+
+                                                {timerMode !== 'none' && (
+                                                    <div className="space-y-3 p-3 rounded-2xl bg-black/[0.03] dark:bg-white/[0.04] border border-zinc-200/70 dark:border-white/10">
+                                                        <p className="text-[11px] text-muted-foreground leading-snug">
+                                                            {timerMode === 'measured'
+                                                                ? lt(language, "Puedes completarlo manualmente o iniciarlo desde el temporizador para marcarlo al terminar.", "Complete it manually or start it from the timer to auto-complete when finished.")
+                                                                : lt(language, "Solo se completa cuando el temporizador llega a 0. Al 50% pausado se marca en amarillo.", "Only completes when the timer reaches 0. Pausing at 50%+ marks it yellow.")}
+                                                        </p>
+
+                                                        {/* Duración */}
+                                                        <div className="space-y-2">
+                                                            <label className="text-[10px] font-black uppercase tracking-widest text-muted-foreground/70">
+                                                                {lt(language, "Duración (minutos)", "Duration (minutes)")}
+                                                            </label>
+                                                            <div className="flex flex-wrap items-center gap-1.5">
+                                                                {[10, 15, 30, 45, 60].map((m) => (
+                                                                    <button
+                                                                        key={m}
+                                                                        type="button"
+                                                                        onClick={() => {
+                                                                            setTimerDurationMinutes(m)
+                                                                            setTimerDurationInput(`${m}:00`)
+                                                                        }}
+                                                                        className={`px-3 py-1.5 rounded-full text-[11px] font-bold transition-all border ${
+                                                                            timerDurationMinutes === m
+                                                                                ? 'bg-black dark:bg-white text-white dark:text-black border-transparent shadow-sm'
+                                                                                : 'bg-white dark:bg-zinc-800/80 text-foreground border-zinc-200 dark:border-white/10 hover:border-primary/40'
+                                                                        }`}
+                                                                    >
+                                                                        {m}m
+                                                                    </button>
+                                                                ))}
+                                                            </div>
+                                                            <div className="flex items-center gap-3 pt-1">
+                                                                <input
+                                                                    type="text"
+                                                                    inputMode="numeric"
+                                                                    placeholder={lt(language, "Introduce el valor 0:00", "Enter value 0:00")}
+                                                                    value={timerDurationInput}
+                                                                    onChange={(e) => {
+                                                                        const raw = e.target.value
+                                                                        setTimerDurationInput(raw)
+                                                                        const trimmed = raw.trim()
+                                                                        if (trimmed.includes(':')) {
+                                                                            const [mStr, sStr] = trimmed.split(':')
+                                                                            const m = parseInt(mStr, 10) || 0
+                                                                            const s = parseInt(sStr, 10) || 0
+                                                                            const totalMins = Math.max(1, Math.round(m + s / 60))
+                                                                            setTimerDurationMinutes(Math.min(480, totalMins))
+                                                                        } else {
+                                                                            const num = parseInt(trimmed, 10)
+                                                                            if (!isNaN(num) && num > 0) {
+                                                                                setTimerDurationMinutes(Math.min(480, num))
+                                                                            }
+                                                                        }
+                                                                    }}
+                                                                    className="flex-1 max-w-[210px] px-3.5 py-2 rounded-xl text-xs font-semibold bg-white dark:bg-zinc-900 border-[1.5px] border-zinc-900 dark:border-white/40 text-foreground placeholder:text-zinc-500 dark:placeholder:text-zinc-400 outline-none focus:ring-2 focus:ring-primary/20"
+                                                                    aria-label="Duración personalizada"
+                                                                />
+                                                                <Clock className="w-7 h-7 text-zinc-900 dark:text-zinc-100 shrink-0" strokeWidth={2.2} />
+                                                            </div>
+                                                        </div>
+
+                                                        {/* Verificación activa solo para Modo Disciplina */}
+                                                        {timerMode === 'discipline' && (
+                                                            <div className="space-y-1.5 pt-2 border-t border-zinc-200/60 dark:border-white/10">
+                                                                <label className="text-[10px] font-black uppercase tracking-widest text-muted-foreground/70">
+                                                                    {lt(language, "Toque de verificación (anti-pausa)", "Presence check-in tap")}
+                                                                </label>
+                                                                <div className="flex flex-wrap items-center gap-1.5">
+                                                                    {[
+                                                                        { val: null, label: lt(language, 'No', 'Off') },
+                                                                        { val: 5, label: '5m' },
+                                                                        { val: 10, label: '10m' }
+                                                                    ].map((opt) => (
+                                                                        <button
+                                                                            key={String(opt.val)}
+                                                                            type="button"
+                                                                            onClick={() => {
+                                                                                setDisciplineCheckInMinutes(opt.val)
+                                                                                setCustomCheckInMode(false)
+                                                                            }}
+                                                                            className={`px-2.5 py-1.5 rounded-lg text-[11px] font-bold transition-all border ${
+                                                                                !customCheckInMode && disciplineCheckInMinutes === opt.val
+                                                                                    ? 'bg-amber-500 text-black border-amber-500'
+                                                                                    : 'bg-background/60 text-foreground border-zinc-200 dark:border-white/10 hover:border-amber-500/40'
+                                                                            }`}
+                                                                        >
+                                                                            {opt.label}
+                                                                        </button>
+                                                                    ))}
+                                                                    <button
+                                                                        type="button"
+                                                                        onClick={() => {
+                                                                            setCustomCheckInMode(true)
+                                                                            if (!disciplineCheckInMinutes) setDisciplineCheckInMinutes(15)
+                                                                        }}
+                                                                        className={`px-2.5 py-1.5 rounded-lg text-[11px] font-bold transition-all border ${
+                                                                            customCheckInMode
+                                                                                ? 'bg-amber-500 text-black border-amber-500'
+                                                                                : 'bg-background/60 text-foreground border-zinc-200 dark:border-white/10 hover:border-amber-500/40'
+                                                                        }`}
+                                                                    >
+                                                                        {lt(language, 'Otro', 'Custom')}
+                                                                    </button>
+                                                                    {customCheckInMode && (
+                                                                        <input
+                                                                            type="number"
+                                                                            min={1}
+                                                                            max={timerDurationMinutes}
+                                                                            value={disciplineCheckInMinutes ?? 5}
+                                                                            onChange={(e) => setDisciplineCheckInMinutes(Math.max(1, parseInt(e.target.value, 10) || 1))}
+                                                                            className="w-16 px-2 py-1.5 rounded-lg text-[11px] font-bold text-center bg-background border border-amber-500/50 text-foreground outline-none"
+                                                                            aria-label="Intervalo de verificación en minutos"
+                                                                        />
+                                                                    )}
+                                                                </div>
+                                                            </div>
+                                                        )}
+                                                    </div>
+                                                )}
+                                            </div>
                                         </div>
                                     </div>
 
@@ -2180,6 +2369,7 @@ const HabitCard = memo(({
     const currentDay = todayObj.getDay() // 0=Sun, 1=Mon, ..., 6=Sat
     const isTodayActive = habit.recurrence === 'None' || habit.recurrence === 'Once' || !habit.activeDays || (habit.recurrence === 'Monthly' ? habit.activeDays.includes(todayObj.getDate()) : habit.activeDays.includes(currentDay))
     const displayCompleted = isCompleted && isTodayActive
+    const isPartialToday = !displayCompleted && isTodayActive && Array.isArray(habit.partialCompletedDates) && habit.partialCompletedDates.includes(getLocalDateString())
 
     const handleCardClick = (e: React.MouseEvent) => {
         const target = e.target as HTMLElement;
@@ -2225,9 +2415,11 @@ const HabitCard = memo(({
                         ? 'border border-border/50 bg-white/[0.02] opacity-40 grayscale'
                         : displayCompleted
                             ? 'border border-green-500/20 bg-green-500/[0.02]'
-                            : habit.habitType === 'bad'
-                                ? 'bg-[#E50000] border-transparent text-white shadow-[0_0_20px_rgba(229,0,0,0.3)] hover:bg-[#D40000]'
-                                : 'border border-border hover:border-primary/20 hover:bg-white/5'
+                            : isPartialToday
+                                ? 'border border-amber-400/45 bg-amber-400/[0.06]'
+                                : habit.habitType === 'bad'
+                                    ? 'bg-[#E50000] border-transparent text-white shadow-[0_0_20px_rgba(229,0,0,0.3)] hover:bg-[#D40000]'
+                                    : 'border border-border hover:border-primary/20 hover:bg-white/5'
                         }`}
                 >
                     <div className="flex items-center justify-between w-full min-w-0 gap-4">
@@ -2250,9 +2442,11 @@ const HabitCard = memo(({
                                         ? 'bg-zinc-500/10 border-zinc-500/35 text-zinc-400 opacity-60 cursor-not-allowed'
                                         : displayCompleted
                                             ? 'bg-green-500 border-green-500 text-black shadow-[0_0_16px_rgba(34,197,94,0.38)] habit-check-pop'
-                                            : habit.habitType === 'bad'
-                                                ? 'bg-transparent hover:border-white border-white/80 text-white'
-                                                : 'bg-transparent border-zinc-500 hover:border-primary'
+                                            : isPartialToday
+                                                ? 'bg-amber-400 border-amber-400 text-black shadow-[0_0_14px_rgba(251,191,36,0.42)]'
+                                                : habit.habitType === 'bad'
+                                                    ? 'bg-transparent hover:border-white border-white/80 text-white'
+                                                    : 'bg-transparent border-zinc-500 hover:border-primary'
                                     }`}
                                 >
                                     {!isTodayActive ? (
@@ -2264,6 +2458,10 @@ const HabitCard = memo(({
                                             ) : (
                                                 <Check className="w-5 h-5" />
                                             )}
+                                        </span>
+                                    ) : isPartialToday ? (
+                                        <span className="flex items-center justify-center">
+                                            <Check className="w-5 h-5 stroke-[2.8]" />
                                         </span>
                                     ) : (
                                         habit.icon && ICON_MAP[habit.icon] ? (
@@ -2292,6 +2490,25 @@ const HabitCard = memo(({
                                 </div>
                                 <div className={`text-xs flex flex-wrap items-center gap-2 mt-1 ${habit.habitType === 'bad' && !displayCompleted ? 'text-white/80' : 'text-muted-foreground'}`}>
                                     <span className="bg-white/10 px-2 py-0.5 rounded uppercase tracking-wider text-[10px]">{habit.recurrence}</span>
+                                    {(habit.timerMode === 'measured' || habit.timerMode === 'discipline') && (
+                                        <button
+                                            type="button"
+                                            onClick={(e) => {
+                                                e.stopPropagation();
+                                                if (!displayCompleted && isTodayActive) {
+                                                    useStore.getState().openHabitTimerModal(habit.id);
+                                                }
+                                            }}
+                                            title={`${habit.timerDurationMinutes || 30} min`}
+                                            className={`inline-flex items-center justify-center p-0.5 rounded-full transition-colors ${
+                                                habit.habitType === 'bad' && !displayCompleted
+                                                    ? 'text-white/90 hover:text-white'
+                                                    : 'text-zinc-600 dark:text-zinc-300 hover:text-foreground'
+                                            }`}
+                                        >
+                                            <Clock className="w-3.5 h-3.5" strokeWidth={2} />
+                                        </button>
+                                    )}
                                     {!isTodayActive && (
                                         <span className="text-[10px] bg-zinc-500/20 text-zinc-400 px-2 py-0.5 rounded uppercase font-black tracking-wider">
                                             {lt(language, 'Inactivo hoy', 'Inactive today')}

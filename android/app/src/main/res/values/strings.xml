@@ -5,4 +5,10 @@
     <string name="package_name">com.iunico.mynotes</string>
     <string name="custom_url_scheme">com.iunico.mynotes</string>
     <string name="server_client_id">309899943436-gp6o1oaqpij5qq6sal77f6dr15lh61fp.apps.googleusercontent.com</string>
+    <string name="widget_tasks_label">Widget de Hábitos</string>
+    <string name="widget_notes_label">Widget de Nota Fijada</string>
+    <string name="widget_quotes_label">Widget de Frases</string>
+    <string name="widget_weekly_label">Widget de Compromiso Semanal</string>
+    <string name="widget_calendar_label">Widget de Calendario</string>
+    <string name="widget_balance_label">Widget de Balance</string>
 </resources>

@@ -37,6 +37,46 @@ public class TaskActionReceiver extends BroadcastReceiver {
                 JSONObject task = arr.getJSONObject(i);
                 if (taskId.equals(task.optString("id"))) {
                     String recurrence = task.optString("recurrence", "None");
+                    String timerMode = task.optString("timerMode", "none");
+
+                    // Discipline habits cannot be completed from the widget — open the app directly on the habit timer modal
+                    if ("discipline".equals(timerMode)) {
+                        boolean alreadyCompletedToday = false;
+                        if (!"None".equals(recurrence)) {
+                            JSONArray cDates = task.optJSONArray("completedDates");
+                            if (cDates != null) {
+                                for (int j = 0; j < cDates.length(); j++) {
+                                    if (today.equals(cDates.optString(j))) {
+                                        alreadyCompletedToday = true;
+                                        break;
+                                    }
+                                }
+                            }
+                        } else {
+                            alreadyCompletedToday = task.optBoolean("completed", false);
+                        }
+
+                        boolean isUnlockedToday = false;
+                        JSONArray unlockedDates = task.optJSONArray("disciplineUnlockedDates");
+                        if (unlockedDates != null) {
+                            for (int j = 0; j < unlockedDates.length(); j++) {
+                                if (today.equals(unlockedDates.optString(j))) {
+                                    isUnlockedToday = true;
+                                    break;
+                                }
+                            }
+                        }
+
+                        if (!alreadyCompletedToday && !isUnlockedToday) {
+                            prefs.edit().putString("pending_open_habit_timer_id", taskId).apply();
+                            WidgetSyncPlugin.notifyPendingHabitTimer(taskId);
+                            Intent launchIntent = new Intent(context, MainActivity.class);
+                            launchIntent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+                            context.startActivity(launchIntent);
+                            return;
+                        }
+                    }
+
                     boolean currentlyCompleted = false;
 
                     if (!"None".equals(recurrence)) {

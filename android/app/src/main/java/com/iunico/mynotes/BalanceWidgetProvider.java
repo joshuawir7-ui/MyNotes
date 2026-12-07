@@ -51,8 +51,9 @@ public class BalanceWidgetProvider extends AppWidgetProvider {
             String lang = prefs.getString("language", "es");
             String currency = prefs.getString("currency", "zh".equals(lang) ? "¥" : "$");
 
-            // ── Compute current balance from stored transactions JSON ─────────
+            // ── Compute current balance and real goal from stored preferences ─
             double balance = computeBalance(prefs);
+            double balanceGoal = getBalanceGoal(prefs);
             boolean isNegative = balance < 0;
 
             String formattedBalance = formatBalance(balance, currency);
@@ -60,8 +61,8 @@ public class BalanceWidgetProvider extends AppWidgetProvider {
             views.setTextColor(R.id.widget_balance_amount, isNegative ? Color.parseColor("#DC2626") : Color.parseColor("#111827"));
             views.setTextViewText(R.id.widget_balance_input_pill, "0.00 " + currency);
 
-            // ── Render Donut Chart Bitmap ────────────────────────────────────
-            Bitmap chartBitmap = createDonutChartBitmap(balance);
+            // ── Render Donut Chart Bitmap using real balanceGoal ─────────────
+            Bitmap chartBitmap = createDonutChartBitmap(balance, balanceGoal);
             if (chartBitmap != null) {
                 views.setImageViewBitmap(R.id.widget_balance_chart, chartBitmap);
             }
@@ -104,20 +105,12 @@ public class BalanceWidgetProvider extends AppWidgetProvider {
             );
             views.setOnClickPendingIntent(R.id.widget_balance_btn_expense, expensePi);
 
-            // ── 0.00 $ Pill PendingIntent → launch input dialog ─────────────
+            // ── Tap anywhere on the widget → open "Registrar Movimiento" ─────
+            views.setOnClickPendingIntent(R.id.widget_balance_root, incomePi);
             views.setOnClickPendingIntent(R.id.widget_balance_input_pill, incomePi);
-
-            // ── Tap on balance chart or title → open main app ───────────────
-            Intent appIntent = new Intent(context, MainActivity.class);
-            PendingIntent appPi = PendingIntent.getActivity(
-                context,
-                appWidgetId * 10 + 2,
-                appIntent,
-                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE
-            );
-            views.setOnClickPendingIntent(R.id.widget_balance_amount, appPi);
-            views.setOnClickPendingIntent(R.id.widget_balance_title_image, appPi);
-            views.setOnClickPendingIntent(R.id.widget_balance_chart,  appPi);
+            views.setOnClickPendingIntent(R.id.widget_balance_amount, incomePi);
+            views.setOnClickPendingIntent(R.id.widget_balance_title_image, incomePi);
+            views.setOnClickPendingIntent(R.id.widget_balance_chart, incomePi);
 
             appWidgetManager.updateAppWidget(appWidgetId, views);
         } catch (Exception e) {
@@ -160,11 +153,22 @@ public class BalanceWidgetProvider extends AppWidgetProvider {
         }
     }
 
+    private static double getBalanceGoal(SharedPreferences prefs) {
+        try {
+            String raw = prefs.getString("balance_goal", null);
+            if (raw != null && !raw.isEmpty()) {
+                double val = Double.parseDouble(raw);
+                if (val > 0) return val;
+            }
+        } catch (Exception ignored) {}
+        return 100.0;
+    }
+
     /**
      * Draws a donut chart bitmap with thin exterior grey track and
      * top-starting progress arc (black for positive, intense red counter-clockwise for negative).
      */
-    private static Bitmap createDonutChartBitmap(double balance) {
+    private static Bitmap createDonutChartBitmap(double balance, double goal) {
         try {
             int width = 220;
             int height = 220;
@@ -200,7 +204,9 @@ public class BalanceWidgetProvider extends AppWidgetProvider {
                 }
 
                 double absVal = Math.abs(balance);
-                float pct = (float) Math.min(Math.max((absVal / 100.0) * 360.0, 40.0), 355.0);
+                double safeGoal = goal > 0 ? goal : 100.0;
+                double ratio = Math.min(absVal / safeGoal, 1.0);
+                float pct = (float) Math.max(ratio * 360.0, 10.0);
 
                 RectF oval = new RectF(cx - radiusArc, cy - radiusArc, cx + radiusArc, cy + radiusArc);
                 float startAngle = -90f; // 12 o'clock top

@@ -163,162 +163,127 @@ public class NotesWidgetFactory implements RemoteViewsService.RemoteViewsFactory
 
                         if ("text".equals(type)) {
                             String rawContent = block.optString("content", "");
-                            
-                            // 1. Extract inline images from text block for native widget
-                            java.util.regex.Pattern imgTagPattern = java.util.regex.Pattern.compile("(?i)<img\\b[^>]*>");
-                            java.util.regex.Matcher imgTagMatcher = imgTagPattern.matcher(rawContent);
-                            while (imgTagMatcher.find()) {
-                                String fullImgTag = imgTagMatcher.group(0);
-                                String imgSrc = "";
 
-                                java.util.regex.Pattern localUriPat = java.util.regex.Pattern.compile("(?i)data-local-uri=[\"']([^\"']+)[\"']");
-                                java.util.regex.Matcher localUriMat = localUriPat.matcher(fullImgTag);
-                                if (localUriMat.find()) {
-                                    imgSrc = localUriMat.group(1);
-                                } else {
-                                    java.util.regex.Pattern srcPat = java.util.regex.Pattern.compile("(?i)src=[\"']([^\"']+)[\"']");
-                                    java.util.regex.Matcher srcMat = srcPat.matcher(fullImgTag);
-                                    if (srcMat.find()) {
-                                        imgSrc = srcMat.group(1);
-                                    }
+                            // Parse inline images, inline tasks, inline file cards, and text segments
+                            // in their exact sequential document order so images stay where the user placed them.
+                            java.util.regex.Pattern tokenPattern = java.util.regex.Pattern.compile(
+                                "(?is)(<img\\b[^>]*>)"
+                                + "|(<span[^>]*data-inline-task[^>]*>.*?</span>)"
+                                + "|(<(div|span|a)[^>]*(?:data-inline-file|data-file-card|data-file-name)[^>]*>.*?</\\4>)"
+                            );
+                            java.util.regex.Matcher tokenMatcher = tokenPattern.matcher(rawContent);
+                            int lastIndex = 0;
+
+                            while (tokenMatcher.find()) {
+                                // 1. Emit any text segment appearing BEFORE this inline element
+                                if (tokenMatcher.start() > lastIndex) {
+                                    String textSegment = rawContent.substring(lastIndex, tokenMatcher.start());
+                                    appendTextSegmentItems(newNoteItems, textSegment, noteId, blockId, noteHasTaskList);
                                 }
 
-                                if (imgSrc != null && !imgSrc.isEmpty()) {
-                                    // Skip small UI icon images
-                                    if (imgSrc.contains("/icons/") || imgSrc.contains("icons/") || (imgSrc.endsWith(".png") && (imgSrc.contains("pdf") || imgSrc.contains("word") || imgSrc.contains("excel") || imgSrc.contains("powerpoint") || imgSrc.contains("doc") || imgSrc.contains("ppt") || imgSrc.contains("xls")))) {
-                                        continue;
-                                    }
-                                    Bitmap inlineBmp = decodeBase64(imgSrc);
-                                    if (inlineBmp != null) {
-                                        NoteItem imgItem = new NoteItem(inlineBmp);
-                                        imgItem.noteId = noteId;
-                                        imgItem.blockId = blockId;
-                                        imgItem.hasTaskList = noteHasTaskList;
-                                        newNoteItems.add(imgItem);
-                                    }
-                                }
-                            }
+                                String imgMatch = tokenMatcher.group(1);
+                                String taskMatch = tokenMatcher.group(2);
+                                String fileMatch = tokenMatcher.group(3);
 
-                            // 2. Extract inline checkmark tasks from text block
-                            java.util.regex.Pattern taskPattern = java.util.regex.Pattern.compile("(?is)<span[^>]*data-inline-task[^>]*>(.*?)</span>");
-                            java.util.regex.Matcher taskMatcher = taskPattern.matcher(rawContent);
-                            while (taskMatcher.find()) {
-                                String taskInner = taskMatcher.group(1);
-                                boolean isChecked = taskInner.toLowerCase().contains("checked");
-                                String cleanTaskText = taskInner.replaceAll("(?i)<[^>]*>", "").replace("&nbsp;", " ").trim();
-                                if (!cleanTaskText.isEmpty()) {
-                                    NoteItem taskItem = new NoteItem(cleanTaskText, noteId, blockId, "inline_" + Math.random(), isChecked);
-                                    taskItem.hasTaskList = noteHasTaskList;
-                                    newNoteItems.add(taskItem);
-                                }
-                            }
-
-                            // 3. Extract inline file badges (Word, Excel, PowerPoint, PDF, etc.)
-                            java.util.regex.Pattern filePattern = java.util.regex.Pattern.compile("(?is)<(div|span|a)[^>]*(?:data-inline-file|data-file-card|data-file-name)[^>]*>(.*?)</\\1>");
-                            java.util.regex.Matcher fileMatcher = filePattern.matcher(rawContent);
-                            while (fileMatcher.find()) {
-                                String fullTag = fileMatcher.group(0);
-                                String fileName = "";
-                                java.util.regex.Pattern namePattern = java.util.regex.Pattern.compile("(?i)data-file-name=[\"']([^\"']+)[\"']");
-                                java.util.regex.Matcher nameMatcher = namePattern.matcher(fullTag);
-                                if (nameMatcher.find()) {
-                                    fileName = nameMatcher.group(1);
-                                } else {
-                                    fileName = fullTag.replaceAll("(?i)<[^>]*>", "").replace("&nbsp;", " ").trim();
-                                    fileName = fileName.replaceAll("(?i)(abrir|open|eliminar|delete|🗑️)", "").trim();
-                                }
-
-                                if (fileName != null && !fileName.isEmpty()) {
-                                    String ext = "";
-                                    int dotIdx = fileName.lastIndexOf('.');
-                                    if (dotIdx >= 0) ext = fileName.substring(dotIdx + 1).toLowerCase();
-
-                                    String iconPrefix = "📎";
-                                    if (ext.equals("doc") || ext.equals("docx")) {
-                                        iconPrefix = "📄 [Word]";
-                                    } else if (ext.equals("xls") || ext.equals("xlsx") || ext.equals("csv")) {
-                                        iconPrefix = "📊 [Excel]";
-                                    } else if (ext.equals("ppt") || ext.equals("pptx")) {
-                                        iconPrefix = "📑 [PowerPoint]";
-                                    } else if (ext.equals("pdf")) {
-                                        iconPrefix = "📕 [PDF]";
-                                    } else if (ext.equals("mp3") || ext.equals("wav") || ext.equals("m4a") || ext.equals("ogg")) {
-                                        iconPrefix = "🎵 [Audio]";
+                                if (imgMatch != null) {
+                                    String imgSrc = "";
+                                    String driveId = "";
+                                    java.util.regex.Pattern driveIdPat = java.util.regex.Pattern.compile("(?i)data-drive-file-id=[\"']([^\"']+)[\"']");
+                                    java.util.regex.Matcher driveIdMat = driveIdPat.matcher(imgMatch);
+                                    if (driveIdMat.find()) {
+                                        driveId = driveIdMat.group(1);
                                     }
 
-                                    NoteItem fileItem = new NoteItem(iconPrefix + " <b>" + fileName + "</b>");
-                                    fileItem.noteId = noteId;
-                                    fileItem.blockId = blockId;
-                                    fileItem.hasTaskList = noteHasTaskList;
-                                    newNoteItems.add(fileItem);
-                                }
-                            }
-
-                            String textContent = rawContent.replaceAll("(?i)<img[^>]*>", "");
-                            textContent = textContent.replaceAll("(?is)<span[^>]*data-inline-task[^>]*>.*?</span>", "");
-                            textContent = textContent.replaceAll("(?is)<(div|span|a)[^>]*(?:data-inline-file|data-file-card|data-file-name)[^>]*>.*?</\\1>", "");
-                            
-                            // Remove list container tags
-                            textContent = textContent.replaceAll("(?i)</?(ul|ol)[^>]*>", "");
-                            
-                            // Replace break tags with newline
-                            textContent = textContent.replaceAll("(?i)<br\\s*/?>", "\n");
-                            
-                            // Standardize header tags
-                            textContent = textContent.replaceAll("(?i)<h1[^>]*>", "<h1>").replaceAll("(?i)</h1>", "</h1>");
-                            textContent = textContent.replaceAll("(?i)<h2[^>]*>", "<h2>").replaceAll("(?i)</h2>", "</h2>");
-                            textContent = textContent.replaceAll("(?i)<h3[^>]*>", "<h3>").replaceAll("(?i)</h3>", "</h3>");
-
-                            // Insert newlines between block transitions while preserving header tags
-                            textContent = textContent.replaceAll("(?i)</h([1-6])>\\s*", "</h$1>\n");
-                            textContent = textContent.replaceAll("(?i)\\s*<h([1-6])>", "\n<h$1>");
-                            textContent = textContent.replaceAll("(?i)</(p|div|li)>\\s*<(p|div|li)[^>]*>", "\n");
-                            textContent = textContent.replaceAll("(?i)</?(p|div|li)[^>]*>", "\n");
-                            
-                            String[] rawLines = textContent.split("\n", -1);
-                            List<String> processedLines = new ArrayList<>();
-                            for (String rawLine : rawLines) {
-                                String cleaned = rawLine.replace("&nbsp;", " ")
-                                                        .replace("&nbsp", " ")
-                                                        .replace("\u00A0", " ");
-                                processedLines.add(cleaned);
-                            }
-                            
-                            boolean lastWasEmpty = true; // Start with true to skip leading empty lines
-                            
-                            for (int j = 0; j < processedLines.size(); j++) {
-                                String line = processedLines.get(j);
-                                String trimmedLine = line.trim();
-                                
-                                if (trimmedLine.isEmpty()) {
-                                    if (lastWasEmpty) {
-                                        continue;
-                                    }
-                                    
-                                    boolean hasMoreContent = false;
-                                    for (int k = j + 1; k < processedLines.size(); k++) {
-                                        if (!processedLines.get(k).trim().isEmpty()) {
-                                            hasMoreContent = true;
-                                            break;
+                                    java.util.regex.Pattern localUriPat = java.util.regex.Pattern.compile("(?i)data-local-uri=[\"']([^\"']+)[\"']");
+                                    java.util.regex.Matcher localUriMat = localUriPat.matcher(imgMatch);
+                                    if (localUriMat.find()) {
+                                        String cand = localUriMat.group(1);
+                                        if (cand != null && !cand.startsWith("indexeddb://")) {
+                                            imgSrc = cand;
                                         }
                                     }
-                                    
-                                    if (hasMoreContent) {
-                                        NoteItem item = new NoteItem("\u00A0");
-                                        item.noteId = noteId;
-                                        item.blockId = blockId;
-                                        item.hasTaskList = noteHasTaskList;
-                                        newNoteItems.add(item);
-                                        lastWasEmpty = true;
+                                    if (imgSrc.isEmpty()) {
+                                        java.util.regex.Pattern srcPat = java.util.regex.Pattern.compile("(?i)\\bsrc=[\"']([^\"']+)[\"']");
+                                        java.util.regex.Matcher srcMat = srcPat.matcher(imgMatch);
+                                        if (srcMat.find()) {
+                                            imgSrc = srcMat.group(1);
+                                        }
                                     }
-                                } else {
-                                    NoteItem item = new NoteItem(trimmedLine);
-                                    item.noteId = noteId;
-                                    item.blockId = blockId;
-                                    item.hasTaskList = noteHasTaskList;
-                                    newNoteItems.add(item);
-                                    lastWasEmpty = false;
+                                    if ((imgSrc.isEmpty() || imgSrc.startsWith("indexeddb://") || imgSrc.startsWith("blob:")) && !driveId.isEmpty()) {
+                                        imgSrc = "drive://" + driveId;
+                                    }
+
+                                    if (imgSrc != null && !imgSrc.isEmpty()) {
+                                        boolean isSmallUiIcon = imgSrc.contains("/icons/") || imgSrc.contains("icons/")
+                                            || (imgSrc.endsWith(".png") && (imgSrc.contains("pdf") || imgSrc.contains("word")
+                                            || imgSrc.contains("excel") || imgSrc.contains("powerpoint")
+                                            || imgSrc.contains("doc") || imgSrc.contains("ppt") || imgSrc.contains("xls")));
+                                        if (!isSmallUiIcon) {
+                                            Bitmap inlineBmp = decodeBase64(imgSrc);
+                                            if (inlineBmp == null && !driveId.isEmpty() && !imgSrc.startsWith("drive://")) {
+                                                inlineBmp = decodeBase64("drive://" + driveId);
+                                            }
+                                            if (inlineBmp != null) {
+                                                NoteItem imgItem = new NoteItem(inlineBmp);
+                                                imgItem.noteId = noteId;
+                                                imgItem.blockId = blockId;
+                                                imgItem.hasTaskList = noteHasTaskList;
+                                                newNoteItems.add(imgItem);
+                                            }
+                                        }
+                                    }
+                                } else if (taskMatch != null) {
+                                    boolean isChecked = taskMatch.toLowerCase().contains("checked");
+                                    String cleanTaskText = taskMatch.replaceAll("(?i)<[^>]*>", "").replace("&nbsp;", " ").trim();
+                                    if (!cleanTaskText.isEmpty()) {
+                                        NoteItem taskItem = new NoteItem(cleanTaskText, noteId, blockId, "inline_" + Math.random(), isChecked);
+                                        taskItem.hasTaskList = noteHasTaskList;
+                                        newNoteItems.add(taskItem);
+                                    }
+                                } else if (fileMatch != null) {
+                                    String fileName = "";
+                                    java.util.regex.Pattern namePattern = java.util.regex.Pattern.compile("(?i)data-file-name=[\"']([^\"']+)[\"']");
+                                    java.util.regex.Matcher nameMatcher = namePattern.matcher(fileMatch);
+                                    if (nameMatcher.find()) {
+                                        fileName = nameMatcher.group(1);
+                                    } else {
+                                        fileName = fileMatch.replaceAll("(?i)<[^>]*>", "").replace("&nbsp;", " ").trim();
+                                        fileName = fileName.replaceAll("(?i)(abrir|open|eliminar|delete|🗑️)", "").trim();
+                                    }
+
+                                    if (fileName != null && !fileName.isEmpty()) {
+                                        String ext = "";
+                                        int dotIdx = fileName.lastIndexOf('.');
+                                        if (dotIdx >= 0) ext = fileName.substring(dotIdx + 1).toLowerCase();
+
+                                        String iconPrefix = "📎";
+                                        if (ext.equals("doc") || ext.equals("docx")) {
+                                            iconPrefix = "📄 [Word]";
+                                        } else if (ext.equals("xls") || ext.equals("xlsx") || ext.equals("csv")) {
+                                            iconPrefix = "📊 [Excel]";
+                                        } else if (ext.equals("ppt") || ext.equals("pptx")) {
+                                            iconPrefix = "📑 [PowerPoint]";
+                                        } else if (ext.equals("pdf")) {
+                                            iconPrefix = "📕 [PDF]";
+                                        } else if (ext.equals("mp3") || ext.equals("wav") || ext.equals("m4a") || ext.equals("ogg")) {
+                                            iconPrefix = "🎵 [Audio]";
+                                        }
+
+                                        NoteItem fileItem = new NoteItem(iconPrefix + " <b>" + fileName + "</b>");
+                                        fileItem.noteId = noteId;
+                                        fileItem.blockId = blockId;
+                                        fileItem.hasTaskList = noteHasTaskList;
+                                        newNoteItems.add(fileItem);
+                                    }
                                 }
+
+                                lastIndex = tokenMatcher.end();
+                            }
+
+                            // Emit remaining trailing text after the last inline element
+                            if (lastIndex < rawContent.length()) {
+                                String trailingText = rawContent.substring(lastIndex);
+                                appendTextSegmentItems(newNoteItems, trailingText, noteId, blockId, noteHasTaskList);
                             }
                         } else if ("task-list".equals(type)) {
                             JSONArray items = null;
@@ -397,8 +362,15 @@ public class NotesWidgetFactory implements RemoteViewsService.RemoteViewsFactory
                             } else {
                                 imageContent = block.optString("content", "");
                             }
+                            String driveFileId = block.optString("driveFileId", "");
+                            if ((imageContent == null || imageContent.isEmpty() || imageContent.startsWith("indexeddb://")) && !driveFileId.isEmpty()) {
+                                imageContent = "drive://" + driveFileId;
+                            }
                             if (imageContent != null && !imageContent.isEmpty()) {
                                 Bitmap bitmap = decodeBase64(imageContent);
+                                if (bitmap == null && !driveFileId.isEmpty() && !imageContent.startsWith("drive://")) {
+                                    bitmap = decodeBase64("drive://" + driveFileId);
+                                }
                                 if (bitmap != null) {
                                     NoteItem item = new NoteItem(bitmap);
                                     item.noteId = noteId;
@@ -447,34 +419,178 @@ public class NotesWidgetFactory implements RemoteViewsService.RemoteViewsFactory
         noteItems = newNoteItems;
     }
 
+    private void appendTextSegmentItems(List<NoteItem> targetList, String rawSegment, String noteId, String blockId, boolean noteHasTaskList) {
+        if (rawSegment == null || rawSegment.isEmpty()) return;
+
+        String textContent = rawSegment;
+        // Remove list container tags
+        textContent = textContent.replaceAll("(?i)</?(ul|ol)[^>]*>", "");
+        // Replace break tags with newline
+        textContent = textContent.replaceAll("(?i)<br\\s*/?>", "\n");
+        // Standardize header tags
+        textContent = textContent.replaceAll("(?i)<h1[^>]*>", "<h1>").replaceAll("(?i)</h1>", "</h1>");
+        textContent = textContent.replaceAll("(?i)<h2[^>]*>", "<h2>").replaceAll("(?i)</h2>", "</h2>");
+        textContent = textContent.replaceAll("(?i)<h3[^>]*>", "<h3>").replaceAll("(?i)</h3>", "</h3>");
+        // Insert newlines between block transitions while preserving header tags
+        textContent = textContent.replaceAll("(?i)</h([1-6])>\\s*", "</h$1>\n");
+        textContent = textContent.replaceAll("(?i)\\s*<h([1-6])>", "\n<h$1>");
+        textContent = textContent.replaceAll("(?i)</(p|div|li)>\\s*<(p|div|li)[^>]*>", "\n");
+        textContent = textContent.replaceAll("(?i)</?(p|div|li)[^>]*>", "\n");
+
+        String[] rawLines = textContent.split("\n", -1);
+        List<String> processedLines = new ArrayList<>();
+        for (String rawLine : rawLines) {
+            String cleaned = rawLine.replace("&nbsp;", " ")
+                                    .replace("&nbsp", " ")
+                                    .replace("\u00A0", " ");
+            processedLines.add(cleaned);
+        }
+
+        boolean lastWasEmpty = true;
+        for (int j = 0; j < processedLines.size(); j++) {
+            String line = processedLines.get(j);
+            String trimmedLine = line.trim();
+            // Skip lines that only contain empty HTML tags (e.g. <span></span>)
+            String strippedCheck = trimmedLine.replaceAll("(?i)<[^>]*>", "").trim();
+
+            if (strippedCheck.isEmpty()) {
+                if (lastWasEmpty) {
+                    continue;
+                }
+                boolean hasMoreContent = false;
+                for (int k = j + 1; k < processedLines.size(); k++) {
+                    String nextStripped = processedLines.get(k).trim().replaceAll("(?i)<[^>]*>", "").trim();
+                    if (!nextStripped.isEmpty()) {
+                        hasMoreContent = true;
+                        break;
+                    }
+                }
+                if (hasMoreContent) {
+                    NoteItem item = new NoteItem("\u00A0");
+                    item.noteId = noteId;
+                    item.blockId = blockId;
+                    item.hasTaskList = noteHasTaskList;
+                    targetList.add(item);
+                    lastWasEmpty = true;
+                }
+            } else {
+                NoteItem item = new NoteItem(trimmedLine);
+                item.noteId = noteId;
+                item.blockId = blockId;
+                item.hasTaskList = noteHasTaskList;
+                targetList.add(item);
+                lastWasEmpty = false;
+            }
+        }
+    }
+
     private Bitmap decodeBase64(String input) {
         try {
             if (input == null || input.isEmpty()) return null;
             Bitmap decoded = null;
-            
-            if (input.contains("_capacitor_file_")) {
+
+            if (input.startsWith("drive://")) {
+                String driveId = input.substring("drive://".length()).trim();
+                if (!driveId.isEmpty()) {
+                    java.io.File filesDir = context.getFilesDir();
+                    java.io.File foundFile = null;
+                    String[] exts = {".jpg", ".png", ".jpeg", ".webp"};
+                    for (String ext : exts) {
+                        java.io.File candidate = new java.io.File(filesDir, "img_" + driveId + ext);
+                        if (candidate.exists() && candidate.length() > 0) {
+                            foundFile = candidate;
+                            break;
+                        }
+                    }
+                    if (foundFile == null && filesDir.exists()) {
+                        java.io.File[] allFiles = filesDir.listFiles();
+                        if (allFiles != null) {
+                            for (java.io.File f : allFiles) {
+                                if (f.getName().contains(driveId) && f.length() > 0) {
+                                    foundFile = f;
+                                    break;
+                                }
+                            }
+                        }
+                    }
+                    if (foundFile == null) {
+                        // Download synchronously on RemoteViewsFactory binder thread (runs on worker thread)
+                        String token = ImageDownloadWorker.getFreshAccessToken(context);
+                        if (token != null && !token.isEmpty()) {
+                            java.net.HttpURLConnection conn = null;
+                            try {
+                                java.net.URL url = new java.net.URL("https://www.googleapis.com/drive/v3/files/" + driveId + "?alt=media");
+                                conn = (java.net.HttpURLConnection) url.openConnection();
+                                conn.setRequestMethod("GET");
+                                conn.setRequestProperty("Authorization", "Bearer " + token);
+                                conn.setConnectTimeout(8000);
+                                conn.setReadTimeout(12000);
+                                if (conn.getResponseCode() == 200) {
+                                    String ct = conn.getContentType();
+                                    String ext = (ct != null && ct.contains("png")) ? ".png" : ".jpg";
+                                    java.io.File outFile = new java.io.File(filesDir, "img_" + driveId + ext);
+                                    java.io.InputStream is = conn.getInputStream();
+                                    java.io.FileOutputStream fos = new java.io.FileOutputStream(outFile);
+                                    byte[] buf = new byte[8192];
+                                    int n;
+                                    while ((n = is.read(buf)) != -1) {
+                                        fos.write(buf, 0, n);
+                                    }
+                                    fos.close();
+                                    is.close();
+                                    foundFile = outFile;
+                                }
+                            } catch (Exception ignored) {
+                            } finally {
+                                if (conn != null) conn.disconnect();
+                            }
+                        }
+                    }
+                    if (foundFile != null && foundFile.exists()) {
+                        decoded = android.graphics.BitmapFactory.decodeFile(foundFile.getAbsolutePath());
+                    }
+                }
+            } else if (input.contains("_capacitor_file_")) {
                 int idx = input.indexOf("_capacitor_file_");
                 String filePath = input.substring(idx + "_capacitor_file_".length());
                 if (!filePath.startsWith("/")) filePath = "/" + filePath;
                 try { filePath = java.net.URLDecoder.decode(filePath, "UTF-8"); } catch (Exception e) {}
-                decoded = android.graphics.BitmapFactory.decodeFile(filePath);
+                decoded = decodeSampledFile(filePath, 300);
             } else if (input.startsWith("file://") || input.startsWith("/")) {
                 String filePath = input;
                 if (filePath.startsWith("file://")) {
                     filePath = filePath.substring(7);
                 }
                 try { filePath = java.net.URLDecoder.decode(filePath, "UTF-8"); } catch (Exception e) {}
-                decoded = android.graphics.BitmapFactory.decodeFile(filePath);
-            } else {
+                decoded = decodeSampledFile(filePath, 300);
+                if (decoded == null) {
+                    // Fallback: check by filename inside app's filesDir
+                    String baseName = new java.io.File(filePath).getName();
+                    if (!baseName.isEmpty()) {
+                        java.io.File f = new java.io.File(context.getFilesDir(), baseName);
+                        if (f.exists()) decoded = decodeSampledFile(f.getAbsolutePath(), 300);
+                    }
+                }
+            } else if (!input.startsWith("indexeddb://") && !input.startsWith("blob:")) {
                 // Fallback for Base64 encoded images
                 if (input.startsWith("data:image")) {
                     input = input.substring(input.indexOf(",") + 1);
                 }
                 byte[] decodedByte = android.util.Base64.decode(input, android.util.Base64.DEFAULT);
-                decoded = android.graphics.BitmapFactory.decodeByteArray(decodedByte, 0, decodedByte.length);
+                decoded = decodeSampledBytes(decodedByte, 300);
             }
-            
+
             if (decoded != null) {
+                // Cap bitmap dimensions to 300px so multiple images fit comfortably under Android's 1MB RemoteViews Binder limit
+                int w = decoded.getWidth();
+                int h = decoded.getHeight();
+                int maxDim = 300;
+                if (w > maxDim || h > maxDim) {
+                    float scale = Math.min((float) maxDim / w, (float) maxDim / h);
+                    int nw = Math.max(1, Math.round(w * scale));
+                    int nh = Math.max(1, Math.round(h * scale));
+                    decoded = android.graphics.Bitmap.createScaledBitmap(decoded, nw, nh, true);
+                }
                 float density = context.getResources().getDisplayMetrics().density;
                 return getRoundedCornerBitmap(decoded, 5f, density);
             }
@@ -483,6 +599,46 @@ public class NotesWidgetFactory implements RemoteViewsService.RemoteViewsFactory
             e.printStackTrace();
             return null;
         }
+    }
+
+    private Bitmap decodeSampledFile(String path, int reqSize) {
+        try {
+            android.graphics.BitmapFactory.Options opts = new android.graphics.BitmapFactory.Options();
+            opts.inJustDecodeBounds = true;
+            android.graphics.BitmapFactory.decodeFile(path, opts);
+            opts.inSampleSize = calculateInSampleSize(opts, reqSize, reqSize);
+            opts.inJustDecodeBounds = false;
+            return android.graphics.BitmapFactory.decodeFile(path, opts);
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    private Bitmap decodeSampledBytes(byte[] data, int reqSize) {
+        try {
+            android.graphics.BitmapFactory.Options opts = new android.graphics.BitmapFactory.Options();
+            opts.inJustDecodeBounds = true;
+            android.graphics.BitmapFactory.decodeByteArray(data, 0, data.length, opts);
+            opts.inSampleSize = calculateInSampleSize(opts, reqSize, reqSize);
+            opts.inJustDecodeBounds = false;
+            return android.graphics.BitmapFactory.decodeByteArray(data, 0, data.length, opts);
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    private int calculateInSampleSize(android.graphics.BitmapFactory.Options opts, int reqW, int reqH) {
+        int h = opts.outHeight;
+        int w = opts.outWidth;
+        int inSampleSize = 1;
+        if (h > reqH || w > reqW) {
+            int halfH = h / 2;
+            int halfW = w / 2;
+            while ((halfH / inSampleSize) >= reqH && (halfW / inSampleSize) >= reqW) {
+                inSampleSize *= 2;
+            }
+        }
+        return inSampleSize;
     }
 
     private Bitmap getRoundedCornerBitmap(Bitmap bitmap, float radiusDp, float density) {

@@ -149,6 +149,7 @@ export function WeeklyProgressChart() {
 
         tasks.forEach((t: any) => {
             const completedDatesSet = new Set(t.completedDates || [])
+            const partialDatesSet = new Set(t.partialCompletedDates || [])
             const completionDatesSet = new Set(
                 t.completionTimes?.map((time: string) => time.substring(0, 10)) || []
             )
@@ -159,6 +160,7 @@ export function WeeklyProgressChart() {
                 completed: t.completed,
                 dueDate: t.dueDate,
                 completedDatesSet,
+                partialDatesSet,
                 completionDatesSet,
                 activeDaysSet
             }
@@ -198,6 +200,8 @@ export function WeeklyProgressChart() {
                 const isCompleted = t.completedDatesSet.has(dateStr);
                 if (isCompleted) {
                     completed++;
+                } else if (t.partialDatesSet.has(dateStr)) {
+                    completed += 0.5;
                 }
             });
 

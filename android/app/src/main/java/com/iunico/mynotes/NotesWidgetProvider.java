@@ -25,6 +25,18 @@ public class NotesWidgetProvider extends AppWidgetProvider {
         }
     }
 
+    @Override
+    public void onDeleted(Context context, int[] appWidgetIds) {
+        SharedPreferences prefs = context.getSharedPreferences("WidgetData", Context.MODE_PRIVATE);
+        SharedPreferences.Editor editor = prefs.edit();
+        for (int appWidgetId : appWidgetIds) {
+            editor.remove("widget_note_configured_" + appWidgetId);
+            editor.remove("widget_note_id_" + appWidgetId);
+            editor.remove("widget_note_index_" + appWidgetId);
+        }
+        editor.apply();
+    }
+
     static void updateAppWidget(Context context, AppWidgetManager appWidgetManager, int appWidgetId) {
         RemoteViews views = new RemoteViews(context.getPackageName(), R.layout.widget_notes);
 

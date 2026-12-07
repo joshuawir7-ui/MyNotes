@@ -105,23 +105,33 @@ public class NoteWidgetConfigActivity extends Activity {
             @Override
             public void onItemClick(AdapterView<?> parent, View view, int position, long id) {
                 String noteId = "";
+                boolean hasValidNote = false;
                 try {
                     JSONArray notes = new JSONArray(notesJson);
-                    if (position < notes.length()) {
+                    if (position >= 0 && position < notes.length()) {
                         JSONObject note = notes.getJSONObject(position);
                         noteId = note.optString("id", "");
+                        hasValidNote = true;
                     }
                 } catch (Exception e) {
                     e.printStackTrace();
                 }
 
-                // Save both index and note ID
+                if (!hasValidNote) {
+                    finish();
+                    return;
+                }
+
+                // Save index, note ID, and mark widget as explicitly configured
                 SharedPreferences.Editor editor = prefs.edit();
+                editor.putBoolean("widget_note_configured_" + mAppWidgetId, true);
                 editor.putInt("widget_note_index_" + mAppWidgetId, position);
                 if (!noteId.isEmpty()) {
                     editor.putString("widget_note_id_" + mAppWidgetId, noteId);
+                } else {
+                    editor.remove("widget_note_id_" + mAppWidgetId);
                 }
-                editor.apply();
+                editor.commit();
 
                 // Update the widget
                 AppWidgetManager appWidgetManager = AppWidgetManager.getInstance(NoteWidgetConfigActivity.this);

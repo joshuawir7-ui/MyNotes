@@ -30,6 +30,9 @@ export const WidgetSync = registerPlugin<{
     getAppointments: () => Promise<{ appointments: string }>;
     getPendingOpenNote: () => Promise<{ noteId: string | null }>;
     clearPendingOpenNote: () => Promise<void>;
+    getPendingOpenHabitTimer: () => Promise<{ taskId: string | null }>;
+    clearPendingOpenHabitTimer: () => Promise<void>;
+    requestPinNotesWidget: () => Promise<{ supported: boolean, requested: boolean }>;
     enqueueCloudSync: (data: { token: string, payload: string }) => Promise<void>;
     openMiuiAutostart: () => Promise<void>;
     openBatteryOptimizationSettings: () => Promise<void>;
@@ -40,7 +43,8 @@ export const WidgetSync = registerPlugin<{
     requestNotificationPermission: () => Promise<{ granted?: boolean } | void>;
     openFile: (data: { url: string, mimeType?: string }) => Promise<void>;
     generateVideoThumbnailNative: (data: { videoPath: string }) => Promise<{ base64: string }>;
-    updateBalanceTransactions: (data: { transactions: string }) => Promise<void>;
+    updateBalanceTransactions: (data: { transactions: string, goal?: number }) => Promise<void>;
+    getPendingBalanceTransactions: () => Promise<{ transactions: string }>;
 }>('WidgetSync');
 
 if (isNative) {
@@ -1046,6 +1050,13 @@ export interface Task {
     activeDays?: number[] // Days of week (0-6, 0=Sun) when habit is active
     icon?: string // Lucide icon name
     habitType?: 'good' | 'bad'
+    // Timed & Discipline Habit Fields
+    timerMode?: 'none' | 'measured' | 'discipline'
+    timerDurationMinutes?: number // Duration in minutes (e.g., 30)
+    disciplineCheckInMinutes?: number | null // Interval in minutes for active tap check-in (null = disabled)
+    partialCompletedDates?: string[] // YYYY-MM-DD dates with >=50% discipline progress (yellow, counts as 0.5)
+    disciplineUnlockedDates?: string[] // YYYY-MM-DD dates where discipline habit already finished timer (allows manual re-check same day)
+    timerProgressByDate?: Record<string, number> // YYYY-MM-DD -> elapsed seconds today
 }
 
 export type ProjectStatus = 'Active' | 'Someday' | 'Completed'
@@ -1073,6 +1084,7 @@ export interface NoteBlock {
     thumbnailPath?: string
     durationSeconds?: number
     imageWidth?: number
+    imageLocked?: boolean
     lastUpdated?: number
 }
 
@@ -1370,6 +1382,11 @@ interface AppState {
     }>) => void
     addTask: (task: Omit<Task, 'id' | 'completed' | 'completedDates' | 'missed' | 'streak'>) => void
     toggleTask: (taskId: string) => void
+    completeHabitFromTimer: (taskId: string) => void
+    recordHabitTimerProgress: (taskId: string, elapsedSeconds: number, markPartialIfHalf?: boolean) => void
+    activeHabitTimerModalId: string | null
+    openHabitTimerModal: (taskId: string) => void
+    closeHabitTimerModal: () => void
     deleteTask: (taskId: string) => void
     updateTask: (taskId: string, updates: Partial<Task>) => void
     decrementLostDays: (taskId: string) => void
@@ -1620,10 +1637,18 @@ const patchBackupToDrive = async (token: string, fileId: string, data: any, last
     return res;
 };
 
-/** Cuenta bloques con driveFileId: sirve para detectar si uploadMissingAttachments cambió notas en el sitio. */
+/** Cuenta bloques con driveFileId (incluyendo imágenes inline en bloques text): sirve para detectar si uploadMissingAttachments cambió notas en el sitio. */
 const countAttachmentDriveIds = (notes: Note[] | undefined): number => {
     let n = 0;
-    for (const note of notes || []) for (const b of (note.blocks || [])) if (b.driveFileId) n++;
+    for (const note of notes || []) {
+        for (const b of (note.blocks || [])) {
+            if (b.driveFileId) n++;
+            if (b.type === 'text' && typeof b.content === 'string' && b.content.includes('data-drive-file-id=')) {
+                const matches = b.content.match(/data-drive-file-id=/g);
+                if (matches) n += matches.length;
+            }
+        }
+    }
     return n;
 };
 
@@ -1654,6 +1679,22 @@ const stripLargePayloadsRaw = (notes: Note[]): Note[] => {
                     ...block,
                     content: newContent
                 };
+            }
+            // For inline images inside text blocks that already have data-drive-file-id,
+            // normalize src to drive://<id> so Drive backup stays lightweight and cross-device portable.
+            if (block.type === 'text' && typeof block.content === 'string' && block.content.includes('data-drive-file-id=')) {
+                const cleanedHtml = block.content.replace(/<img\b[^>]*>/gi, (imgTag) => {
+                    const idMatch = imgTag.match(/data-drive-file-id=["']([^"']+)["']/i);
+                    if (!idMatch) return imgTag;
+                    const driveUri = `drive://${idMatch[1]}`;
+                    if (/\bsrc=["'][^"']*["']/i.test(imgTag)) {
+                        return imgTag.replace(/\bsrc=["'][^"']*["']/i, `src="${driveUri}"`);
+                    }
+                    return imgTag.replace(/^<img\b/i, `<img src="${driveUri}"`);
+                });
+                if (cleanedHtml !== block.content) {
+                    return { ...block, content: cleanedHtml };
+                }
             }
             return block;
         })
@@ -2098,6 +2139,49 @@ export const uploadMissingAttachments = async (token: string, notes: Note[]): Pr
                         console.error('[Sync] Error subiendo archivo faltante:', e);
                     }
                 }
+            } else if (block.type === 'text' && typeof block.content === 'string' && block.content.includes('<img')) {
+                // Upload inline images embedded inside text blocks that don't have a data-drive-file-id yet
+                const imgTags = block.content.match(/<img\b[^>]*>/gi);
+                if (imgTags && imgTags.length > 0) {
+                    let updatedHtml = block.content;
+                    let blockModified = false;
+                    for (let k = 0; k < imgTags.length; k++) {
+                        const tag = imgTags[k];
+                        if (/data-drive-file-id=["'][^"']+["']/i.test(tag)) continue;
+
+                        const localUriMatch = tag.match(/data-local-uri=["']([^"']+)["']/i);
+                        const srcMatch = tag.match(/\bsrc=["']([^"']+)["']/i);
+                        const localCand = localUriMatch?.[1] || '';
+                        const srcCand = srcMatch?.[1] || '';
+                        // Prefer platform-compatible URI (avoid indexeddb:// on native or file:// on web)
+                        let candidateUri = '';
+                        if (isNative) {
+                            candidateUri = (localCand && !localCand.startsWith('indexeddb://')) ? localCand : srcCand;
+                        } else {
+                            candidateUri = (localCand && !localCand.startsWith('file://') && !localCand.startsWith('/')) ? localCand : srcCand;
+                        }
+                        if (!candidateUri || candidateUri.includes('/icons/') || candidateUri.startsWith('drive://') || candidateUri.startsWith('blob:')) continue;
+
+                        const uploadedDriveUri = await uploadSingleLocalImageToDrive(token, candidateUri, folders, {
+                            ownerKind: '__note_inline__',
+                            ownerId: `${note.id}_${block.id}_${k}`
+                        });
+
+                        if (uploadedDriveUri && uploadedDriveUri.startsWith('drive://')) {
+                            const driveFileId = uploadedDriveUri.replace('drive://', '').trim();
+                            if (driveFileId) {
+                                const newTag = tag.replace(/^<img\b/i, `<img data-drive-file-id="${driveFileId}"`);
+                                updatedHtml = updatedHtml.replace(tag, newTag);
+                                blockModified = true;
+                                console.log(`[Sync] Imagen inline de texto subida a Drive: ${driveFileId}`);
+                            }
+                        }
+                    }
+                    if (blockModified) {
+                        block.content = updatedHtml;
+                        hasChanges = true;
+                    }
+                }
             }
         }
     }
@@ -2114,16 +2198,25 @@ const uploadSingleLocalImageToDrive = async (
     token: string,
     targetUrl: string,
     folders: Awaited<ReturnType<typeof getOrCreateBackupFolderStructure>> | null,
-    meta: { ownerKind: '__goal__' | '__task__' | '__expense__'; ownerId: string }
+    meta: { ownerKind: '__goal__' | '__task__' | '__expense__' | '__note_inline__'; ownerId: string }
 ): Promise<string | null> => {
     if (!targetUrl || typeof targetUrl !== 'string') return null;
-    if (targetUrl.startsWith('drive://') || targetUrl.startsWith('http://') || targetUrl.startsWith('https://')) {
+    // Normalize Capacitor local file URLs (http://localhost/_capacitor_file_/...) to file:///...
+    let resolvedUrl = targetUrl;
+    if (resolvedUrl.includes('_capacitor_file_')) {
+        const idx = resolvedUrl.indexOf('_capacitor_file_');
+        let pathPart = resolvedUrl.substring(idx + '_capacitor_file_'.length);
+        if (!pathPart.startsWith('/')) pathPart = '/' + pathPart;
+        try { pathPart = decodeURIComponent(pathPart); } catch {}
+        resolvedUrl = 'file://' + pathPart;
+    }
+    if (resolvedUrl.startsWith('drive://') || resolvedUrl.startsWith('http://') || resolvedUrl.startsWith('https://')) {
         return null;
     }
 
-    const isData = targetUrl.startsWith('data:');
-    const isIndexedDb = targetUrl.startsWith('indexeddb://');
-    const isFile = targetUrl.startsWith('file://') || targetUrl.startsWith('/');
+    const isData = resolvedUrl.startsWith('data:');
+    const isIndexedDb = resolvedUrl.startsWith('indexeddb://');
+    const isFile = resolvedUrl.startsWith('file://') || resolvedUrl.startsWith('/');
     if (!isData && !isIndexedDb && !isFile) return null;
 
     // On Web, an Android file:// path from another device doesn't exist locally — skip until that device uploads it
@@ -2137,7 +2230,7 @@ const uploadSingleLocalImageToDrive = async (
         const fileName = `img_${meta.ownerKind.replace(/_/g, '')}_${meta.ownerId}_${Date.now()}.jpg`;
 
         if (isIndexedDb) {
-            const data = await getBlobFromIndexedDB(targetUrl);
+            const data = await getBlobFromIndexedDB(resolvedUrl);
             if (!data) return null;
             if (data instanceof Blob) {
                 fileBlob = data;
@@ -2152,26 +2245,28 @@ const uploadSingleLocalImageToDrive = async (
                 fileBlob = new Blob([byteArray], { type: mimeType });
             }
         } else if (isData) {
-            const pureBase64 = targetUrl.includes(',') ? targetUrl.split(',')[1] : targetUrl;
+            const pureBase64 = resolvedUrl.includes(',') ? resolvedUrl.split(',')[1] : resolvedUrl;
             const byteCharacters = atob(pureBase64);
             const byteArray = new Uint8Array(byteCharacters.length);
             for (let k = 0; k < byteCharacters.length; k++) byteArray[k] = byteCharacters.charCodeAt(k);
-            const match = targetUrl.match(/^data:([^;]+);/);
+            const match = resolvedUrl.match(/^data:([^;]+);/);
             if (match) mimeType = match[1];
             fileBlob = new Blob([byteArray], { type: mimeType });
         } else if (isFile) {
             const { Filesystem, Directory } = await import('@capacitor/filesystem');
             let base64Str = '';
             try {
-                const cleanPath = targetUrl.replace('file://', '');
+                const cleanPath = resolvedUrl.replace('file://', '');
                 const fileData = await Filesystem.readFile({ path: cleanPath });
                 base64Str = typeof fileData.data === 'string' ? fileData.data : '';
             } catch {
-                const shortName = targetUrl.split('/').pop() || '';
-                if (shortName) {
-                    const fileData = await Filesystem.readFile({ path: shortName, directory: Directory.Data });
-                    base64Str = typeof fileData.data === 'string' ? fileData.data : '';
-                }
+                try {
+                    const fileNamePart = resolvedUrl.split('/').pop() || '';
+                    if (fileNamePart) {
+                        const fileData = await Filesystem.readFile({ path: fileNamePart, directory: Directory.Data });
+                        base64Str = typeof fileData.data === 'string' ? fileData.data : '';
+                    }
+                } catch {}
             }
             if (base64Str) {
                 const pureBase64 = base64Str.includes(',') ? base64Str.split(',')[1] : base64Str;
@@ -2837,7 +2932,26 @@ export const useStore = create<AppState>()(
                     }]
                 })),
 
+                activeHabitTimerModalId: null,
+                openHabitTimerModal: (taskId) => set({ activeHabitTimerModalId: taskId }),
+                closeHabitTimerModal: () => set({ activeHabitTimerModalId: null }),
+
                 toggleTask: (taskId) => {
+                    const currentTask = get().tasks.find(t => t.id === taskId);
+                    if (currentTask && currentTask.timerMode === 'discipline') {
+                        const today = getLocalDateString();
+                        const isRecurring = currentTask.recurrence !== 'None';
+                        const isCompletedToday = isRecurring
+                            ? (currentTask.completedDates || []).includes(today)
+                            : currentTask.completed;
+                        const isUnlockedToday = (currentTask.disciplineUnlockedDates || []).includes(today);
+                        if (!isCompletedToday && !isUnlockedToday) {
+                            // Discipline habits cannot be manually completed unless already completed via timer today
+                            set({ activeHabitTimerModalId: taskId });
+                            return;
+                        }
+                    }
+
                     lastLocalTasksUpdate = Date.now();
                     let syncedTasks: Task[] | null = null;
                     let taskToSync: any = undefined;
@@ -2857,6 +2971,8 @@ export const useStore = create<AppState>()(
                         let newCompleted = task.completed
                         let newCompletedDates = Array.isArray(task.completedDates) ? [...task.completedDates] : []
                         let newCompletionTimes = Array.isArray(task.completionTimes) ? [...task.completionTimes] : []
+                        let newPartialDates = Array.isArray(task.partialCompletedDates) ? [...task.partialCompletedDates] : []
+                        const newTimerProgress = { ...(task.timerProgressByDate || {}) }
                         let xpGain = 0
                         let newStreak = task.streak || 0
 
@@ -2868,6 +2984,8 @@ export const useStore = create<AppState>()(
                                     xpGain = task.energyLevel === 'High' ? 50 : task.energyLevel === 'Medium' ? 30 : 10
                                     newStreak += 1
                                 }
+                                newPartialDates = newPartialDates.filter(d => d !== today)
+                                delete newTimerProgress[today]
                             } else {
                                 newCompletedDates = newCompletedDates.filter(d => d !== today)
                                 newCompletionTimes = newCompletionTimes.filter(t => !t.startsWith(today))
@@ -2879,6 +2997,8 @@ export const useStore = create<AppState>()(
                             if (newCompleted) {
                                 newCompletionTimes.push(new Date().toISOString())
                                 xpGain = task.energyLevel === 'High' ? 50 : task.energyLevel === 'Medium' ? 30 : 10
+                                newPartialDates = newPartialDates.filter(d => d !== today)
+                                delete newTimerProgress[today]
                             } else {
                                 newCompletionTimes = newCompletionTimes.filter(t => !t.startsWith(today))
                                 xpGain = -10
@@ -2886,7 +3006,16 @@ export const useStore = create<AppState>()(
                         }
 
                         const newTasks = state.tasks.map((t) =>
-                            t.id === taskId ? { ...t, completed: newCompleted, completedDates: newCompletedDates, completionTimes: newCompletionTimes, streak: newStreak, lastUpdated: Date.now() } : t
+                            t.id === taskId ? {
+                                ...t,
+                                completed: newCompleted,
+                                completedDates: newCompletedDates,
+                                completionTimes: newCompletionTimes,
+                                partialCompletedDates: newPartialDates,
+                                timerProgressByDate: newTimerProgress,
+                                streak: newStreak,
+                                lastUpdated: Date.now()
+                            } : t
                         )
 
                         const finalTasks = (task.recurrence === 'Once' && willBeCompleted)
@@ -2909,25 +3038,29 @@ export const useStore = create<AppState>()(
                             deletedItems = { ...deletedItems, [taskId]: Date.now() };
                         }
 
-                        // Update snapshots
+                        // Update snapshots (completed = 1, partial >=50% = 0.5)
                         const getDayOfWeek = (dateStr: string) => {
                             const parts = dateStr.split('-');
                             const year = parseInt(parts[0], 10);
                             const month = parseInt(parts[1], 10) - 1;
                             const day = parseInt(parts[2], 10);
                             const dateObj = new Date(year, month, day);
-                            return dateObj.getDay(); // 0=Sunday, 1=Monday, ..., 6=Saturday
+                            return dateObj.getDay();
                         };
                         const dayOfWeek = getDayOfWeek(today);
 
-                        const completedCount = newTasks.filter(t => {
+                        const completedCount = newTasks.reduce((acc, t) => {
                             if (t.recurrence !== 'None') {
                                 const isInactive = t.recurrence !== 'Once' && t.activeDays && !t.activeDays.includes(dayOfWeek);
-                                if (isInactive) return false;
-                                return (t.completedDates || []).includes(today);
+                                if (isInactive) return acc;
+                                if ((t.completedDates || []).includes(today)) return acc + 1;
+                                if ((t.partialCompletedDates || []).includes(today)) return acc + 0.5;
+                                return acc;
                             }
-                            return t.completed;
-                        }).length;
+                            if (t.completed) return acc + 1;
+                            if ((t.partialCompletedDates || []).includes(today)) return acc + 0.5;
+                            return acc;
+                        }, 0);
 
                         const totalCount = newTasks.filter(t => {
                             if (t.recurrence !== 'None') {
@@ -2957,6 +3090,184 @@ export const useStore = create<AppState>()(
 
                     // Agrupa escritura de tareas, notificación nativa y widgets en un único planificador trailing (600 ms)
                     scheduleTaskSideEffects(Boolean(taskToSync && taskToSync.recurrence === 'Daily'));
+                },
+
+                completeHabitFromTimer: (taskId) => {
+                    lastLocalTasksUpdate = Date.now();
+                    let taskToSync: Task | undefined;
+
+                    set((state) => {
+                        const task = state.tasks.find(t => t.id === taskId);
+                        if (!task) return {};
+                        taskToSync = task;
+
+                        const today = getLocalDateString();
+                        const isRecurring = task.recurrence !== 'None';
+                        const completedDates = task.completedDates || [];
+                        const isCompletedToday = isRecurring ? completedDates.includes(today) : task.completed;
+                        if (isCompletedToday) return {};
+
+                        const newCompletedDates = isRecurring
+                            ? (completedDates.includes(today) ? completedDates : [...completedDates, today])
+                            : completedDates;
+                        const newCompletionTimes = [...(task.completionTimes || []), new Date().toISOString()];
+                        const newPartialDates = (task.partialCompletedDates || []).filter(d => d !== today);
+                        const prevUnlocked = Array.isArray(task.disciplineUnlockedDates) ? task.disciplineUnlockedDates : [];
+                        const newUnlockedDates = prevUnlocked.includes(today) ? prevUnlocked : [...prevUnlocked, today];
+                        const newTimerProgress = { ...(task.timerProgressByDate || {}) };
+                        delete newTimerProgress[today];
+                        const xpGain = task.energyLevel === 'High' ? 50 : task.energyLevel === 'Medium' ? 30 : 10;
+                        const newStreak = isRecurring ? (task.streak || 0) + 1 : (task.streak || 0);
+
+                        const newTasks = state.tasks.map((t) =>
+                            t.id === taskId ? {
+                                ...t,
+                                completed: isRecurring ? t.completed : true,
+                                completedDates: newCompletedDates,
+                                completionTimes: newCompletionTimes,
+                                partialCompletedDates: newPartialDates,
+                                disciplineUnlockedDates: newUnlockedDates,
+                                timerProgressByDate: newTimerProgress,
+                                streak: newStreak,
+                                lastUpdated: Date.now()
+                            } : t
+                        );
+
+                        const finalTasks = task.recurrence === 'Once'
+                            ? newTasks.filter(t => t.id !== taskId)
+                            : newTasks;
+
+                        let newCompletedOnceHabits = Array.isArray(state.completedOnceHabits) ? [...state.completedOnceHabits] : [];
+                        let deletedItems = state.deletedItems || {};
+                        if (task.recurrence === 'Once') {
+                            newCompletedOnceHabits.push({
+                                id: task.id,
+                                title: task.title,
+                                completedAt: new Date().toISOString()
+                            });
+                            const limitTime = Date.now() - 8 * 24 * 60 * 60 * 1000;
+                            newCompletedOnceHabits = newCompletedOnceHabits.filter(h => new Date(h.completedAt).getTime() > limitTime);
+                            deletedItems = { ...deletedItems, [taskId]: Date.now() };
+                        }
+
+                        const parts = today.split('-');
+                        const dayOfWeek = new Date(parseInt(parts[0], 10), parseInt(parts[1], 10) - 1, parseInt(parts[2], 10)).getDay();
+
+                        const completedCount = newTasks.reduce((acc, t) => {
+                            if (t.recurrence !== 'None') {
+                                const isInactive = t.recurrence !== 'Once' && t.activeDays && !t.activeDays.includes(dayOfWeek);
+                                if (isInactive) return acc;
+                                if ((t.completedDates || []).includes(today)) return acc + 1;
+                                if ((t.partialCompletedDates || []).includes(today)) return acc + 0.5;
+                                return acc;
+                            }
+                            if (t.completed) return acc + 1;
+                            if ((t.partialCompletedDates || []).includes(today)) return acc + 0.5;
+                            return acc;
+                        }, 0);
+
+                        const totalCount = newTasks.filter(t => {
+                            if (t.recurrence !== 'None') {
+                                const isInactive = t.recurrence !== 'Once' && t.activeDays && !t.activeDays.includes(dayOfWeek);
+                                if (isInactive) return false;
+                                return true;
+                            }
+                            return t.dueDate === today || (t.completed && (t.completedDates || []).includes(today));
+                        }).length;
+
+                        return {
+                            tasks: finalTasks,
+                            completedOnceHabits: newCompletedOnceHabits,
+                            user: {
+                                ...state.user,
+                                xp: Math.max(0, state.user.xp + xpGain)
+                            },
+                            dailySnapshots: {
+                                ...state.dailySnapshots,
+                                [today]: { total: totalCount, completed: completedCount }
+                            },
+                            deletedItems
+                        };
+                    });
+
+                    scheduleTaskSideEffects(Boolean(taskToSync && taskToSync.recurrence === 'Daily'));
+                },
+
+                recordHabitTimerProgress: (taskId, elapsedSeconds, markPartialIfHalf = true) => {
+                    lastLocalTasksUpdate = Date.now();
+                    let didChange = false;
+
+                    set((state) => {
+                        const task = state.tasks.find(t => t.id === taskId);
+                        if (!task) return {};
+
+                        const today = getLocalDateString();
+                        const isRecurring = task.recurrence !== 'None';
+                        const isCompletedToday = isRecurring ? (task.completedDates || []).includes(today) : task.completed;
+                        if (isCompletedToday) return {};
+
+                        const durationSeconds = Math.max(60, (task.timerDurationMinutes || 15) * 60);
+                        const clampedElapsed = Math.max(0, Math.min(durationSeconds, Math.round(elapsedSeconds)));
+                        const reachedHalf = markPartialIfHalf && task.timerMode === 'discipline' && clampedElapsed >= durationSeconds * 0.5;
+
+                        const prevPartial = Array.isArray(task.partialCompletedDates) ? task.partialCompletedDates : [];
+                        const newPartialDates = reachedHalf && !prevPartial.includes(today)
+                            ? [...prevPartial, today]
+                            : prevPartial;
+
+                        const newTimerProgress = {
+                            ...(task.timerProgressByDate || {}),
+                            [today]: clampedElapsed
+                        };
+
+                        didChange = true;
+
+                        const newTasks = state.tasks.map((t) =>
+                            t.id === taskId ? {
+                                ...t,
+                                partialCompletedDates: newPartialDates,
+                                timerProgressByDate: newTimerProgress,
+                                lastUpdated: Date.now()
+                            } : t
+                        );
+
+                        const parts = today.split('-');
+                        const dayOfWeek = new Date(parseInt(parts[0], 10), parseInt(parts[1], 10) - 1, parseInt(parts[2], 10)).getDay();
+
+                        const completedCount = newTasks.reduce((acc, t) => {
+                            if (t.recurrence !== 'None') {
+                                const isInactive = t.recurrence !== 'Once' && t.activeDays && !t.activeDays.includes(dayOfWeek);
+                                if (isInactive) return acc;
+                                if ((t.completedDates || []).includes(today)) return acc + 1;
+                                if ((t.partialCompletedDates || []).includes(today)) return acc + 0.5;
+                                return acc;
+                            }
+                            if (t.completed) return acc + 1;
+                            if ((t.partialCompletedDates || []).includes(today)) return acc + 0.5;
+                            return acc;
+                        }, 0);
+
+                        const totalCount = newTasks.filter(t => {
+                            if (t.recurrence !== 'None') {
+                                const isInactive = t.recurrence !== 'Once' && t.activeDays && !t.activeDays.includes(dayOfWeek);
+                                if (isInactive) return false;
+                                return true;
+                            }
+                            return t.dueDate === today || (t.completed && (t.completedDates || []).includes(today));
+                        }).length;
+
+                        return {
+                            tasks: newTasks,
+                            dailySnapshots: {
+                                ...state.dailySnapshots,
+                                [today]: { total: totalCount, completed: completedCount }
+                            }
+                        };
+                    });
+
+                    if (didChange) {
+                        scheduleTaskSideEffects(false);
+                    }
                 },
 
                 deleteTask: (taskId) => {
@@ -5058,6 +5369,7 @@ export const useStore = create<AppState>()(
                     syncConflict,
                     isCloudSyncDirty,
                     downloadingBlocks,
+                    activeHabitTimerModalId,
                     ...rest
                 } = serializableState;
                 const result = {

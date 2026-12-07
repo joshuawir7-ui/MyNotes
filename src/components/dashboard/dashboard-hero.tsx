@@ -27,10 +27,16 @@ export function DashboardHero() {
         return true
     })
 
-    const completedCount = todaysTasks.filter(t => {
-        if (t.recurrence !== 'None') return t.completedDates?.includes(today) ?? false
-        return t.completed
-    }).length
+    const completedCount = todaysTasks.reduce((acc, t) => {
+        if (t.recurrence !== 'None') {
+            if (t.completedDates?.includes(today)) return acc + 1
+            if (t.partialCompletedDates?.includes(today)) return acc + 0.5
+            return acc
+        }
+        if (t.completed) return acc + 1
+        if (t.partialCompletedDates?.includes(today)) return acc + 0.5
+        return acc
+    }, 0)
 
     const totalCount = todaysTasks.length || 1
     const percentage = Math.round((completedCount / totalCount) * 100)

@@ -34,12 +34,16 @@ export function DailyFocusWidget() {
             return isActive
         })
 
-        const completed = todays.filter(t => {
+        const completed = todays.reduce((acc, t) => {
             if (t.recurrence !== 'None') {
-                return t.completedDates?.includes(today) ?? false
+                if (t.completedDates?.includes(today)) return acc + 1
+                if (t.partialCompletedDates?.includes(today)) return acc + 0.5
+                return acc
             }
-            return t.completed
-        }).length
+            if (t.completed) return acc + 1
+            if (t.partialCompletedDates?.includes(today)) return acc + 0.5
+            return acc
+        }, 0)
 
         const total = todays.length
         const pct = total > 0 ? Math.round((completed / total) * 100) : 0

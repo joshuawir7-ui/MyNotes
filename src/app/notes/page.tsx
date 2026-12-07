@@ -75,6 +75,19 @@ export default function NotesPage() {
 
     useEffect(() => {
         loadAllNotes()
+        try {
+            const alreadyShown = localStorage.getItem('mynotes_widgets_promo_shown') === 'true'
+            if (!alreadyShown) {
+                const count = parseInt(localStorage.getItem('mynotes_notes_visits_count') || '0', 10) + 1
+                localStorage.setItem('mynotes_notes_visits_count', String(count))
+                if (count >= 5) {
+                    localStorage.setItem('mynotes_widgets_promo_shown', 'true')
+                    setTimeout(() => {
+                        window.dispatchEvent(new Event('openWidgetsPromoModal'))
+                    }, 350)
+                }
+            }
+        } catch {}
         return () => {
             unloadNotes()
         }

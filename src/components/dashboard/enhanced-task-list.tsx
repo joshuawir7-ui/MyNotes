@@ -97,21 +97,37 @@ export function EnhancedTaskList() {
             ) : todaysTasks.map(task => {
                 const completed = isTaskCompleted(task)
                 const isTodayActive = task.recurrence === 'None' || task.recurrence === 'Once' || !task.activeDays || task.activeDays.includes(currentDay)
+                const isPartialToday = !completed && isTodayActive && Array.isArray(task.partialCompletedDates) && task.partialCompletedDates.includes(today)
 
                 return (
                     <div
                         key={task.id}
-                        className={`group p-2.5 rounded-[1rem] border border-white/5 transition-all flex flex-col gap-1.5 render-optimized
-                    ${completed ? 'bg-white/[0.03] opacity-50' : 'bg-white/[0.08] hover:bg-white/[0.12] hover:border-white/10 hover:translate-y-[-1px] shadow-sm'}`}
+                        className={`group p-2.5 rounded-[1rem] border transition-all flex flex-col gap-1.5 render-optimized
+                    ${completed
+                            ? 'border-white/5 bg-white/[0.03] opacity-50'
+                            : isPartialToday
+                                ? 'border-amber-400/40 bg-amber-400/[0.08] shadow-sm'
+                                : 'border-white/5 bg-white/[0.08] hover:bg-white/[0.12] hover:border-white/10 hover:translate-y-[-1px] shadow-sm'}`}
                     >
                         <div className="flex items-center justify-between">
                             <div className="flex items-center gap-3 min-w-0 flex-1">
                                 <button
                                     disabled={!isTodayActive}
-                                    className={`transition-all duration-300 text-muted-foreground group-hover:text-primary ${completed ? 'text-green-500 scale-105' : 'hover:scale-110'} ${!isTodayActive ? 'cursor-not-allowed opacity-50' : ''}`}
+                                    className={`transition-all duration-300 text-muted-foreground group-hover:text-primary ${
+                                        completed
+                                            ? 'text-green-500 scale-105'
+                                            : isPartialToday
+                                                ? 'text-amber-500 scale-105'
+                                                : 'hover:scale-110'
+                                    } ${!isTodayActive ? 'cursor-not-allowed opacity-50' : ''}`}
                                     onClick={(e) => {
                                         e.stopPropagation();
                                         if (isTodayActive) {
+                                            const isUnlockedToday = Array.isArray(task.disciplineUnlockedDates) && task.disciplineUnlockedDates.includes(today);
+                                            if (!completed && task.timerMode === 'discipline' && !isUnlockedToday) {
+                                                useStore.getState().openHabitTimerModal(task.id);
+                                                return;
+                                            }
                                             toggleTask(task.id);
                                             const isComp = !completed;
                                             showToast(pick(language, {
@@ -122,7 +138,7 @@ export function EnhancedTaskList() {
                                         }
                                     }}
                                 >
-                                    {completed ? <CheckCircle2 className="w-5 h-5" /> : <Circle className="w-5 h-5" />}
+                                    {completed || isPartialToday ? <CheckCircle2 className="w-5 h-5" /> : <Circle className="w-5 h-5" />}
                                 </button>
                                 <div className="flex flex-col min-w-0 flex-1">
                                     <div className="flex items-center gap-2">
