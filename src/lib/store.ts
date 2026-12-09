@@ -1098,7 +1098,7 @@ export interface Note {
     isPinned?: boolean
 }
 
-export type GoalType = 'general' | 'checklist' | 'numeric' | 'weight' | 'budget';
+export type GoalType = 'general' | 'checklist' | 'numeric' | 'weight' | 'budget' | 'calendar';
 
 export interface GoalObjective {
     id: string;
@@ -1127,6 +1127,8 @@ export interface Goal {
     unit?: string
     syncWithBalance?: boolean
     reports?: GoalReport[]
+    completedDates?: string[]
+    totalDays?: number
     pinned?: boolean
     lastUpdated?: number
 }
@@ -1145,7 +1147,14 @@ export function computeGoalProgress(params: {
     targetValue?: number;
     currentValue?: number;
     manualProgress?: number;
+    completedDates?: string[];
+    totalDays?: number;
 }): number {
+    if (params.type === 'calendar') {
+        const total = Math.max(1, params.totalDays || params.targetValue || 30);
+        const done = Array.isArray(params.completedDates) ? params.completedDates.length : 0;
+        return Math.min(100, Math.round((done / total) * 100));
+    }
     const hasSteps = params.type === 'checklist';
     const hasBudget = params.targetValue !== undefined && params.targetValue > 0;
     const objectives = params.objectives || [];

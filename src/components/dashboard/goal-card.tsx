@@ -2,9 +2,9 @@
 import { getLocalImageSrc } from "@/lib/image-utils"
 import { LocalImage } from "@/components/ui/local-image"
 
-import { Goal, GoalObjective, useStore, computeNetBalance, computeGoalProgress } from "@/lib/store"
+import { Goal, GoalObjective, useStore, computeNetBalance, computeGoalProgress, getLocalDateString } from "@/lib/store"
 import { motion, AnimatePresence } from "framer-motion"
-import { Trash2, Camera, Target, Plus, Check, X, FileText, Pin, RotateCcw, Pencil, ChevronDown, MoreVertical, Share2 } from "lucide-react"
+import { Trash2, Camera, Target, Plus, Check, X, FileText, Pin, RotateCcw, Pencil, ChevronDown, MoreVertical, Share2, Lock, Calendar } from "lucide-react"
 import { shareGoalAsFile } from "@/lib/share-package"
 import { useState, useEffect, useRef, useMemo, memo } from "react"
 import { createPortal } from "react-dom"
@@ -535,10 +535,11 @@ export const GoalCard = memo(function GoalCard({ goal }: { goal: Goal }) {
 
             {(() => {
                 const hasChecklist = goal.type === 'checklist'
-                const hasBudgetSection = goal.targetValue !== undefined && goal.targetValue > 0
+                const isCalendarGoal = goal.type === 'calendar' || Boolean(goal.unit && /d[ií]as|days|天/i.test(goal.unit))
+                const hasBudgetSection = !isCalendarGoal && goal.targetValue !== undefined && goal.targetValue > 0
                 const landscapeRowsClass = hasChecklist
-                    ? (hasBudgetSection ? "sm:landscape:grid-rows-[auto_1fr_auto]" : "sm:landscape:grid-rows-[auto_1fr]")
-                    : (hasBudgetSection ? "sm:landscape:grid-rows-[auto_1fr]" : "")
+                    ? ((hasBudgetSection || isCalendarGoal) ? "sm:landscape:grid-rows-[auto_1fr_auto]" : "sm:landscape:grid-rows-[auto_1fr]")
+                    : ((hasBudgetSection || isCalendarGoal) ? "sm:landscape:grid-rows-[auto_1fr]" : "")
 
                 return (
                     <div className={`grid grid-cols-1 sm:landscape:grid-cols-2 ${landscapeRowsClass} gap-x-6 gap-y-5 items-start`}>
@@ -556,7 +557,7 @@ export const GoalCard = memo(function GoalCard({ goal }: { goal: Goal }) {
                             </div>
 
                             {/* Manual slider (only when not checklist and no budget) */}
-                            {goal.type !== 'checklist' && !hasBudgetSection && (
+                            {goal.type !== 'checklist' && !hasBudgetSection && !isCalendarGoal && (
                                 <input
                                     type="range"
                                     min="0"
@@ -574,7 +575,7 @@ export const GoalCard = memo(function GoalCard({ goal }: { goal: Goal }) {
                         {(goal.photos || []).length > 0 && (
                             <div
                                 ref={photosContainerRef}
-                                className={`sm:landscape:col-start-2 sm:landscape:row-start-1 ${(hasChecklist || hasBudgetSection) ? 'sm:landscape:row-span-2' : ''} flex flex-col gap-4 items-center sm:landscape:items-end justify-start`}
+                                className={`sm:landscape:col-start-2 sm:landscape:row-start-1 ${(hasChecklist || hasBudgetSection || isCalendarGoal) ? 'sm:landscape:row-span-2' : ''} flex flex-col gap-4 items-center sm:landscape:items-end justify-start`}
                             >
                                 {(goal.photos || []).map((photo, i) => (
                                     <div
@@ -587,6 +588,126 @@ export const GoalCard = memo(function GoalCard({ goal }: { goal: Goal }) {
                                 ))}
                             </div>
                         )}
+
+                        {/* Daily Calendar Check-in Grid (for daily streak / X-day challenge goals) */}
+                        {isCalendarGoal && (() => {
+                            const todayStr = getLocalDateString()
+                            const startBase = goal.createdAt ? goal.createdAt.slice(0, 10) : todayStr
+                            const [sy, sm, sd] = startBase.split('-').map(Number)
+                            const startDate = new Date(sy || new Date().getFullYear(), (sm || 1) - 1, sd || 1)
+                            const totalDays = Math.max(1, Math.min(365, Number(goal.totalDays || goal.targetValue || 30)))
+                            const completedSet = new Set(Array.isArray(goal.completedDates) ? goal.completedDates : [])
+                            const monthNames = language === 'es'
+                                ? ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic']
+                                : ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+
+                            const days = Array.from({ length: totalDays }, (_, idx) => {
+                                const d = new Date(startDate)
+                                d.setDate(startDate.getDate() + idx)
+                                const dateStr = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+                                return {
+                                    dayNum: idx + 1,
+                                    dateStr,
+                                    shortDate: `${d.getDate()} ${monthNames[d.getMonth()]}`,
+                                    isToday: dateStr === todayStr,
+                                    isPast: dateStr < todayStr,
+                                    isFuture: dateStr > todayStr,
+                                    isDone: completedSet.has(dateStr),
+                                }
+                            })
+
+                            const isTodayDone = completedSet.has(todayStr)
+                            const toggleToday = () => {
+                                const nextDates = isTodayDone
+                                    ? Array.from(completedSet).filter(d => d !== todayStr)
+                                    : [...Array.from(completedSet), todayStr]
+                                const nextProgress = Math.min(100, Math.round((nextDates.length / totalDays) * 100))
+                                updateGoal(goal.id, {
+                                    type: 'calendar',
+                                    totalDays,
+                                    completedDates: nextDates,
+                                    progress: nextProgress,
+                                })
+                                showToast(
+                                    isTodayDone
+                                        ? lt(language, "Día de hoy desmarcado", "Today unmarked")
+                                        : lt(language, "¡Día de hoy completado!", "Today completed!"),
+                                    isTodayDone ? "info" : "success"
+                                )
+                            }
+
+                            return (
+                                <div className="space-y-3 bg-transparent py-1 text-left w-full sm:landscape:col-span-2">
+                                    <div className="flex items-center justify-between gap-2 px-1 flex-wrap">
+                                        <div className="flex items-center gap-2">
+                                            <Calendar className="w-4 h-4 text-muted-foreground" />
+                                            <span className="text-xs font-black uppercase tracking-widest text-muted-foreground/70">
+                                                {lt(language, "Calendario Diario", "Daily Calendar")} · {completedSet.size} / {totalDays} {lt(language, "días", "days")}
+                                            </span>
+                                        </div>
+                                        <button
+                                            type="button"
+                                            onClick={toggleToday}
+                                            className={`px-3 py-1.5 rounded-full text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
+                                                isTodayDone
+                                                    ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30"
+                                                    : "bg-black dark:bg-white text-white dark:text-black shadow-sm hover:scale-105 active:scale-95"
+                                            }`}
+                                        >
+                                            <Check className="w-3.5 h-3.5" />
+                                            {isTodayDone
+                                                ? lt(language, "Hoy completado", "Completed today")
+                                                : lt(language, "Completar hoy", "Complete today")}
+                                        </button>
+                                    </div>
+
+                                    <div className="grid grid-cols-5 sm:grid-cols-6 md:grid-cols-7 gap-2">
+                                        {days.map((d) => (
+                                            <button
+                                                key={d.dateStr}
+                                                type="button"
+                                                onClick={() => {
+                                                    if (d.isToday) {
+                                                        toggleToday()
+                                                    } else if (d.isPast) {
+                                                        showToast(lt(language, "No puedes completar días pasados", "You cannot complete past days"), "info")
+                                                    } else {
+                                                        showToast(lt(language, "No puedes completar días futuros", "You cannot complete future days"), "info")
+                                                    }
+                                                }}
+                                                title={d.dateStr}
+                                                className={`relative flex flex-col items-center justify-center p-2 rounded-xl border text-center transition-all select-none ${
+                                                    d.isDone
+                                                        ? "bg-emerald-500/15 border-emerald-500/40 text-emerald-700 dark:text-emerald-300 shadow-sm"
+                                                        : d.isToday
+                                                        ? "bg-primary/10 border-primary/50 text-foreground ring-2 ring-primary/30 hover:scale-105 active:scale-95 cursor-pointer"
+                                                        : d.isPast
+                                                        ? "bg-black/[0.03] dark:bg-white/[0.03] border-black/10 dark:border-white/10 text-muted-foreground/60 opacity-55 cursor-not-allowed"
+                                                        : "bg-transparent border-dashed border-black/15 dark:border-white/15 text-muted-foreground/50 opacity-45 cursor-not-allowed"
+                                                }`}
+                                            >
+                                                <span className="text-[10px] font-bold leading-none mb-1">{d.shortDate}</span>
+                                                <div className={`w-6 h-6 rounded-lg flex items-center justify-center ${
+                                                    d.isDone
+                                                        ? "bg-emerald-500 text-white"
+                                                        : d.isToday
+                                                        ? "border-2 border-primary/60"
+                                                        : "bg-black/5 dark:bg-white/5"
+                                                }`}>
+                                                    {d.isDone ? (
+                                                        <Check className="w-3.5 h-3.5 stroke-[3]" />
+                                                    ) : d.isToday ? (
+                                                        <span className="text-[10px] font-black">{d.dayNum}</span>
+                                                    ) : (
+                                                        <Lock className="w-3 h-3 opacity-60" />
+                                                    )}
+                                                </div>
+                                            </button>
+                                        ))}
+                                    </div>
+                                </div>
+                            )
+                        })()}
 
                         {/* Budget section (Left column below progress when no checklist; bottom-centered when checklist is present) */}
                         {hasBudgetSection && (() => {

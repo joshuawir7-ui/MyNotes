@@ -44,6 +44,7 @@ export default function GoalsPage() {
     const [targetBudget, setTargetBudget] = useState("")
     const [hasBudget, setHasBudget] = useState(false)
     const [syncWithBalance, setSyncWithBalance] = useState(false)
+    const [totalDays, setTotalDays] = useState("30")
 
     const handleAddObjective = () => {
         if (!newObjectiveTitle.trim()) return
@@ -69,20 +70,29 @@ export default function GoalsPage() {
             }))
             : []
 
-        const finalTargetValue = hasBudget ? parseFloat(targetBudget) : undefined
-        const finalCurrentValue = hasBudget ? 0 : undefined
+        const finalTargetValue = type !== 'calendar' && hasBudget ? parseFloat(targetBudget) : undefined
+        const finalCurrentValue = type !== 'calendar' && hasBudget ? 0 : undefined
+        const parsedDays = type === 'calendar' ? Math.max(1, Math.min(365, parseInt(totalDays, 10) || 30)) : undefined
+
+        let finalDate = date
+        if (type === 'calendar' && !finalDate && parsedDays) {
+            const d = new Date()
+            d.setDate(d.getDate() + parsedDays - 1)
+            finalDate = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+        }
 
         addGoal({
             title,
             description,
-            targetDate: date,
+            targetDate: finalDate,
             photos: tempPhotos,
             type,
             objectives: goalObjectives,
             targetValue: finalTargetValue,
             currentValue: finalCurrentValue,
-            unit: hasBudget ? currency : undefined,
-            syncWithBalance: hasBudget ? syncWithBalance : false
+            unit: type !== 'calendar' && hasBudget ? currency : undefined,
+            syncWithBalance: type !== 'calendar' && hasBudget ? syncWithBalance : false,
+            ...(type === 'calendar' ? { totalDays: parsedDays, completedDates: [] } : {})
         })
 
         showToast(lt(language, "Meta creada correctamente", "Goal created successfully"), "success")
@@ -98,6 +108,7 @@ export default function GoalsPage() {
         setTempObjectivePhoto(null)
         setTargetBudget("")
         setHasBudget(false)
+        setTotalDays("30")
         setSyncWithBalance(false)
         setIsCreating(false)
     }
@@ -210,13 +221,32 @@ export default function GoalsPage() {
                                                 <CustomSelect
                                                     options={[
                                                         { label: t.typeManual || (lt(language, "Progreso Manual", "Manual Progress")), value: "general" },
-                                                        { label: t.typeChecklist || (lt(language, "Cumplimiento de objetivos (Mini tareas)", "By Objectives")), value: "checklist" }
+                                                        { label: t.typeChecklist || (lt(language, "Cumplimiento de objetivos (Mini tareas)", "By Objectives")), value: "checklist" },
+                                                        { label: lt(language, "Calendario diario (Check por día)", "Daily Calendar (Check per day)"), value: "calendar" }
                                                     ]}
                                                     value={type}
                                                     onChange={(val) => setType(val as GoalType)}
                                                 />
                                             </div>
 
+                                            {type === 'calendar' && (
+                                                <div className="space-y-2 glass-card p-4 rounded-2xl">
+                                                    <label className="block text-xs font-black uppercase tracking-widest text-muted-foreground/60">
+                                                        {lt(language, "Duración (Días)", "Duration (Days)")}
+                                                    </label>
+                                                    <input
+                                                        type="number"
+                                                        min="1"
+                                                        max="365"
+                                                        value={totalDays}
+                                                        onChange={(e) => setTotalDays(e.target.value)}
+                                                        placeholder="30"
+                                                        className="w-full px-4 py-3 bg-white/5 border border-white/10 rounded-xl focus:outline-none focus:ring-2 focus:ring-primary/50 text-sm"
+                                                    />
+                                                </div>
+                                            )}
+
+                                            {type !== 'calendar' && (
                                             <div className="flex items-center gap-3 glass-card p-4 rounded-2xl">
                                                 <input
                                                     type="checkbox"
@@ -229,8 +259,9 @@ export default function GoalsPage() {
                                                     {lt(language, "¿Establecer presupuesto / meta de ahorro?", "Set budget / savings goal?")}
                                                 </label>
                                             </div>
+                                            )}
 
-                                            {hasBudget && (
+                                            {type !== 'calendar' && hasBudget && (
                                                 <div className="space-y-4 glass-card p-4 rounded-2xl animate-in fade-in slide-in-from-top-1 duration-250">
                                                     <div>
                                                         <label className="block text-xs font-black uppercase tracking-widest text-muted-foreground/60 mb-2">

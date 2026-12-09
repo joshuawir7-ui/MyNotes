@@ -460,14 +460,16 @@ const AI_TOOLS = [
         type: 'function',
         function: {
             name: 'create_goal',
-            description: 'Crea una nueva meta.',
+            description: 'Crea una nueva meta. Para retos de constancia diaria de X días (ej. "durante 30 días"), usa type: "calendar" y totalDays: 30 en lugar de targetValue monetario.',
             parameters: {
                 type: 'object',
                 properties: {
                     title: { type: 'string' },
                     description: { type: 'string' },
+                    type: { type: 'string', enum: ['general', 'calendar'], description: 'Usa "calendar" para metas diarias de X días con check por día' },
+                    totalDays: { type: 'number', description: 'Cantidad de días para meta tipo calendar (ej. 30)' },
                     targetDate: { type: 'string', description: 'YYYY-MM-DD' },
-                    targetValue: { type: 'number' },
+                    targetValue: { type: 'number', description: 'Solo si es meta monetaria/presupuesto' },
                     unit: { type: 'string' },
                 },
                 required: ['title'],
@@ -879,12 +881,24 @@ function executeTool(
             }));
         }
         case 'create_goal': {
+            const isCalendar = args?.type === 'calendar' || (typeof args?.totalDays === 'number' && args.totalDays > 0) || (typeof args?.unit === 'string' && /d[ií]as|days/i.test(args.unit));
+            const totalDays = isCalendar ? Math.max(1, Number(args?.totalDays || args?.targetValue || 30)) : undefined;
+            let computedTargetDate = args?.targetDate ? String(args.targetDate) : getTodayStr();
+            if (isCalendar && totalDays && !args?.targetDate) {
+                const d = new Date();
+                d.setDate(d.getDate() + totalDays - 1);
+                computedTargetDate = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+            }
             st.addGoal({
                 title: String(args?.title || 'Nueva meta'),
                 description: String(args?.description || ''),
-                targetDate: String(args?.targetDate || getTodayStr()),
+                targetDate: computedTargetDate,
                 photos: [],
-                ...(args?.targetValue ? { type: 'numeric', targetValue: Number(args.targetValue), currentValue: 0, unit: String(args?.unit || '') } : { type: 'general' }),
+                ...(isCalendar
+                    ? { type: 'calendar', totalDays, completedDates: [] }
+                    : args?.targetValue
+                    ? { type: 'numeric', targetValue: Number(args.targetValue), currentValue: 0, unit: String(args?.unit || '') }
+                    : { type: 'general' }),
             });
             actionLog.push(`Meta creada: "${args?.title}"`);
             return { ok: true };
