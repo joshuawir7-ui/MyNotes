@@ -1,6 +1,7 @@
 "use client"
 
 import { motion, AnimatePresence } from "framer-motion"
+import { TypewriterText } from "@/components/ui/typewriter-text"
 import { useStore, Note } from "@/lib/store"
 import { useShallow } from "zustand/react/shallow"
 import React, { useState, useEffect, useMemo, useRef, memo } from "react"
@@ -28,6 +29,22 @@ export default function NotesPage() {
     const toggleNotePin = useStore(state => state.toggleNotePin)
     const loadAllNotes = useStore(state => state.loadAllNotes)
     const unloadNotes = useStore(state => state.unloadNotes)
+    const [aiCreatedNoteIds, setAiCreatedNoteIds] = useState<Set<string>>(new Set())
+
+    useEffect(() => {
+        const handler = (e: Event) => {
+            const detail = (e as CustomEvent)?.detail || {}
+            const created = Array.isArray(detail.createdNoteIds) ? detail.createdNoteIds : []
+            if (created.length > 0) {
+                setAiCreatedNoteIds(new Set(created))
+                setTimeout(() => {
+                    setAiCreatedNoteIds(new Set())
+                }, 2800)
+            }
+        }
+        window.addEventListener("mynotes:ai-choreography", handler)
+        return () => window.removeEventListener("mynotes:ai-choreography", handler)
+    }, [])
     const language = useStore(state => state.language)
     const appColor = useStore(state => state.appColor ?? 'black')
     const showToast = useStore(state => state.showToast)
@@ -286,6 +303,7 @@ export default function NotesPage() {
                                     onEdit={handleEditNote}
                                     onDelete={handleDeleteNote}
                                     onTogglePin={handleTogglePin}
+                                    isAiCreated={aiCreatedNoteIds.has(note.id)}
                                     t={t}
                                 />
                             ))}
@@ -572,7 +590,7 @@ const NoteThumbnail = memo(({ media, noteId }: { media: NotePreviewMedia | null;
 });
 NoteThumbnail.displayName = "NoteThumbnail";
 
-const NoteCard = memo(({ note, onEdit, onDelete, onTogglePin, t }: { note: Note; onEdit: (note: Note) => void; onDelete: (id: string) => void; onTogglePin: (id: string) => void; t: any }) => {
+const NoteCard = memo(({ note, onEdit, onDelete, onTogglePin, isAiCreated, t }: { note: Note; onEdit: (note: Note) => void; onDelete: (id: string) => void; onTogglePin: (id: string) => void; isAiCreated?: boolean; t: any }) => {
     const rawThumb = useMemo(() => getRawNoteThumbnail(note.blocks), [note.blocks]);
 
     const previewText = useMemo(() => {
@@ -618,10 +636,13 @@ const NoteCard = memo(({ note, onEdit, onDelete, onTogglePin, t }: { note: Note;
             onTogglePin={() => onTogglePin(note.id)}
             isPinned={note.isPinned}
         >
-            <div
+            <motion.div
                 onClick={handleCardClick}
+                initial={isAiCreated ? { opacity: 0, scale: 0.9, y: 18 } : false}
+                animate={{ opacity: 1, scale: 1, y: 0 }}
+                transition={{ type: "spring", stiffness: 260, damping: 22 }}
                 style={{ contentVisibility: 'auto', containIntrinsicSize: 'auto 220px' }}
-                className="glass-panel p-5 sm:p-6 rounded-2xl hover:scale-[1.02] transition-transform duration-150 cursor-pointer group flex flex-col justify-between min-h-[160px] gap-2 relative w-full"
+                className={`glass-panel p-5 sm:p-6 rounded-2xl hover:scale-[1.02] transition-all duration-150 cursor-pointer group flex flex-col justify-between min-h-[160px] gap-2 relative w-full ${isAiCreated ? 'ring-2 ring-indigo-500/60 shadow-lg' : ''}`}
             >
                 {/* Pin button */}
                 <button
@@ -634,7 +655,10 @@ const NoteCard = memo(({ note, onEdit, onDelete, onTogglePin, t }: { note: Note;
                 <div className="flex flex-col justify-between flex-1 min-w-0 pr-8">
                     <div>
                         <h3 className={`text-lg sm:text-xl font-bold mb-2 group-hover:text-primary transition-colors truncate ${!note.title ? 'text-muted-foreground italic' : ''}`}>
-                            {typeof note.title === 'string' ? (note.title || t.untitled) : t.untitled}
+                            <TypewriterText
+                                text={typeof note.title === 'string' ? (note.title || t.untitled) : t.untitled}
+                                active={!!isAiCreated}
+                            />
                         </h3>
                         {/* Preview content */}
                         <div className="text-sm text-muted-foreground overflow-hidden" style={{ display: '-webkit-box', WebkitLineClamp: 3, WebkitBoxOrient: 'vertical', textOverflow: 'ellipsis' }}>
@@ -658,7 +682,7 @@ const NoteCard = memo(({ note, onEdit, onDelete, onTogglePin, t }: { note: Note;
                         <Trash2 className="w-4 h-4" />
                     </button>
                 </div>
-            </div>
+            </motion.div>
         </MobileContextMenu>
     );
 }, (prev, next) => {
@@ -667,6 +691,7 @@ const NoteCard = memo(({ note, onEdit, onDelete, onTogglePin, t }: { note: Note;
         prev.note.isPinned === next.note.isPinned &&
         prev.note.lastUpdated === next.note.lastUpdated &&
         prev.note.blocks === next.note.blocks &&
+        prev.isAiCreated === next.isAiCreated &&
         prev.t === next.t &&
         prev.onEdit === next.onEdit &&
         prev.onDelete === next.onDelete &&

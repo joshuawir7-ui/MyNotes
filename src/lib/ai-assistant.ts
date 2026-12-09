@@ -1,0 +1,1295 @@
+import { useStore, computeNetBalance, type EnergyLevel, type NoteBlock, type RecurrenceType } from './store';
+
+export type AIProviderId = 'openrouter' | 'groq' | 'openai' | 'deepseek' | 'custom';
+
+export interface AIProviderPreset {
+    id: AIProviderId;
+    name: string;
+    endpoint: string;
+    modelsEndpoint?: string;
+    defaultModel: string;
+    placeholderKey: string;
+}
+
+export const AI_PROVIDER_PRESETS: Record<AIProviderId, AIProviderPreset> = {
+    openrouter: {
+        id: 'openrouter',
+        name: 'OpenRouter',
+        endpoint: 'https://openrouter.ai/api/v1/chat/completions',
+        modelsEndpoint: 'https://openrouter.ai/api/v1/models',
+        defaultModel: 'openrouter/free',
+        placeholderKey: 'sk-or-v1-...',
+    },
+    groq: {
+        id: 'groq',
+        name: 'Groq',
+        endpoint: 'https://api.groq.com/openai/v1/chat/completions',
+        modelsEndpoint: 'https://api.groq.com/openai/v1/models',
+        defaultModel: 'llama-3.3-70b-versatile',
+        placeholderKey: 'gsk_...',
+    },
+    openai: {
+        id: 'openai',
+        name: 'ChatGPT (OpenAI)',
+        endpoint: 'https://api.openai.com/v1/chat/completions',
+        modelsEndpoint: 'https://api.openai.com/v1/models',
+        defaultModel: 'gpt-4o-mini',
+        placeholderKey: 'sk-...',
+    },
+    deepseek: {
+        id: 'deepseek',
+        name: 'DeepSeek',
+        endpoint: 'https://api.deepseek.com/chat/completions',
+        modelsEndpoint: 'https://api.deepseek.com/models',
+        defaultModel: 'deepseek-chat',
+        placeholderKey: 'sk-...',
+    },
+    custom: {
+        id: 'custom',
+        name: 'Personalizado',
+        endpoint: '',
+        defaultModel: '',
+        placeholderKey: 'tu-api-key...',
+    },
+};
+
+export interface AIConfig {
+    enabled?: boolean;
+    provider: AIProviderId;
+    apiKey: string;
+    model: string;
+    customEndpoint: string;
+    apiKeys?: Partial<Record<AIProviderId, string>>;
+    models?: Partial<Record<AIProviderId, string>>;
+}
+
+export interface RemoteModelOption {
+    id: string;
+    label: string;
+    isFree?: boolean;
+    supportsTools?: boolean;
+}
+
+const AI_CONFIG_KEY = 'mynotes_ai_config_v1';
+const RETIRED_MODELS = new Set(['meta-llama/llama-3.3-70b-instruct:free']);
+
+export function loadAIConfig(): AIConfig {
+    const defaults: AIConfig = {
+        enabled: true,
+        provider: 'openrouter',
+        apiKey: '',
+        model: AI_PROVIDER_PRESETS.openrouter.defaultModel,
+        customEndpoint: '',
+        apiKeys: {},
+        models: {},
+    };
+    if (typeof window === 'undefined') return defaults;
+    try {
+        const raw = localStorage.getItem(AI_CONFIG_KEY);
+        if (!raw) return defaults;
+        const parsed = JSON.parse(raw);
+        const provider: AIProviderId = parsed.provider && AI_PROVIDER_PRESETS[parsed.provider as AIProviderId]
+            ? parsed.provider
+            : 'openrouter';
+
+        const apiKeys: Partial<Record<AIProviderId, string>> = { ...(parsed.apiKeys || {}) };
+        if (typeof parsed.apiKey === 'string' && parsed.apiKey && !apiKeys[provider]) {
+            apiKeys[provider] = parsed.apiKey;
+        }
+
+        const models: Partial<Record<AIProviderId, string>> = { ...(parsed.models || {}) };
+        let activeModel = typeof parsed.model === 'string' && parsed.model.trim()
+            ? parsed.model.trim()
+            : (models[provider] || AI_PROVIDER_PRESETS[provider].defaultModel);
+
+        if (RETIRED_MODELS.has(activeModel)) {
+            activeModel = AI_PROVIDER_PRESETS[provider].defaultModel;
+            models[provider] = activeModel;
+        } else if (activeModel) {
+            models[provider] = activeModel;
+        }
+
+        return {
+            enabled: parsed.enabled !== undefined ? Boolean(parsed.enabled) : true,
+            provider,
+            apiKey: apiKeys[provider] || '',
+            model: activeModel,
+            customEndpoint: typeof parsed.customEndpoint === 'string' ? parsed.customEndpoint : '',
+            apiKeys,
+            models,
+        };
+    } catch {
+        return defaults;
+    }
+}
+
+export function saveAIConfig(cfg: AIConfig): void {
+    if (typeof window === 'undefined') return;
+    try {
+        localStorage.setItem(AI_CONFIG_KEY, JSON.stringify(cfg));
+        window.dispatchEvent(new CustomEvent('mynotes:ai-config-changed', { detail: cfg }));
+    } catch {}
+}
+
+export async function fetchAvailableModels(
+    provider: AIProviderId,
+    apiKey: string,
+    customEndpoint?: string
+): Promise<RemoteModelOption[]> {
+    const preset = AI_PROVIDER_PRESETS[provider];
+    let url = preset.modelsEndpoint || '';
+    if (provider === 'custom' && customEndpoint) {
+        url = customEndpoint.replace(/\/chat\/completions\/?$/, '/models');
+    }
+    if (!url) return [];
+
+    try {
+        const headers: Record<string, string> = {};
+        if (apiKey.trim()) {
+            headers.Authorization = `Bearer ${apiKey.trim()}`;
+        }
+        const res = await fetch(url, { headers });
+        if (!res.ok) return [];
+        const json = await res.json();
+        const list: any[] = Array.isArray(json?.data) ? json.data : [];
+
+        if (provider === 'openrouter') {
+            const options: RemoteModelOption[] = [
+                {
+                    id: 'openrouter/free',
+                    label: 'openrouter/free (Auto-router Gratis recomendado)',
+                    isFree: true,
+                    supportsTools: true,
+                },
+            ];
+            for (const m of list) {
+                const id = String(m?.id || '');
+                if (!id || id === 'openrouter/free') continue;
+                const promptCost = String(m?.pricing?.prompt ?? '');
+                const isFree = id.endsWith(':free') || promptCost === '0' || promptCost === '0.0';
+                const supportedParams: string[] = Array.isArray(m?.supported_parameters) ? m.supported_parameters : [];
+                const supportsTools = supportedParams.includes('tools') || supportedParams.includes('tool_choice');
+                const tag = isFree
+                    ? (supportsTools ? ' [Gratis · Tools]' : ' [Gratis]')
+                    : (supportsTools ? ' [Tools]' : '');
+                options.push({
+                    id,
+                    label: `${id}${tag}`,
+                    isFree,
+                    supportsTools,
+                });
+            }
+            options.sort((a, b) => {
+                if (a.id === 'openrouter/free') return -1;
+                if (b.id === 'openrouter/free') return 1;
+                const scoreA = (a.isFree ? 2 : 0) + (a.supportsTools ? 1 : 0);
+                const scoreB = (b.isFree ? 2 : 0) + (b.supportsTools ? 1 : 0);
+                return scoreB - scoreA || a.id.localeCompare(b.id);
+            });
+            return options.slice(0, 120);
+        }
+
+        return list
+            .map((m) => String(m?.id || ''))
+            .filter(Boolean)
+            .sort()
+            .map((id) => ({ id, label: id, supportsTools: true }));
+    } catch {
+        return [];
+    }
+}
+
+export interface AIChoreoMeta {
+    movedTaskIds: string[];
+    typewriteTaskIds: string[];
+    createdNoteIds: string[];
+}
+
+export interface AITurnResult {
+    reply: string;
+    actions: string[];
+    pendingCommits: Array<() => void>;
+    choreoMeta: AIChoreoMeta;
+}
+
+export interface PendingAttachment {
+    name: string;
+    mimeType: string;
+    dataUrl: string;
+    isImage: boolean;
+}
+
+export interface ChatTurn {
+    id: string;
+    role: 'user' | 'assistant';
+    content: string;
+    attachments?: { name: string; isImage: boolean; previewUrl?: string }[];
+    actions?: string[];
+    error?: boolean;
+}
+
+function stripHtmlToPlain(html: string): string {
+    return (html || '')
+        .replace(/<br\s*\/?>/gi, '\n')
+        .replace(/<\/(p|div|li|h[1-6])>/gi, '\n')
+        .replace(/<[^>]+>/g, '')
+        .replace(/&nbsp;/g, ' ')
+        .replace(/&amp;/g, '&')
+        .replace(/&lt;/g, '<')
+        .replace(/&gt;/g, '>')
+        .trim();
+}
+
+function getTodayStr(): string {
+    const d = new Date();
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    return `${y}-${m}-${day}`;
+}
+
+function makeBlockId(): string {
+    return `blk_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+}
+
+const AI_TOOLS = [
+    {
+        type: 'function',
+        function: {
+            name: 'list_tasks',
+            description: 'Lista todos los hábitos y tareas actuales del usuario con su id, título, prioridad (High, Medium, Low), recurrencia, racha y si están completados.',
+            parameters: { type: 'object', properties: {} },
+        },
+    },
+    {
+        type: 'function',
+        function: {
+            name: 'create_task',
+            description: 'Crea un nuevo hábito o tarea.',
+            parameters: {
+                type: 'object',
+                properties: {
+                    title: { type: 'string', description: 'Nombre del hábito o tarea' },
+                    isHabit: { type: 'boolean', description: 'true para hábito recurrente, false para tarea puntual' },
+                    energyLevel: { type: 'string', enum: ['High', 'Medium', 'Low'], description: 'Prioridad: High (alta), Medium (media), Low (baja)' },
+                    recurrence: { type: 'string', enum: ['None', 'Daily', 'Weekly', 'Monthly', 'Once'] },
+                    dueDate: { type: 'string', description: 'Fecha YYYY-MM-DD opcional' },
+                    habitType: { type: 'string', enum: ['good', 'bad'] },
+                },
+                required: ['title'],
+            },
+        },
+    },
+    {
+        type: 'function',
+        function: {
+            name: 'update_task',
+            description: 'Edita el nombre (title), prioridad (energyLevel) o recurrencia de un hábito o tarea existente.',
+            parameters: {
+                type: 'object',
+                properties: {
+                    id: { type: 'string' },
+                    title: { type: 'string', description: 'Nuevo nombre del hábito o tarea' },
+                    energyLevel: { type: 'string', enum: ['High', 'Medium', 'Low'] },
+                    recurrence: { type: 'string', enum: ['None', 'Daily', 'Weekly', 'Monthly', 'Once'] },
+                },
+                required: ['id'],
+            },
+        },
+    },
+    {
+        type: 'function',
+        function: {
+            name: 'reprioritize_tasks',
+            description: 'Actualiza la prioridad (High, Medium, Low) y opcionalmente el orden de múltiples hábitos o tareas según tu criterio de importancia.',
+            parameters: {
+                type: 'object',
+                properties: {
+                    updates: {
+                        type: 'array',
+                        items: {
+                            type: 'object',
+                            properties: {
+                                id: { type: 'string' },
+                                energyLevel: { type: 'string', enum: ['High', 'Medium', 'Low'] },
+                            },
+                            required: ['id', 'energyLevel'],
+                        },
+                    },
+                    orderedIds: {
+                        type: 'array',
+                        items: { type: 'string' },
+                        description: 'Lista opcional de IDs en el orden deseado (más importantes primero)',
+                    },
+                },
+                required: ['updates'],
+            },
+        },
+    },
+    {
+        type: 'function',
+        function: {
+            name: 'toggle_task',
+            description: 'Marca o desmarca como completado un hábito o tarea por su id.',
+            parameters: {
+                type: 'object',
+                properties: { id: { type: 'string' } },
+                required: ['id'],
+            },
+        },
+    },
+    {
+        type: 'function',
+        function: {
+            name: 'delete_task',
+            description: 'Elimina un hábito o tarea por su id.',
+            parameters: {
+                type: 'object',
+                properties: { id: { type: 'string' } },
+                required: ['id'],
+            },
+        },
+    },
+    {
+        type: 'function',
+        function: {
+            name: 'list_notes',
+            description: 'Lista todas las notas del usuario con id, título, etiquetas, si está fijada y un breve resumen.',
+            parameters: { type: 'object', properties: {} },
+        },
+    },
+    {
+        type: 'function',
+        function: {
+            name: 'read_note',
+            description: 'Lee el contenido completo de una nota por su id o título.',
+            parameters: {
+                type: 'object',
+                properties: {
+                    id: { type: 'string' },
+                    titleQuery: { type: 'string' },
+                },
+            },
+        },
+    },
+    {
+        type: 'function',
+        function: {
+            name: 'create_note',
+            description: 'Crea una nota nueva con texto, lista de tareas opcional, etiquetas, fijado y opcionalmente adjunta las imágenes/archivos que el usuario subió en este mensaje.',
+            parameters: {
+                type: 'object',
+                properties: {
+                    title: { type: 'string' },
+                    text: { type: 'string', description: 'Texto principal de la nota' },
+                    checklistItems: { type: 'array', items: { type: 'string' }, description: 'Elementos opcionales de lista de tareas' },
+                    tags: { type: 'array', items: { type: 'string' } },
+                    isPinned: { type: 'boolean' },
+                    attachPendingMedia: { type: 'boolean', description: 'true para insertar las imágenes o archivos adjuntos del usuario en esta nota' },
+                },
+                required: ['title'],
+            },
+        },
+    },
+    {
+        type: 'function',
+        function: {
+            name: 'update_note',
+            description: 'Modifica una nota existente: cambiar título, fijar/desfijar, actualizar etiquetas, añadir texto o lista de tareas, o adjuntar las imágenes/archivos del chat.',
+            parameters: {
+                type: 'object',
+                properties: {
+                    id: { type: 'string' },
+                    newTitle: { type: 'string' },
+                    appendText: { type: 'string' },
+                    appendChecklistItems: { type: 'array', items: { type: 'string' } },
+                    tags: { type: 'array', items: { type: 'string' } },
+                    isPinned: { type: 'boolean' },
+                    attachPendingMedia: { type: 'boolean' },
+                },
+                required: ['id'],
+            },
+        },
+    },
+    {
+        type: 'function',
+        function: {
+            name: 'delete_note',
+            description: 'Elimina una nota por su id.',
+            parameters: {
+                type: 'object',
+                properties: { id: { type: 'string' } },
+                required: ['id'],
+            },
+        },
+    },
+    {
+        type: 'function',
+        function: {
+            name: 'get_balance_summary',
+            description: 'Obtiene el balance actual, meta de ahorro, ingresos totales, gastos totales y últimas transacciones.',
+            parameters: { type: 'object', properties: {} },
+        },
+    },
+    {
+        type: 'function',
+        function: {
+            name: 'add_balance_transaction',
+            description: 'Registra un ingreso o gasto en Balance.',
+            parameters: {
+                type: 'object',
+                properties: {
+                    type: { type: 'string', enum: ['income', 'expense'] },
+                    amount: { type: 'number' },
+                    description: { type: 'string' },
+                    date: { type: 'string', description: 'YYYY-MM-DD' },
+                },
+                required: ['type', 'amount', 'description'],
+            },
+        },
+    },
+    {
+        type: 'function',
+        function: {
+            name: 'list_goals',
+            description: 'Lista todas las metas del usuario con su progreso, fecha objetivo y objetivos.',
+            parameters: { type: 'object', properties: {} },
+        },
+    },
+    {
+        type: 'function',
+        function: {
+            name: 'create_goal',
+            description: 'Crea una nueva meta.',
+            parameters: {
+                type: 'object',
+                properties: {
+                    title: { type: 'string' },
+                    description: { type: 'string' },
+                    targetDate: { type: 'string', description: 'YYYY-MM-DD' },
+                    targetValue: { type: 'number' },
+                    unit: { type: 'string' },
+                },
+                required: ['title'],
+            },
+        },
+    },
+    {
+        type: 'function',
+        function: {
+            name: 'update_goal_progress',
+            description: 'Actualiza el progreso o valor actual de una meta existente.',
+            parameters: {
+                type: 'object',
+                properties: {
+                    id: { type: 'string' },
+                    progress: { type: 'number', description: '0 a 100' },
+                    currentValue: { type: 'number' },
+                },
+                required: ['id'],
+            },
+        },
+    },
+    {
+        type: 'function',
+        function: {
+            name: 'list_events',
+            description: 'Lista los eventos/citas del calendario.',
+            parameters: { type: 'object', properties: {} },
+        },
+    },
+    {
+        type: 'function',
+        function: {
+            name: 'create_event',
+            description: 'Crea un evento o cita en el calendario.',
+            parameters: {
+                type: 'object',
+                properties: {
+                    title: { type: 'string' },
+                    date: { type: 'string', description: 'YYYY-MM-DD' },
+                    time: { type: 'string', description: 'HH:MM en formato 24h opcional' },
+                    description: { type: 'string' },
+                },
+                required: ['title', 'date'],
+            },
+        },
+    },
+    {
+        type: 'function',
+        function: {
+            name: 'schedule_reminder',
+            description: 'Programa una notificación de recordatorio dentro de la app para una hora específica o en X minutos.',
+            parameters: {
+                type: 'object',
+                properties: {
+                    title: { type: 'string', description: 'Título del recordatorio' },
+                    body: { type: 'string', description: 'Mensaje adicional opcional' },
+                    date: { type: 'string', description: 'Fecha YYYY-MM-DD (por defecto hoy)' },
+                    time: { type: 'string', description: 'Hora HH:MM en formato 24h (ej. 16:30)' },
+                    minutesFromNow: { type: 'number', description: 'Minutos desde ahora (ej. 15 para recordar en 15 minutos)' },
+                },
+                required: ['title'],
+            },
+        },
+    },
+];
+
+function buildAttachmentBlocks(pendingAttachments: PendingAttachment[]): NoteBlock[] {
+    return pendingAttachments.map((att) => {
+        if (att.isImage) {
+            return {
+                id: makeBlockId(),
+                type: 'image',
+                content: att.dataUrl,
+                lastUpdated: Date.now(),
+            };
+        }
+        return {
+            id: makeBlockId(),
+            type: 'file',
+            content: {
+                name: att.name,
+                url: att.dataUrl,
+                type: att.mimeType || 'application/octet-stream',
+            },
+            lastUpdated: Date.now(),
+        };
+    });
+}
+
+function executeTool(
+    name: string,
+    args: any,
+    pendingAttachments: PendingAttachment[],
+    actionLog: string[],
+    pendingCommits: Array<() => void>,
+    choreoMeta: AIChoreoMeta
+): any {
+    const st = useStore.getState();
+
+    switch (name) {
+        case 'list_tasks': {
+            return (st.tasks || []).map((t) => ({
+                id: t.id,
+                title: t.title,
+                isHabit: !!t.isHabit,
+                energyLevel: t.energyLevel,
+                recurrence: t.recurrence,
+                completed: t.completed,
+            }));
+        }
+        case 'create_task': {
+            const energy: EnergyLevel = (['High', 'Medium', 'Low'].includes(args?.energyLevel) ? args.energyLevel : 'Medium');
+            const isHabit = args?.isHabit !== undefined ? Boolean(args.isHabit) : true;
+            const rec: RecurrenceType = (['None', 'Daily', 'Weekly', 'Monthly', 'Once'].includes(args?.recurrence)
+                ? args.recurrence
+                : (isHabit ? 'Daily' : 'None'));
+            const title = String(args?.title || 'Nuevo hábito');
+            pendingCommits.push(() => {
+                const beforeIds = new Set((useStore.getState().tasks || []).map((t) => t.id));
+                useStore.getState().addTask({
+                    title,
+                    energyLevel: energy,
+                    projectId: 'inbox',
+                    recurrence: rec,
+                    dueDate: args?.dueDate || undefined,
+                    isHabit,
+                    habitType: args?.habitType === 'bad' ? 'bad' : 'good',
+                    photos: [],
+                    completionTimes: [],
+                });
+                const added = (useStore.getState().tasks || []).find((t) => !beforeIds.has(t.id));
+                if (added) {
+                    choreoMeta.movedTaskIds.push(added.id);
+                    choreoMeta.typewriteTaskIds.push(added.id);
+                }
+            });
+            actionLog.push(`Hábito/tarea creado: "${title}" (${energy})`);
+            return { ok: true };
+        }
+        case 'update_task': {
+            const rawKey = String(args?.id || '').trim();
+            const existing = (st.tasks || []).find(
+                (t) => t.id === rawKey || t.title.toLowerCase().trim() === rawKey.toLowerCase()
+            );
+            if (!existing) return { ok: false, error: 'Hábito/tarea no encontrado' };
+            const targetId = existing.id;
+            const updates: any = { lastUpdated: Date.now() };
+            if (args?.title && String(args.title).trim()) {
+                updates.title = String(args.title).trim();
+                choreoMeta.typewriteTaskIds.push(targetId);
+            }
+            if (['High', 'Medium', 'Low'].includes(args?.energyLevel)) {
+                updates.energyLevel = args.energyLevel;
+                choreoMeta.movedTaskIds.push(targetId);
+            }
+            if (['None', 'Daily', 'Weekly', 'Monthly', 'Once'].includes(args?.recurrence)) {
+                updates.recurrence = args.recurrence;
+            }
+            pendingCommits.push(() => {
+                useStore.getState().updateTask(targetId, updates);
+            });
+            actionLog.push(`Hábito actualizado: "${updates.title || existing.title}"`);
+            return { ok: true };
+        }
+        case 'reprioritize_tasks': {
+            const updates: Array<{ id: string; energyLevel: EnergyLevel }> = Array.isArray(args?.updates) ? args.updates : [];
+            const updateMap = new Map<string, EnergyLevel>();
+            const currentTasks = st.tasks || [];
+            for (const u of updates) {
+                const rawKey = String(u?.id || '').trim();
+                if (!rawKey || !['High', 'Medium', 'Low'].includes(u.energyLevel)) continue;
+                const match = currentTasks.find(
+                    (t) => t.id === rawKey || t.title.toLowerCase().trim() === rawKey.toLowerCase()
+                );
+                if (match) {
+                    updateMap.set(match.id, u.energyLevel);
+                    choreoMeta.movedTaskIds.push(match.id);
+                }
+            }
+            pendingCommits.push(() => {
+                const latest = useStore.getState().tasks || [];
+                let nextTasks = latest.map((t) =>
+                    updateMap.has(t.id)
+                        ? { ...t, energyLevel: updateMap.get(t.id)!, lastUpdated: Date.now() }
+                        : t
+                );
+                if (Array.isArray(args?.orderedIds) && args.orderedIds.length > 0) {
+                    const posMap = new Map<string, number>();
+                    args.orderedIds.forEach((rawId: string, idx: number) => {
+                        const key = String(rawId || '').trim();
+                        const match = latest.find((t) => t.id === key || t.title.toLowerCase().trim() === key.toLowerCase());
+                        if (match) posMap.set(match.id, idx);
+                    });
+                    nextTasks = [...nextTasks].sort((a, b) => {
+                        const pa = posMap.has(a.id) ? posMap.get(a.id)! : Number.MAX_SAFE_INTEGER;
+                        const pb = posMap.has(b.id) ? posMap.get(b.id)! : Number.MAX_SAFE_INTEGER;
+                        return pa - pb;
+                    });
+                }
+                useStore.setState({ tasks: nextTasks });
+            });
+            actionLog.push(`${updateMap.size} hábito(s)/tarea(s) priorizados`);
+            return { ok: true, updatedCount: updateMap.size };
+        }
+        case 'toggle_task': {
+            const rawKey = String(args?.id || '').trim();
+            const match = (st.tasks || []).find((t) => t.id === rawKey || t.title.toLowerCase().trim() === rawKey.toLowerCase());
+            if (match) {
+                pendingCommits.push(() => {
+                    useStore.getState().toggleTask(match.id);
+                });
+                actionLog.push(`Estado actualizado: "${match.title}"`);
+                return { ok: true };
+            }
+            return { ok: false, error: 'id requerido' };
+        }
+        case 'delete_task': {
+            const rawKey = String(args?.id || '').trim();
+            const match = (st.tasks || []).find((t) => t.id === rawKey || t.title.toLowerCase().trim() === rawKey.toLowerCase());
+            if (match) {
+                pendingCommits.push(() => {
+                    useStore.getState().deleteTask(match.id);
+                });
+                actionLog.push(`Hábito/tarea eliminado: "${match.title}"`);
+                return { ok: true };
+            }
+            return { ok: false, error: 'id requerido' };
+        }
+        case 'list_notes': {
+            return (st.notes || []).map((n) => {
+                const firstText = (n.blocks || [])
+                    .filter((b) => b.type === 'text' && typeof b.content === 'string')
+                    .map((b) => stripHtmlToPlain(b.content))
+                    .join(' ')
+                    .slice(0, 140);
+                return {
+                    id: n.id,
+                    title: n.title,
+                    isPinned: !!n.isPinned,
+                    tags: n.tags || [],
+                    blockCount: (n.blocks || []).length,
+                    preview: firstText,
+                };
+            });
+        }
+        case 'read_note': {
+            const notes = st.notes || [];
+            const found = args?.id
+                ? notes.find((n) => n.id === args.id)
+                : notes.find((n) => n.title.toLowerCase().includes(String(args?.titleQuery || '').toLowerCase()));
+            if (!found) return { error: 'Nota no encontrada' };
+            return {
+                id: found.id,
+                title: found.title,
+                isPinned: !!found.isPinned,
+                tags: found.tags || [],
+                blocks: (found.blocks || []).map((b) => {
+                    if (b.type === 'text') return { id: b.id, type: 'text', text: stripHtmlToPlain(String(b.content || '')) };
+                    if (b.type === 'task-list') return { id: b.id, type: 'task-list', content: b.content };
+                    if (b.type === 'file') return { id: b.id, type: 'file', name: b.content?.name || 'archivo' };
+                    return { id: b.id, type: b.type };
+                }),
+            };
+        }
+        case 'create_note': {
+            const blocks: NoteBlock[] = [];
+            if (args?.text) {
+                blocks.push({ id: makeBlockId(), type: 'text', content: `<p>${String(args.text).replace(/\n/g, '<br>')}</p>`, lastUpdated: Date.now() });
+            }
+            if (Array.isArray(args?.checklistItems) && args.checklistItems.length > 0) {
+                blocks.push({
+                    id: makeBlockId(),
+                    type: 'task-list',
+                    content: {
+                        items: args.checklistItems.map((txt: string, i: number) => ({
+                            id: `item_${Date.now()}_${i}`,
+                            text: String(txt),
+                            checked: false,
+                        })),
+                    },
+                    lastUpdated: Date.now(),
+                });
+            }
+            if (args?.attachPendingMedia && pendingAttachments.length > 0) {
+                blocks.push(...buildAttachmentBlocks(pendingAttachments));
+            }
+            if (blocks.length === 0) {
+                blocks.push({ id: makeBlockId(), type: 'text', content: '', lastUpdated: Date.now() });
+            }
+            const noteId = `note_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+            const noteTitle = String(args?.title || 'Nueva nota');
+            const nowIso = new Date().toISOString();
+            const createdNote = {
+                id: noteId,
+                title: noteTitle,
+                blocks,
+                tags: Array.isArray(args?.tags) ? args.tags.map(String) : [],
+                isPinned: Boolean(args?.isPinned),
+                createdAt: nowIso,
+                lastUpdated: Date.now(),
+            };
+            choreoMeta.createdNoteIds.push(noteId);
+            pendingCommits.push(() => {
+                useStore.setState((s) => ({
+                    notes: [createdNote, ...(s.notes || [])],
+                }));
+            });
+            actionLog.push(`Nota creada: "${noteTitle}"`);
+            return { ok: true, id: noteId, title: noteTitle };
+        }
+        case 'update_note': {
+            const target = (st.notes || []).find((n) => n.id === args?.id);
+            if (!target) return { ok: false, error: 'Nota no encontrada' };
+            const nextBlocks: NoteBlock[] = [...(target.blocks || [])];
+            if (args?.appendText) {
+                nextBlocks.push({
+                    id: makeBlockId(),
+                    type: 'text',
+                    content: `<p>${String(args.appendText).replace(/\n/g, '<br>')}</p>`,
+                    lastUpdated: Date.now(),
+                });
+            }
+            if (Array.isArray(args?.appendChecklistItems) && args.appendChecklistItems.length > 0) {
+                nextBlocks.push({
+                    id: makeBlockId(),
+                    type: 'task-list',
+                    content: {
+                        items: args.appendChecklistItems.map((txt: string, i: number) => ({
+                            id: `item_${Date.now()}_${i}`,
+                            text: String(txt),
+                            checked: false,
+                        })),
+                    },
+                    lastUpdated: Date.now(),
+                });
+            }
+            if (args?.attachPendingMedia && pendingAttachments.length > 0) {
+                nextBlocks.push(...buildAttachmentBlocks(pendingAttachments));
+            }
+            const nextTitle = args?.newTitle ? String(args.newTitle) : target.title;
+            st.updateNote(target.id, nextTitle, nextBlocks);
+            if (args?.tags !== undefined || args?.isPinned !== undefined) {
+                useStore.setState((s) => ({
+                    notes: s.notes.map((n) =>
+                        n.id === target.id
+                            ? {
+                                ...n,
+                                ...(Array.isArray(args.tags) ? { tags: args.tags.map(String) } : {}),
+                                ...(args.isPinned !== undefined ? { isPinned: Boolean(args.isPinned) } : {}),
+                                lastUpdated: Date.now(),
+                            }
+                            : n
+                    ),
+                }));
+            }
+            actionLog.push(`Nota actualizada: "${nextTitle}"`);
+            return { ok: true };
+        }
+        case 'delete_note': {
+            if (args?.id) {
+                st.deleteNote(String(args.id));
+                actionLog.push('Nota eliminada');
+                return { ok: true };
+            }
+            return { ok: false, error: 'id requerido' };
+        }
+        case 'get_balance_summary': {
+            const txs = st.transactions || [];
+            const balance = computeNetBalance(txs);
+            const income = txs.filter((t) => t.type === 'income').reduce((s, t) => s + (Number(t.amount) || 0), 0);
+            const expenses = txs.filter((t) => t.type === 'expense').reduce((s, t) => s + (Number(t.amount) || 0), 0);
+            return {
+                netBalance: balance,
+                savingsGoal: st.savingsGoal || 0,
+                totalIncome: Number(income.toFixed(2)),
+                totalExpenses: Number(expenses.toFixed(2)),
+                recentTransactions: txs.slice(-10).reverse().map((t) => ({
+                    date: t.date,
+                    type: t.type,
+                    amount: t.amount,
+                    description: t.description,
+                })),
+            };
+        }
+        case 'add_balance_transaction': {
+            const amount = Number(args?.amount);
+            if (!amount || amount <= 0) return { ok: false, error: 'Monto inválido' };
+            st.addTransaction({
+                type: args?.type === 'income' ? 'income' : 'expense',
+                amount,
+                description: String(args?.description || 'Movimiento IA'),
+                date: String(args?.date || getTodayStr()),
+                currency: '$',
+            });
+            actionLog.push(`${args?.type === 'income' ? 'Ingreso' : 'Gasto'} registrado: $${amount}`);
+            return { ok: true };
+        }
+        case 'list_goals': {
+            return (st.goals || []).map((g) => ({
+                id: g.id,
+                title: g.title,
+                description: g.description,
+                progress: g.progress,
+                targetDate: g.targetDate,
+                currentValue: g.currentValue,
+                targetValue: g.targetValue,
+                unit: g.unit,
+            }));
+        }
+        case 'create_goal': {
+            st.addGoal({
+                title: String(args?.title || 'Nueva meta'),
+                description: String(args?.description || ''),
+                targetDate: String(args?.targetDate || getTodayStr()),
+                photos: [],
+                ...(args?.targetValue ? { type: 'numeric', targetValue: Number(args.targetValue), currentValue: 0, unit: String(args?.unit || '') } : { type: 'general' }),
+            });
+            actionLog.push(`Meta creada: "${args?.title}"`);
+            return { ok: true };
+        }
+        case 'update_goal_progress': {
+            if (!args?.id) return { ok: false, error: 'id requerido' };
+            st.updateGoal(String(args.id), {
+                ...(args.progress !== undefined ? { progress: Math.max(0, Math.min(100, Number(args.progress))) } : {}),
+                ...(args.currentValue !== undefined ? { currentValue: Number(args.currentValue) } : {}),
+            });
+            actionLog.push('Progreso de meta actualizado');
+            return { ok: true };
+        }
+        case 'list_events': {
+            return (st.appointments || []).map((a) => ({
+                id: a.id,
+                title: a.title,
+                date: a.date,
+                time: a.time || null,
+                description: a.description || '',
+            }));
+        }
+        case 'create_event': {
+            st.addAppointment({
+                title: String(args?.title || 'Evento'),
+                date: String(args?.date || getTodayStr()),
+                ...(args?.time ? { time: String(args.time) } : {}),
+                ...(args?.description ? { description: String(args.description) } : {}),
+            });
+            actionLog.push(`Evento creado: "${args?.title}" (${args?.date || getTodayStr()})`);
+            return { ok: true };
+        }
+        case 'schedule_reminder': {
+            const title = String(args?.title || 'Recordatorio');
+            const body = args?.body ? String(args.body) : '';
+            const now = new Date();
+            let targetDate: Date;
+
+            if (typeof args?.minutesFromNow === 'number' && args.minutesFromNow > 0) {
+                targetDate = new Date(now.getTime() + args.minutesFromNow * 60_000);
+            } else {
+                const dateStr = String(args?.date || getTodayStr());
+                const timeStr = String(args?.time || '');
+                const [y, m, d] = dateStr.split('-').map(Number);
+                const [hh, mm] = timeStr.includes(':') ? timeStr.split(':').map(Number) : [now.getHours(), now.getMinutes() + 5];
+                targetDate = new Date(y || now.getFullYear(), (m || now.getMonth() + 1) - 1, d || now.getDate(), hh || 0, mm || 0, 0);
+                if (targetDate.getTime() <= now.getTime()) {
+                    targetDate = new Date(now.getTime() + 60_000);
+                }
+            }
+
+            const y = targetDate.getFullYear();
+            const m = String(targetDate.getMonth() + 1).padStart(2, '0');
+            const day = String(targetDate.getDate()).padStart(2, '0');
+            const hh = String(targetDate.getHours()).padStart(2, '0');
+            const mm = String(targetDate.getMinutes()).padStart(2, '0');
+            const formattedDate = `${y}-${m}-${day}`;
+            const formattedTime = `${hh}:${mm}`;
+
+            pendingCommits.push(() => {
+                useStore.getState().addAppointment({
+                    title,
+                    date: formattedDate,
+                    time: formattedTime,
+                    ...(body ? { description: body } : {}),
+                });
+
+                const delayMs = Math.max(1000, targetDate.getTime() - Date.now());
+                (async () => {
+                    try {
+                        const { Capacitor } = await import('@capacitor/core');
+                        if (Capacitor.isNativePlatform()) {
+                            const { LocalNotifications } = await import('@capacitor/local-notifications');
+                            await LocalNotifications.requestPermissions().catch(() => {});
+                            await LocalNotifications.schedule({
+                                notifications: [
+                                    {
+                                        id: Math.floor((Date.now() % 1_000_000) + Math.random() * 1000),
+                                        title,
+                                        body: body || `Recordatorio de MyNotes (${formattedTime})`,
+                                        schedule: { at: targetDate, allowWhileIdle: true },
+                                    },
+                                ],
+                            });
+                            return;
+                        }
+                    } catch {}
+
+                    if (typeof window !== 'undefined') {
+                        if ('Notification' in window && Notification.permission === 'default') {
+                            Notification.requestPermission().catch(() => {});
+                        }
+                        if (delayMs <= 24 * 60 * 60 * 1000) {
+                            setTimeout(() => {
+                                useStore.getState().showToast(`🔔 ${title}${body ? `: ${body}` : ''}`, 'info');
+                                if ('Notification' in window && Notification.permission === 'granted') {
+                                    try {
+                                        new Notification(title, { body: body || `Recordatorio (${formattedTime})` });
+                                    } catch {}
+                                }
+                            }, delayMs);
+                        }
+                    }
+                })();
+            });
+
+            actionLog.push(`Recordatorio programado: "${title}" (${formattedDate} ${formattedTime})`);
+            return { ok: true, date: formattedDate, time: formattedTime };
+        }
+        default:
+            return { error: `Herramienta desconocida: ${name}` };
+    }
+}
+
+function formatProviderError(status: number, rawBody: string): string {
+    if (status === 429) {
+        return 'El proveedor alcanzó su límite temporal de solicitudes (429). Espera unos segundos o cambia a otro modelo/proveedor en Ajustes.';
+    }
+    try {
+        const parsed = JSON.parse(rawBody);
+        const msg = parsed?.error?.message || parsed?.message;
+        if (msg) return `Error ${status}: ${msg}`;
+    } catch {}
+    return `Error ${status}: ${rawBody.slice(0, 220)}`;
+}
+
+function extractPromptToolCalls(text: string): { calls: Array<{ name: string; arguments: any }>; cleanText: string } {
+    const calls: Array<{ name: string; arguments: any }> = [];
+    const regex = /<tool_call>\s*([\s\S]*?)\s*<\/tool_call>/gi;
+    let match: RegExpExecArray | null;
+    while ((match = regex.exec(text)) !== null) {
+        try {
+            const obj = JSON.parse(match[1]);
+            if (obj?.name) {
+                calls.push({ name: String(obj.name), arguments: obj.arguments || {} });
+            }
+        } catch {}
+    }
+    const cleanText = text.replace(regex, '').trim();
+    return { calls, cleanText };
+}
+
+function selectToolsForPrompt(userText: string, hasAttachments: boolean): any[] {
+    const q = (userText || '').toLowerCase();
+    const taskToolNames = new Set(['list_tasks', 'create_task', 'update_task', 'reprioritize_tasks', 'toggle_task', 'delete_task']);
+    const noteToolNames = new Set(['list_notes', 'read_note', 'create_note', 'update_note', 'delete_note']);
+    const balanceToolNames = new Set(['get_balance_summary', 'add_balance_transaction']);
+    const goalToolNames = new Set(['list_goals', 'create_goal', 'update_goal_progress']);
+    const calToolNames = new Set(['list_events', 'create_event', 'schedule_reminder']);
+
+    const selected = new Set<string>();
+    if (/hábito|habito|tarea|rutina|prioridad|orden|organiza|reordena|marca|completa|elimina|borra|renombra/.test(q)) {
+        taskToolNames.forEach((n) => selected.add(n));
+    }
+    if (hasAttachments || /nota|apunte|resum|revisa|imagen|foto|archivo|pdf|adjunt|escribe|crea/.test(q)) {
+        noteToolNames.forEach((n) => selected.add(n));
+    }
+    if (/balance|dinero|gasto|gasté|ingreso|gané|salario|ahorro|plata|presupuesto/.test(q)) {
+        balanceToolNames.forEach((n) => selected.add(n));
+    }
+    if (/meta|objetivo|progreso/.test(q)) {
+        goalToolNames.forEach((n) => selected.add(n));
+    }
+    if (/cita|evento|calendario|agenda|reunión|reunion|hora|recuérd|recuerd|recordatorio|notificaci|avísame|avisame|alarma|minuto/.test(q)) {
+        calToolNames.forEach((n) => selected.add(n));
+    }
+
+    // Pure greeting / small talk -> 0 tools needed (massive token savings)
+    if (selected.size === 0 && /^(hola|buenas|hey|hi|hello|gracias|ok|vale|perfecto|genial)[!.\s]*$/i.test(q.trim())) {
+        return [];
+    }
+
+    if (selected.size === 0) {
+        return AI_TOOLS;
+    }
+    return AI_TOOLS.filter((t) => selected.has(t.function.name));
+}
+
+export async function runAIAssistantTurn(params: {
+    config: AIConfig;
+    history: ChatTurn[];
+    userText: string;
+    attachments: PendingAttachment[];
+}): Promise<AITurnResult> {
+    const { config, history, userText, attachments } = params;
+    const preset = AI_PROVIDER_PRESETS[config.provider];
+    const endpoint = config.provider === 'custom' ? config.customEndpoint.trim() : preset.endpoint;
+    const model = config.model.trim() || preset.defaultModel;
+
+    if (!endpoint) {
+        throw new Error('Falta configurar la URL del proveedor personalizado.');
+    }
+    if (!config.apiKey.trim()) {
+        throw new Error(`Falta tu API Key de ${preset.name}. Configúrala en el ícono de ajustes del asistente.`);
+    }
+    if (!model) {
+        throw new Error('Falta especificar el nombre del modelo.');
+    }
+
+    const stSnapshot = useStore.getState();
+    const compactTasks = (stSnapshot.tasks || [])
+        .slice(0, 40)
+        .map((t) => `- ${t.title} [${t.energyLevel}${t.isHabit ? ', Hábito' : ', Tarea'}${t.completed ? ', Hecho' : ''}]`)
+        .join('\n');
+    const compactNotes = (stSnapshot.notes || [])
+        .slice(0, 25)
+        .map((n) => `- ${n.title || 'Sin título'}${n.isPinned ? ' [Fijada]' : ''}`)
+        .join('\n');
+    const compactGoals = (stSnapshot.goals || [])
+        .slice(0, 15)
+        .map((g) => `- ${g.title} (${g.progress}%)`)
+        .join('\n');
+    const netBal = computeNetBalance(stSnapshot.transactions || []);
+
+    const activeTools = selectToolsForPrompt(userText, attachments.length > 0);
+    const isSmallTalk = activeTools.length === 0 && attachments.length === 0;
+
+    const baseSystemPrompt = isSmallTalk
+        ? `Eres MyNotes IA, un asistente amable dentro de la app MyNotes. Responde breve y amablemente en español.`
+        : `Eres MyNotes IA, asistente inteligente de la app MyNotes. Hoy es ${getTodayStr()}.
+Estado actual:
+Balance neto: $${netBal} (Meta ahorro: $${stSnapshot.savingsGoal || 0})
+Hábitos/Tareas: ${compactTasks || 'ninguno'}
+Notas: ${compactNotes || 'ninguna'}
+Metas: ${compactGoals || 'ninguna'}
+
+Reglas:
+- Responde en español de forma clara y sin IDs/UUIDs/tablas "|".
+- Para organizar o priorizar hábitos usa UNA sola llamada a reprioritize_tasks usando los nombres exactos en id.
+- Al crear una nota (ej. lista del supermercado, compras, tareas, resumen o apuntes), SIEMPRE genera el contenido completo dentro de la nota: usa checklistItems con todos los artículos/pasos si es una lista, y/o text completo si es redacción. Nunca crees una nota vacía solo con el título salvo que el usuario lo pida explícitamente.
+- Si el usuario pide revisar una nota existente, usa read_note con titleQuery.
+- Si el usuario adjuntó imágenes o archivos para guardar en una nota, usa attachPendingMedia: true.`;
+
+    const promptToolFallbackAddendum = `\n\nMODO DE HERRAMIENTAS POR TEXTO:
+Cuando necesites ejecutar una herramienta de la app, escribe bloques exactos con este formato JSON (puedes emitir varios seguidos y esperar el resultado):
+<tool_call>{"name":"nombre_herramienta","arguments":{}}</tool_call>
+Herramientas disponibles:
+${AI_TOOLS.map((t) => `- ${t.function.name}: ${t.function.description} | params: ${JSON.stringify(t.function.parameters)}`).join('\n')}
+Cuando recibas los resultados de las herramientas, responde al usuario normalmente sin etiquetas <tool_call>.`;
+
+    const buildInitialMessages = (usePromptTools: boolean) => {
+        const msgs: any[] = [
+            {
+                role: 'system',
+                content: usePromptTools ? baseSystemPrompt + promptToolFallbackAddendum : baseSystemPrompt,
+            },
+        ];
+        for (const turn of history.slice(-8)) {
+            if (!turn.error) {
+                msgs.push({ role: turn.role, content: turn.content });
+            }
+        }
+        const imageAttachments = attachments.filter((a) => a.isImage);
+        const nonImageNote = attachments.length > 0
+            ? `\n[Archivos adjuntos del usuario disponibles para guardar en notas: ${attachments.map((a) => a.name).join(', ')}]`
+            : '';
+
+        if (!usePromptTools && imageAttachments.length > 0 && (config.provider === 'openai' || config.provider === 'openrouter' || config.provider === 'custom')) {
+            msgs.push({
+                role: 'user',
+                content: [
+                    { type: 'text', text: `${userText}${nonImageNote}` },
+                    ...imageAttachments.map((img) => ({
+                        type: 'image_url',
+                        image_url: { url: img.dataUrl },
+                    })),
+                ],
+            });
+        } else {
+            msgs.push({
+                role: 'user',
+                content: `${userText}${nonImageNote}`,
+            });
+        }
+        return msgs;
+    };
+
+    const headers: Record<string, string> = {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${config.apiKey.trim()}`,
+    };
+    if (config.provider === 'openrouter') {
+        headers['HTTP-Referer'] = typeof window !== 'undefined' ? window.location.origin : 'https://mynotes.app';
+        headers['X-Title'] = 'MyNotes AI';
+    }
+
+    const actionLog: string[] = [];
+    const pendingCommits: Array<() => void> = [];
+    const choreoMeta: AIChoreoMeta = {
+        movedTaskIds: [],
+        typewriteTaskIds: [],
+        createdNoteIds: [],
+    };
+    let usePromptTools = false;
+    let apiMessages = buildInitialMessages(false);
+
+    for (let step = 0; step < 6; step++) {
+        const payload: any = {
+            model,
+            messages: apiMessages,
+            temperature: 0.4,
+            ...(isSmallTalk ? { max_tokens: 300 } : {}),
+        };
+        if (!usePromptTools && activeTools.length > 0) {
+            payload.tools = activeTools;
+            payload.tool_choice = 'auto';
+        }
+
+        const res = await fetch(endpoint, {
+            method: 'POST',
+            headers,
+            body: JSON.stringify(payload),
+        });
+
+        if (!res.ok) {
+            const errText = await res.text().catch(() => '');
+            const lower = errText.toLowerCase();
+            // If a free/custom model doesn't support native OpenAI tools, automatically switch to prompt-based tools!
+            if (
+                !usePromptTools &&
+                step === 0 &&
+                (res.status === 400 || res.status === 404) &&
+                (lower.includes('tool') || lower.includes('function') || model === 'openrouter/free')
+            ) {
+                usePromptTools = true;
+                apiMessages = buildInitialMessages(true);
+                step = -1;
+                continue;
+            }
+            throw new Error(formatProviderError(res.status, errText || res.statusText));
+        }
+
+        const data = await res.json();
+        const choice = data?.choices?.[0]?.message;
+        if (!choice) {
+            throw new Error('El proveedor no devolvió una respuesta válida.');
+        }
+
+        if (!usePromptTools) {
+            apiMessages.push(choice);
+            const toolCalls = choice.tool_calls;
+            if (!Array.isArray(toolCalls) || toolCalls.length === 0) {
+                // Also check if the model emitted <tool_call> in content anyway
+                const contentStr = String(choice.content || '');
+                const promptParsed = extractPromptToolCalls(contentStr);
+                if (promptParsed.calls.length === 0) {
+                    const fallbackText = isSmallTalk ? '¡Hola! ¿En qué te puedo ayudar hoy?' : 'Listo.';
+                    return {
+                        reply: contentStr || fallbackText,
+                        actions: actionLog,
+                        pendingCommits,
+                        choreoMeta,
+                    };
+                }
+                const results = promptParsed.calls.map((c) => ({
+                    tool: c.name,
+                    result: executeTool(c.name, c.arguments, attachments, actionLog, pendingCommits, choreoMeta),
+                }));
+                apiMessages.push({
+                    role: 'user',
+                    content: `Resultados de herramientas:\n${JSON.stringify(results)}\nAhora responde al usuario con el resultado final.`,
+                });
+                continue;
+            }
+
+            for (const tc of toolCalls) {
+                const fnName = tc?.function?.name || '';
+                let parsedArgs: any = {};
+                try {
+                    parsedArgs = tc?.function?.arguments ? JSON.parse(tc.function.arguments) : {};
+                } catch {}
+                const toolResult = executeTool(fnName, parsedArgs, attachments, actionLog, pendingCommits, choreoMeta);
+                apiMessages.push({
+                    role: 'tool',
+                    tool_call_id: tc.id,
+                    content: JSON.stringify(toolResult),
+                });
+            }
+        } else {
+            const contentStr = String(choice.content || '');
+            apiMessages.push({ role: 'assistant', content: contentStr });
+            const { calls, cleanText } = extractPromptToolCalls(contentStr);
+            if (calls.length === 0) {
+                return {
+                    reply: cleanText || 'Listo.',
+                    actions: actionLog,
+                    pendingCommits,
+                    choreoMeta,
+                };
+            }
+            const results = calls.map((c) => ({
+                tool: c.name,
+                result: executeTool(c.name, c.arguments, attachments, actionLog, pendingCommits, choreoMeta),
+            }));
+            apiMessages.push({
+                role: 'user',
+                content: `Resultados de herramientas:\n${JSON.stringify(results)}\nResponde al usuario confirmando lo realizado (sin etiquetas <tool_call>).`,
+            });
+        }
+    }
+
+    return {
+        reply: 'Completé las acciones solicitadas.',
+        actions: actionLog,
+        pendingCommits,
+        choreoMeta,
+    };
+}

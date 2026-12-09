@@ -3,7 +3,8 @@
 import { getLocalImageSrc } from "@/lib/image-utils"
 import { LocalImage } from "@/components/ui/local-image"
 
-import { motion, AnimatePresence } from "framer-motion"
+import { motion, AnimatePresence, LayoutGroup } from "framer-motion"
+import { TypewriterText } from "@/components/ui/typewriter-text"
 import { useShallow } from "zustand/react/shallow"
 import { useStore, RecurrenceType, Task, getLocalDateString } from "@/lib/store"
 import { useState, useRef, useEffect, useMemo, useCallback, memo } from "react"
@@ -143,6 +144,26 @@ export default function TasksPage() {
     // Focus Effect State
     const [isFocusEffectActive, setIsFocusEffectActive] = useState(false)
     const [isHighPriorityHighlighted, setIsHighPriorityHighlighted] = useState(false)
+    const [aiMovedTaskIds, setAiMovedTaskIds] = useState<Set<string>>(new Set())
+    const [aiTypewriteTaskIds, setAiTypewriteTaskIds] = useState<Set<string>>(new Set())
+
+    useEffect(() => {
+        const handler = (e: Event) => {
+            const detail = (e as CustomEvent)?.detail || {}
+            const moved = Array.isArray(detail.movedTaskIds) ? detail.movedTaskIds : []
+            const typed = Array.isArray(detail.typewriteTaskIds) ? detail.typewriteTaskIds : []
+            if (moved.length > 0) setAiMovedTaskIds(new Set(moved))
+            if (typed.length > 0) setAiTypewriteTaskIds(new Set(typed))
+            if (moved.length > 0 || typed.length > 0) {
+                setTimeout(() => {
+                    setAiMovedTaskIds(new Set())
+                    setAiTypewriteTaskIds(new Set())
+                }, 2600)
+            }
+        }
+        window.addEventListener("mynotes:ai-choreography", handler)
+        return () => window.removeEventListener("mynotes:ai-choreography", handler)
+    }, [])
     const highPrioritySectionRef = useRef<HTMLDivElement>(null)
     const creatorScrollContainerRef = useRef<HTMLDivElement>(null)
     const tourTargetRefs = useRef<Record<string, HTMLDivElement | null>>({})
@@ -1047,7 +1068,8 @@ export default function TasksPage() {
                                     </div>
                                 </div>
                             ) : (
-                                (['High', 'Medium', 'Low'] as const).map(priority => {
+                                <LayoutGroup id="ai-habits-priority">
+                                    {(['High', 'Medium', 'Low'] as const).map(priority => {
                                     const groupedHabits = habitsByPriority[priority]
                                     if (groupedHabits.length === 0) return null
 
@@ -1081,13 +1103,12 @@ export default function TasksPage() {
                                                             const isSingleLast = groupedHabits.length % 2 !== 0 && index === groupedHabits.length - 1;
 
                                                             return (
-                                                                <div
+                                                                <motion.div
                                                                     key={habit.id}
-                                                                    style={{
-                                                                        animationDelay: `${Math.min(index, 8) * 0.05}s`,
-                                                                        animationFillMode: 'both'
-                                                                    }}
-                                                                    className={`${isSingleLast ? "md:col-span-2 md:justify-self-center w-full md:max-w-[calc(50%-8px)]" : "w-full"} animate-fade-in-up-fast render-optimized`}
+                                                                    layout
+                                                                    layoutId={`habit-card-${habit.id}`}
+                                                                    transition={{ layout: { type: "spring", stiffness: 210, damping: 24, mass: 0.9 } }}
+                                                                    className={`${isSingleLast ? "md:col-span-2 md:justify-self-center w-full md:max-w-[calc(50%-8px)]" : "w-full"} rounded-xl transition-shadow duration-500 ${aiMovedTaskIds.has(habit.id) ? "ring-2 ring-indigo-500/60 shadow-lg" : ""}`}
                                                                 >
                                                                     <HabitCard
                                                                         habit={habit}
@@ -1100,19 +1121,21 @@ export default function TasksPage() {
                                                                         handleToggleTask={handleToggleTask}
                                                                         isHighPriorityHighlighted={isHighPriorityHighlighted}
                                                                         isFocusEffectActive={isFocusEffectActive}
+                                                                        isAiTypewriting={aiTypewriteTaskIds.has(habit.id)}
                                                                         priority={priority}
                                                                         language={language}
                                                                         t={t}
                                                                         common={common}
                                                                     />
-                                                                </div>
+                                                                </motion.div>
                                                             );
                                                         });
                                                     })()}
                                             </div>
                                         </div>
                                     )
-                                })
+                                })}
+                                </LayoutGroup>
                             )}
                         </div>
                     </div>
@@ -2345,6 +2368,7 @@ const HabitCard = memo(({
     handleToggleTask,
     isHighPriorityHighlighted,
     isFocusEffectActive,
+    isAiTypewriting,
     priority,
     language,
     t,
@@ -2360,6 +2384,7 @@ const HabitCard = memo(({
     handleToggleTask: (h: Task) => void;
     isHighPriorityHighlighted: boolean;
     isFocusEffectActive: boolean;
+    isAiTypewriting?: boolean;
     priority: "High" | "Medium" | "Low";
     language: string;
     t: any;
@@ -2485,7 +2510,7 @@ const HabitCard = memo(({
                                             onEditHabit(habit)
                                         }}
                                     >
-                                        {habit.title}
+                                        <TypewriterText text={habit.title} active={!!isAiTypewriting} />
                                     </div>
                                 </div>
                                 <div className={`text-xs flex flex-wrap items-center gap-2 mt-1 ${habit.habitType === 'bad' && !displayCompleted ? 'text-white/80' : 'text-muted-foreground'}`}>
@@ -2592,6 +2617,7 @@ const HabitCard = memo(({
     prev.language === next.language &&
     prev.isHighPriorityHighlighted === next.isHighPriorityHighlighted &&
     prev.isFocusEffectActive === next.isFocusEffectActive &&
+    prev.isAiTypewriting === next.isAiTypewriting &&
     prev.priority === next.priority &&
     prev.handleToggleTask === next.handleToggleTask &&
     prev.t === next.t &&

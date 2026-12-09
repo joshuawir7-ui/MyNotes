@@ -1,0 +1,719 @@
+"use client"
+
+import React, { useState, useRef, useEffect } from "react"
+import { useTheme } from "next-themes"
+import { motion, AnimatePresence } from "framer-motion"
+import { useStore } from "@/lib/store"
+import { lt } from "@/lib/i18n-inline"
+import { Sparkles, X, Settings2, Send, Paperclip, Trash2, CheckCircle2, Eye, EyeOff, Loader2, FileText, RefreshCw } from "lucide-react"
+import {
+    AI_PROVIDER_PRESETS,
+    type AIConfig,
+    type AIProviderId,
+    type ChatTurn,
+    type PendingAttachment,
+    type RemoteModelOption,
+    loadAIConfig,
+    saveAIConfig,
+    fetchAvailableModels,
+    runAIAssistantTurn,
+} from "@/lib/ai-assistant"
+
+const QUICK_PROMPTS = [
+    "Revisa mis hábitos y ordénalos por prioridad (alta, media, baja)",
+    "Revisa mis notas recientes y dame un resumen",
+    "¿Cómo va mi balance y el progreso de mis metas?",
+]
+
+// Fondo oscuro -> para Modo Claro (botón negro)
+const AI_LIGHT_MODE_GIFS = [
+    "/images/ai-gifs/Gemini_Generated_Gif_1jsy0v1jsy0v1jsy.gif",
+    "/images/ai-gifs/Gemini_Generated_Gif_30xsu530xsu530xs.gif",
+    "/images/ai-gifs/Gemini_Generated_Gif_f480lvf480lvf480.gif",
+    "/images/ai-gifs/Gemini_Generated_Gif_ho09bmho09bmho09.gif",
+    "/images/ai-gifs/Gemini_Generated_Gif_iiv6s6iiv6s6iiv6.gif",
+    "/images/ai-gifs/Gemini_Generated_Gif_rxze6urxze6urxze.gif",
+]
+
+// Fondo claro -> para Modo Oscuro (botón blanco)
+const AI_DARK_MODE_GIFS = [
+    "/images/ai-gifs/Gemini_Generated_Gif_a49fuqa49fuqa49f.gif",
+    "/images/ai-gifs/Gemini_Generated_Gif_a5f4hta5f4hta5f4.gif",
+    "/images/ai-gifs/Gemini_Generated_Gif_lnmq43lnmq43lnmq.gif",
+    "/images/ai-gifs/Gemini_Generated_Gif_s30phvs30phvs30p.gif",
+    "/images/ai-gifs/Gemini_Generated_Gif_xz1ys6xz1ys6xz1y.gif",
+    "/images/ai-gifs/Gemini_Generated_Gif_z87kobz87kobz87k.gif",
+]
+
+function renderFormattedText(text: string): React.ReactNode {
+    const lines = (text || "").split("\n")
+    return lines.map((line, lineIdx) => {
+        // Parse **bold**, *italic*, `code` cleanly without leaving raw asterisks
+        const tokens = line.split(/(\*\*[^*]+\*\*|\*[^*]+\*|`[^`]+`)/g)
+        const renderedTokens = tokens.map((tok, i) => {
+            if (tok.startsWith("**") && tok.endsWith("**") && tok.length > 4) {
+                return <strong key={i} className="font-bold">{tok.slice(2, -2)}</strong>
+            }
+            if (tok.startsWith("*") && tok.endsWith("*") && tok.length > 2) {
+                return <em key={i} className="italic">{tok.slice(1, -1)}</em>
+            }
+            if (tok.startsWith("`") && tok.endsWith("`") && tok.length > 2) {
+                return <span key={i} className="px-1 py-0.5 rounded bg-black/5 dark:bg-white/10 font-sans text-[12px]">{tok.slice(1, -1)}</span>
+            }
+            // Strip any stray unmatched **
+            return tok.replace(/\*\*/g, "")
+        })
+        return (
+            <React.Fragment key={lineIdx}>
+                {renderedTokens}
+                {lineIdx < lines.length - 1 && <br />}
+            </React.Fragment>
+        )
+    })
+}
+
+export function AiAssistantPanel() {
+    const { resolvedTheme } = useTheme()
+    const isDarkTheme = resolvedTheme === "dark"
+    const activeGifList = isDarkTheme ? AI_DARK_MODE_GIFS : AI_LIGHT_MODE_GIFS
+    const tourCompleted = useStore((s) => s.tourCompleted)
+    const tourStep = useStore((s) => s.tourStep)
+    const isHydrated = useStore((s) => s.isHydrated)
+    const language = useStore((s) => s.language) || "es"
+
+    const [isOpen, setIsOpen] = useState(false)
+    const [showPromoBubble, setShowPromoBubble] = useState(false)
+    const [showSettings, setShowSettings] = useState(false)
+    const [config, setConfig] = useState<AIConfig>(() => loadAIConfig())
+    const [showKey, setShowKey] = useState(false)
+    const [messages, setMessages] = useState<ChatTurn[]>([])
+    const [input, setInput] = useState("")
+    const [attachments, setAttachments] = useState<PendingAttachment[]>([])
+    const [isLoading, setIsLoading] = useState(false)
+    const [remoteModels, setRemoteModels] = useState<RemoteModelOption[]>([])
+    const [loadingModels, setLoadingModels] = useState(false)
+    const [isShowcasing, setIsShowcasing] = useState(false)
+    const [activeGifIdx, setActiveGifIdx] = useState<number | null>(null)
+    const gifCycleCursorRef = useRef(0)
+
+    useEffect(() => {
+        if (!isHydrated || !tourCompleted || tourStep !== null || config.enabled === false) return
+        if (isOpen) {
+            if (showPromoBubble) {
+                setShowPromoBubble(false)
+                try { localStorage.setItem("mynotes_ai_promo_shown", "1") } catch {}
+            }
+            return
+        }
+        try {
+            if (localStorage.getItem("mynotes_ai_promo_shown") === "1") return
+        } catch {}
+
+        const showTimer = setTimeout(() => {
+            setShowPromoBubble(true)
+            try { localStorage.setItem("mynotes_ai_promo_shown", "1") } catch {}
+        }, 900)
+        const hideTimer = setTimeout(() => {
+            setShowPromoBubble(false)
+        }, 9000)
+
+        return () => {
+            clearTimeout(showTimer)
+            clearTimeout(hideTimer)
+        }
+    }, [isHydrated, tourCompleted, tourStep, config.enabled, isOpen])
+
+    useEffect(() => {
+        if (isOpen) {
+            setActiveGifIdx(null)
+            return
+        }
+        let hideTimer: ReturnType<typeof setTimeout> | null = null
+        // Spiral predominates (~8s), then shows one illustrative GIF for ~3.8s
+        const interval = setInterval(() => {
+            const nextIdx = gifCycleCursorRef.current % activeGifList.length
+            gifCycleCursorRef.current += 1
+            setActiveGifIdx(nextIdx)
+            hideTimer = setTimeout(() => {
+                setActiveGifIdx(null)
+            }, 3800)
+        }, 11500)
+
+        return () => {
+            clearInterval(interval)
+            if (hideTimer) clearTimeout(hideTimer)
+        }
+    }, [isOpen, activeGifList.length])
+
+    const fileInputRef = useRef<HTMLInputElement>(null)
+    const scrollRef = useRef<HTMLDivElement>(null)
+
+    useEffect(() => {
+        setConfig(loadAIConfig())
+        const onCfgChange = () => setConfig(loadAIConfig())
+        window.addEventListener("mynotes:ai-config-changed", onCfgChange)
+        return () => window.removeEventListener("mynotes:ai-config-changed", onCfgChange)
+    }, [])
+
+    useEffect(() => {
+        if (scrollRef.current) {
+            scrollRef.current.scrollTop = scrollRef.current.scrollHeight
+        }
+    }, [messages, isLoading, isOpen])
+
+    const loadModelsForActiveProvider = async (cfg: AIConfig) => {
+        setLoadingModels(true)
+        try {
+            const list = await fetchAvailableModels(cfg.provider, cfg.apiKey, cfg.customEndpoint)
+            setRemoteModels(list)
+        } finally {
+            setLoadingModels(false)
+        }
+    }
+
+    useEffect(() => {
+        if (isOpen && showSettings) {
+            loadModelsForActiveProvider(config)
+        }
+    }, [isOpen, showSettings, config.provider])
+
+    const handleProviderChange = (provider: AIProviderId) => {
+        const savedKey = config.apiKeys?.[provider] || ""
+        const savedModel = config.models?.[provider] || AI_PROVIDER_PRESETS[provider].defaultModel
+        const next: AIConfig = {
+            ...config,
+            provider,
+            apiKey: savedKey,
+            model: savedModel,
+        }
+        setConfig(next)
+        saveAIConfig(next)
+    }
+
+    const handleApiKeyChange = (apiKey: string) => {
+        const next: AIConfig = {
+            ...config,
+            apiKey,
+            apiKeys: {
+                ...(config.apiKeys || {}),
+                [config.provider]: apiKey,
+            },
+        }
+        setConfig(next)
+        saveAIConfig(next)
+    }
+
+    const handleModelChange = (model: string) => {
+        const next: AIConfig = {
+            ...config,
+            model,
+            models: {
+                ...(config.models || {}),
+                [config.provider]: model,
+            },
+        }
+        setConfig(next)
+        saveAIConfig(next)
+    }
+
+    const handleEndpointChange = (customEndpoint: string) => {
+        const next: AIConfig = { ...config, customEndpoint }
+        setConfig(next)
+        saveAIConfig(next)
+    }
+
+    const handleFileSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
+        const files = Array.from(e.target.files || [])
+        if (files.length === 0) return
+
+        const loaded: PendingAttachment[] = []
+        for (const file of files.slice(0, 4)) {
+            const dataUrl = await new Promise<string>((resolve) => {
+                const reader = new FileReader()
+                reader.onload = () => resolve(String(reader.result || ""))
+                reader.onerror = () => resolve("")
+                reader.readAsDataURL(file)
+            })
+            if (dataUrl) {
+                loaded.push({
+                    name: file.name,
+                    mimeType: file.type || "application/octet-stream",
+                    dataUrl,
+                    isImage: file.type.startsWith("image/"),
+                })
+            }
+        }
+        setAttachments((prev) => [...prev, ...loaded].slice(0, 4))
+        e.target.value = ""
+    }
+
+    const handleSend = async (overrideText?: string) => {
+        const text = (overrideText ?? input).trim()
+        if ((!text && attachments.length === 0) || isLoading) return
+
+        if (!config.apiKey.trim()) {
+            setShowSettings(true)
+        }
+
+        const userTurn: ChatTurn = {
+            id: `u_${Date.now()}`,
+            role: "user",
+            content: text || "Revisa estos archivos adjuntos.",
+            attachments: attachments.map((a) => ({
+                name: a.name,
+                isImage: a.isImage,
+                previewUrl: a.isImage ? a.dataUrl : undefined,
+            })),
+        }
+
+        const currentAttachments = [...attachments]
+        const prevHistory = [...messages]
+
+        setMessages((prev) => [...prev, userTurn])
+        if (!overrideText) setInput("")
+        setAttachments([])
+        setIsLoading(true)
+
+        try {
+            const result = await runAIAssistantTurn({
+                config,
+                history: prevHistory,
+                userText: userTurn.content,
+                attachments: currentAttachments,
+            })
+
+            setMessages((prev) => [
+                ...prev,
+                {
+                    id: `a_${Date.now()}`,
+                    role: "assistant",
+                    content: result.reply,
+                    actions: result.actions,
+                },
+            ])
+
+            if (result.pendingCommits.length > 0) {
+                setIsShowcasing(true)
+                setTimeout(() => {
+                    result.pendingCommits.forEach((commitFn) => commitFn())
+                    setTimeout(() => {
+                        window.dispatchEvent(new CustomEvent("mynotes:ai-choreography", { detail: result.choreoMeta }))
+                    }, 40)
+                }, 380)
+                setTimeout(() => {
+                    setIsShowcasing(false)
+                }, 2350)
+            }
+        } catch (err: any) {
+            setMessages((prev) => [
+                ...prev,
+                {
+                    id: `e_${Date.now()}`,
+                    role: "assistant",
+                    content: err?.message || "No pude conectar con el proveedor de IA.",
+                    error: true,
+                },
+            ])
+        } finally {
+            setIsLoading(false)
+        }
+    }
+
+    const activePreset = AI_PROVIDER_PRESETS[config.provider]
+    const isMobileExpanded = showSettings || messages.length > 0
+
+    if (config.enabled === false) {
+        return null
+    }
+
+    return (
+        <>
+            {/* Floating AI Trigger Button */}
+            <div className="fixed bottom-[calc(86px+var(--app-inset-bottom,0px))] right-4 md:bottom-6 md:right-6 z-[115] flex items-center gap-3">
+                <AnimatePresence>
+                    {showPromoBubble && !isOpen && (
+                        <motion.button
+                            type="button"
+                            initial={{ opacity: 0, x: 12, scale: 0.94 }}
+                            animate={{ opacity: 1, x: 0, scale: 1 }}
+                            exit={{ opacity: 0, x: 8, scale: 0.94 }}
+                            transition={{ duration: 0.3, ease: [0.22, 1, 0.36, 1] }}
+                            onClick={() => {
+                                setShowPromoBubble(false)
+                                setIsOpen(true)
+                            }}
+                            className="relative flex items-center bg-black dark:bg-white text-white dark:text-black px-5 py-2.5 rounded-xl shadow-xl text-xs sm:text-sm font-medium whitespace-nowrap cursor-pointer"
+                        >
+                            <span>{lt(language, "Prueba la IA de MyNotes!", "Try MyNotes AI!")}</span>
+                            <span
+                                aria-hidden="true"
+                                className="absolute -right-2 top-1/2 -translate-y-1/2 w-0 h-0 border-y-[6px] border-y-transparent border-l-[9px] border-l-black dark:border-l-white"
+                            />
+                        </motion.button>
+                    )}
+                </AnimatePresence>
+                <button
+                    type="button"
+                    onClick={() => {
+                        setShowPromoBubble(false)
+                        setIsOpen((v) => !v)
+                    }}
+                    className="relative w-12 h-12 rounded-full bg-black dark:bg-white shadow-lg border border-black/15 dark:border-white/20 overflow-hidden flex items-center justify-center hover:scale-105 active:scale-95 transition-transform cursor-pointer p-0"
+                    title="Asistente IA de MyNotes"
+                    aria-label="Abrir Asistente IA"
+                >
+                    <AnimatePresence mode="wait">
+                        {!isOpen && activeGifIdx !== null ? (
+                            <motion.img
+                                key={`gif-${isDarkTheme ? "dark" : "light"}-${activeGifIdx}`}
+                                src={activeGifList[activeGifIdx % activeGifList.length]}
+                                alt="MyNotes IA"
+                                initial={{ opacity: 0, scale: 0.88 }}
+                                animate={{ opacity: 1, scale: 1 }}
+                                exit={{ opacity: 0, scale: 0.88 }}
+                                transition={{ duration: 0.25 }}
+                                className="w-full h-full object-cover"
+                            />
+                        ) : (
+                            <motion.img
+                                key="spiral-avatar"
+                                src="/images/ai-avatar.jpg"
+                                alt="MyNotes IA"
+                                initial={{ opacity: 0, scale: 0.85 }}
+                                animate={{ opacity: 1, scale: 0.86 }}
+                                exit={{ opacity: 0, scale: 0.85 }}
+                                transition={{ duration: 0.25 }}
+                                className="w-full h-full object-cover dark:invert"
+                            />
+                        )}
+                    </AnimatePresence>
+                </button>
+            </div>
+
+            {isOpen && (
+                <div
+                    className={`fixed inset-0 z-[125] flex items-end md:items-stretch justify-center md:justify-end p-0 transition-all duration-500 ease-out bg-transparent ${
+                        isShowcasing ? "pointer-events-none" : ""
+                    }`}
+                    onClick={() => !isShowcasing && setIsOpen(false)}
+                >
+                    {isShowcasing && (
+                        <div className="fixed bottom-[calc(86px+var(--app-inset-bottom,0px))] right-4 md:bottom-6 md:right-6 z-[130] px-3.5 py-2 rounded-full bg-zinc-900/90 dark:bg-white/95 text-white dark:text-zinc-900 text-xs font-semibold shadow-xl flex items-center gap-2 animate-pulse">
+                            <span className="w-4 h-4 rounded-full bg-black dark:bg-white p-0 flex items-center justify-center overflow-hidden">
+                                <img src="/images/ai-avatar.jpg" alt="" className="w-full h-full object-cover dark:invert" />
+                            </span>
+                            Aplicando cambios...
+                        </div>
+                    )}
+                    <div
+                        className={`w-full md:w-[420px] ${isMobileExpanded ? "h-[86dvh]" : "h-[65dvh]"} md:h-dvh max-h-[100dvh] bg-white dark:bg-[#141416] text-zinc-900 dark:text-zinc-100 rounded-t-[28px] md:rounded-none md:rounded-l-[24px] shadow-2xl border border-zinc-200 dark:border-zinc-800 md:border-r-0 flex flex-col overflow-hidden transition-all duration-350 ease-out ${
+                            isShowcasing
+                                ? "opacity-0 translate-y-full md:translate-y-0 md:translate-x-full pointer-events-none"
+                                : "opacity-100 translate-y-0 md:translate-x-0"
+                        }`}
+                        onClick={(e) => e.stopPropagation()}
+                    >
+                        {/* Header */}
+                        <div className="shrink-0 px-4 py-3.5 flex items-center justify-between gap-2">
+                            <div className="flex items-center gap-2.5 min-w-0">
+                                <div className="w-8 h-8 rounded-full bg-black dark:bg-white overflow-hidden border border-black/15 dark:border-white/20 flex items-center justify-center shrink-0 p-0">
+                                    <img src="/images/ai-avatar.jpg" alt="MyNotes IA" className="w-full h-full object-cover dark:invert" />
+                                </div>
+                                <div className="min-w-0">
+                                    <div className="text-sm font-bold leading-tight">MyNotes IA</div>
+                                    <div className="text-[11px] text-zinc-500 dark:text-zinc-400 truncate">
+                                        {activePreset.name} · {config.model || "sin modelo"}
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div className="flex items-center gap-1">
+                                <button
+                                    type="button"
+                                    onClick={() => setShowSettings((v) => !v)}
+                                    className={`p-2 rounded-full transition-colors cursor-pointer ${showSettings ? "bg-zinc-200 dark:bg-zinc-800" : "hover:bg-zinc-100 dark:hover:bg-zinc-800"}`}
+                                    title="Configurar proveedor de IA"
+                                >
+                                    <Settings2 className="w-4 h-4" />
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={() => setMessages([])}
+                                    className="p-2 rounded-full hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
+                                    title="Limpiar chat"
+                                >
+                                    <Trash2 className="w-4 h-4" />
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={() => setIsOpen(false)}
+                                    className="p-2 rounded-full hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
+                                    title="Cerrar"
+                                >
+                                    <X className="w-4 h-4" />
+                                </button>
+                            </div>
+                        </div>
+
+                        {/* Settings Panel */}
+                        {showSettings && (
+                            <div className="p-4 border-b border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900/60 space-y-3 text-xs">
+                                <div>
+                                    <div className="font-semibold mb-1.5 text-zinc-700 dark:text-zinc-300">Proveedor de IA</div>
+                                    <div className="flex flex-wrap gap-1.5">
+                                        {(Object.keys(AI_PROVIDER_PRESETS) as AIProviderId[]).map((pid) => (
+                                            <button
+                                                key={pid}
+                                                type="button"
+                                                onClick={() => handleProviderChange(pid)}
+                                                className={`px-2.5 py-1.5 rounded-full font-medium border transition-colors cursor-pointer ${
+                                                    config.provider === pid
+                                                        ? "bg-zinc-900 text-white border-zinc-900 dark:bg-white dark:text-zinc-900 dark:border-white"
+                                                        : "bg-white dark:bg-zinc-800 border-zinc-200 dark:border-zinc-700 hover:bg-zinc-100 dark:hover:bg-zinc-700"
+                                                }`}
+                                            >
+                                                {AI_PROVIDER_PRESETS[pid].name}
+                                            </button>
+                                        ))}
+                                    </div>
+                                </div>
+
+                                {config.provider === "custom" && (
+                                    <div>
+                                        <label className="block font-semibold mb-1 text-zinc-700 dark:text-zinc-300">URL del Endpoint (Chat Completions)</label>
+                                        <input
+                                            type="url"
+                                            value={config.customEndpoint}
+                                            onChange={(e) => handleEndpointChange(e.target.value)}
+                                            placeholder="https://tu-endpoint.com/v1/chat/completions"
+                                            className="w-full px-3 py-2 rounded-xl bg-white dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 outline-none"
+                                        />
+                                    </div>
+                                )}
+
+                                <div>
+                                    <label className="block font-semibold mb-1 text-zinc-700 dark:text-zinc-300">API Key ({activePreset.name})</label>
+                                    <div className="relative">
+                                        <input
+                                            type={showKey ? "text" : "password"}
+                                            value={config.apiKey}
+                                            onChange={(e) => handleApiKeyChange(e.target.value)}
+                                            placeholder={activePreset.placeholderKey}
+                                            className="w-full pl-3 pr-8 py-2 rounded-xl bg-white dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 outline-none"
+                                        />
+                                        <button
+                                            type="button"
+                                            onClick={() => setShowKey((v) => !v)}
+                                            className="absolute right-2.5 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-zinc-600 cursor-pointer"
+                                        >
+                                            {showKey ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                                        </button>
+                                    </div>
+                                </div>
+
+                                <div className="space-y-1.5">
+                                    <div className="flex items-center justify-between">
+                                        <label className="font-semibold text-zinc-700 dark:text-zinc-300">Modelo</label>
+                                        <button
+                                            type="button"
+                                            onClick={() => loadModelsForActiveProvider(config)}
+                                            className="inline-flex items-center gap-1 text-[11px] text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200 cursor-pointer"
+                                            title="Recargar modelos disponibles"
+                                        >
+                                            <RefreshCw className={`w-3 h-3 ${loadingModels ? "animate-spin" : ""}`} />
+                                            {loadingModels ? "Cargando..." : "Ver modelos activos"}
+                                        </button>
+                                    </div>
+
+                                    {remoteModels.length > 0 && (
+                                        <select
+                                            value={remoteModels.some((m) => m.id === config.model) ? config.model : ""}
+                                            onChange={(e) => {
+                                                if (e.target.value) handleModelChange(e.target.value)
+                                            }}
+                                            className="w-full px-3 py-2 rounded-xl bg-white dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 outline-none"
+                                        >
+                                            <option value="">Elegir de la lista de modelos disponibles...</option>
+                                            {remoteModels.map((m) => (
+                                                <option key={m.id} value={m.id}>
+                                                    {m.label}
+                                                </option>
+                                            ))}
+                                        </select>
+                                    )}
+
+                                    <input
+                                        type="text"
+                                        value={config.model}
+                                        onChange={(e) => handleModelChange(e.target.value)}
+                                        placeholder={activePreset.defaultModel || "nombre-del-modelo"}
+                                        className="w-full px-3 py-2 rounded-xl bg-white dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 outline-none"
+                                    />
+                                </div>
+
+                                <div className="flex items-center justify-between pt-1">
+                                    <span className="text-[11px] text-zinc-500">Cada proveedor guarda su propia API Key localmente.</span>
+                                    <button
+                                        type="button"
+                                        onClick={() => setShowSettings(false)}
+                                        className="px-3.5 py-1.5 rounded-full bg-zinc-900 dark:bg-white text-white dark:text-zinc-900 font-semibold cursor-pointer"
+                                    >
+                                        Listo
+                                    </button>
+                                </div>
+                            </div>
+                        )}
+
+                        {/* Chat Messages */}
+                        <div ref={scrollRef} className="flex-1 min-h-0 overflow-y-auto p-4 space-y-3">
+                            {messages.length === 0 ? (
+                                <div className="h-full flex flex-col justify-center items-center text-center px-3 space-y-4">
+                                    <div className="space-y-1">
+                                        <p className="text-sm font-semibold">¿Qué quieres organizar hoy?</p>
+                                        <p className="text-xs text-zinc-500 dark:text-zinc-400">
+                                            Puedo crear y priorizar hábitos, revisar u organizar notas, adjuntar imágenes/archivos y consultar tu balance o metas.
+                                        </p>
+                                    </div>
+                                    {!config.apiKey.trim() && (
+                                        <button
+                                            type="button"
+                                            onClick={() => setShowSettings(true)}
+                                            className="px-3.5 py-2 rounded-full text-xs font-semibold bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30 cursor-pointer"
+                                        >
+                                            Configurar API Key ({activePreset.name})
+                                        </button>
+                                    )}
+                                    <div className="w-full space-y-2 pt-1">
+                                        {QUICK_PROMPTS.map((q) => (
+                                            <button
+                                                key={q}
+                                                type="button"
+                                                onClick={() => handleSend(q)}
+                                                className="w-full text-left px-3.5 py-2.5 rounded-2xl text-xs bg-zinc-100/80 dark:bg-zinc-800/70 hover:bg-zinc-200/70 dark:hover:bg-zinc-800 border border-zinc-200/70 dark:border-zinc-700/60 transition-colors cursor-pointer"
+                                            >
+                                                {q}
+                                            </button>
+                                        ))}
+                                    </div>
+                                </div>
+                            ) : (
+                                messages.map((m) => (
+                                    <div key={m.id} className={`flex flex-col ${m.role === "user" ? "items-end" : "items-start"}`}>
+                                        {m.attachments && m.attachments.length > 0 && (
+                                            <div className="flex flex-wrap gap-1.5 mb-1 max-w-[85%]">
+                                                {m.attachments.map((att, idx) =>
+                                                    att.isImage && att.previewUrl ? (
+                                                        <img key={idx} src={att.previewUrl} alt={att.name} className="w-16 h-16 object-cover rounded-xl border border-zinc-200 dark:border-zinc-700" />
+                                                    ) : (
+                                                        <span key={idx} className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-zinc-100 dark:bg-zinc-800 text-[11px]">
+                                                            <FileText className="w-3 h-3" /> {att.name}
+                                                        </span>
+                                                    )
+                                                )}
+                                            </div>
+                                        )}
+
+                                        {m.actions && m.actions.length > 0 && (
+                                            <div className="flex flex-wrap gap-1 mb-1.5 max-w-[90%]">
+                                                {m.actions.map((act, idx) => (
+                                                    <span
+                                                        key={idx}
+                                                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-500/12 text-emerald-700 dark:text-emerald-300 border border-emerald-500/25 text-[11px] font-medium"
+                                                    >
+                                                        <CheckCircle2 className="w-3 h-3 shrink-0" />
+                                                        {act}
+                                                    </span>
+                                                ))}
+                                            </div>
+                                        )}
+
+                                        <div
+                                            className={`max-w-[85%] px-3.5 py-2.5 rounded-2xl text-[13px] leading-relaxed ${
+                                                m.role === "user"
+                                                    ? "bg-zinc-900 text-white dark:bg-white dark:text-zinc-900 rounded-br-sm"
+                                                    : m.error
+                                                    ? "bg-red-500/10 text-red-700 dark:text-red-300 border border-red-500/25 rounded-bl-sm"
+                                                    : "bg-zinc-100 dark:bg-zinc-800/90 text-zinc-900 dark:text-zinc-100 rounded-bl-sm"
+                                            }`}
+                                        >
+                                            {m.role === "assistant" && !m.error ? renderFormattedText(m.content) : m.content}
+                                        </div>
+                                    </div>
+                                ))
+                            )}
+
+                            {isLoading && (
+                                <div className="flex items-center gap-2 text-xs text-zinc-500 dark:text-zinc-400 px-1">
+                                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                    Pensando y ejecutando acciones...
+                                </div>
+                            )}
+                        </div>
+
+                        {/* Attachment Preview Strip */}
+                        {attachments.length > 0 && (
+                            <div className="px-3 pt-2 flex flex-wrap gap-1.5 border-t border-zinc-200/70 dark:border-zinc-800">
+                                {attachments.map((att, idx) => (
+                                    <div key={idx} className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-zinc-100 dark:bg-zinc-800 text-xs">
+                                        <span className="truncate max-w-[140px]">{att.name}</span>
+                                        <button
+                                            type="button"
+                                            onClick={() => setAttachments((prev) => prev.filter((_, i) => i !== idx))}
+                                            className="text-zinc-400 hover:text-red-500 cursor-pointer"
+                                        >
+                                            ×
+                                        </button>
+                                    </div>
+                                ))}
+                            </div>
+                        )}
+
+                        {/* Input Bar */}
+                        <div className="shrink-0 p-3 pb-[calc(12px+env(safe-area-inset-bottom,0px))] border-t border-zinc-200/80 dark:border-zinc-800 flex items-end gap-2">
+                            <input
+                                ref={fileInputRef}
+                                type="file"
+                                multiple
+                                accept="image/*,.pdf,.doc,.docx,.xls,.xlsx,.txt"
+                                className="hidden"
+                                onChange={handleFileSelect}
+                            />
+                            <button
+                                type="button"
+                                onClick={() => fileInputRef.current?.click()}
+                                className="p-2.5 rounded-full hover:bg-zinc-100 dark:hover:bg-zinc-800 text-zinc-500 dark:text-zinc-400 shrink-0 cursor-pointer"
+                                title="Adjuntar imagen o archivo"
+                            >
+                                <Paperclip className="w-4 h-4" />
+                            </button>
+
+                            <textarea
+                                value={input}
+                                onChange={(e) => setInput(e.target.value)}
+                                onKeyDown={(e) => {
+                                    if (e.key === "Enter" && !e.shiftKey) {
+                                        e.preventDefault()
+                                        handleSend()
+                                    }
+                                }}
+                                placeholder="Escribe una instrucción para la IA..."
+                                rows={1}
+                                className="flex-1 resize-none max-h-28 px-3 py-2 rounded-2xl bg-zinc-100 dark:bg-zinc-800/90 text-sm outline-none"
+                            />
+
+                            <button
+                                type="button"
+                                onClick={() => handleSend()}
+                                disabled={isLoading || (!input.trim() && attachments.length === 0)}
+                                className="p-2.5 rounded-full bg-zinc-900 dark:bg-white text-white dark:text-zinc-900 disabled:opacity-40 shrink-0 cursor-pointer"
+                                title="Enviar"
+                            >
+                                <Send className="w-4 h-4" />
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            )}
+        </>
+    )
+}

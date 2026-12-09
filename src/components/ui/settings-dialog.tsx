@@ -3,7 +3,7 @@
 import { useState, useEffect, useRef } from "react"
 import { createPortal } from "react-dom"
 import { motion, AnimatePresence, Variants } from "framer-motion"
-import { Settings, Bell, X, Download, Upload, Zap, Cloud, LogOut, RefreshCw, Loader2, Sparkles, Type, Plus, Trash2, FolderPlus, Gauge, Code, ExternalLink, Smartphone, ShieldCheck, ShieldAlert, ChevronDown, ChevronUp, CircleHelp, Layers, Crosshair } from "lucide-react"
+import { Settings, Bell, X, Download, Upload, Zap, Cloud, LogOut, RefreshCw, Loader2, Sparkles, Type, Plus, Trash2, FolderPlus, Gauge, Code, ExternalLink, Smartphone, ShieldCheck, ShieldAlert, ChevronDown, ChevronUp, CircleHelp, Layers, Crosshair, Eye, EyeOff } from "lucide-react"
 import { useStore, readAllNotesFromDisk, readAllTasksFromDisk, markCloudSyncDirty, readAutoBackup2DaysFromDisk, applyBackupDataToStore, AUTO_BACKUP_2DAYS_FILENAME } from "@/lib/store"
 import { translations } from "@/lib/translations"
 import { ModeToggle } from "@/components/ui/mode-toggle"
@@ -40,6 +40,238 @@ import {
 } from "@/lib/perf-tier"
 import { CPU_FACTOR_CAP_LOW, CPU_FACTOR_CAP_MEDIUM } from "@/lib/perf-tier.config"
 import { login as loginWebGoogle, logout as logoutWebGoogle, isWebReauthRequired } from "@/lib/web-auth"
+import {
+    AI_PROVIDER_PRESETS,
+    type AIConfig,
+    type AIProviderId,
+    type RemoteModelOption,
+    loadAIConfig,
+    saveAIConfig,
+    fetchAvailableModels,
+} from "@/lib/ai-assistant"
+
+function AISettingsSection({ language }: { language: string }) {
+    const [config, setConfig] = useState<AIConfig>(() => loadAIConfig())
+    const [showKey, setShowKey] = useState(false)
+    const [expanded, setExpanded] = useState(false)
+    const [remoteModels, setRemoteModels] = useState<RemoteModelOption[]>([])
+    const [loadingModels, setLoadingModels] = useState(false)
+
+    useEffect(() => {
+        const sync = () => setConfig(loadAIConfig())
+        window.addEventListener("mynotes:ai-config-changed", sync)
+        return () => window.removeEventListener("mynotes:ai-config-changed", sync)
+    }, [])
+
+    const loadModels = async (cfg: AIConfig) => {
+        setLoadingModels(true)
+        try {
+            const list = await fetchAvailableModels(cfg.provider, cfg.apiKey, cfg.customEndpoint)
+            setRemoteModels(list)
+        } finally {
+            setLoadingModels(false)
+        }
+    }
+
+    useEffect(() => {
+        if (expanded) {
+            loadModels(config)
+        }
+    }, [expanded, config.provider])
+
+    const isEnabled = config.enabled !== false
+    const activePreset = AI_PROVIDER_PRESETS[config.provider]
+
+    const toggleEnabled = () => {
+        const next: AIConfig = { ...config, enabled: !isEnabled }
+        setConfig(next)
+        saveAIConfig(next)
+    }
+
+    const handleProviderChange = (provider: AIProviderId) => {
+        const next: AIConfig = {
+            ...config,
+            provider,
+            apiKey: config.apiKeys?.[provider] || "",
+            model: config.models?.[provider] || AI_PROVIDER_PRESETS[provider].defaultModel,
+        }
+        setConfig(next)
+        saveAIConfig(next)
+    }
+
+    const handleApiKeyChange = (apiKey: string) => {
+        const next: AIConfig = {
+            ...config,
+            apiKey,
+            apiKeys: { ...(config.apiKeys || {}), [config.provider]: apiKey },
+        }
+        setConfig(next)
+        saveAIConfig(next)
+    }
+
+    const handleModelChange = (model: string) => {
+        const next: AIConfig = {
+            ...config,
+            model,
+            models: { ...(config.models || {}), [config.provider]: model },
+        }
+        setConfig(next)
+        saveAIConfig(next)
+    }
+
+    const handleEndpointChange = (customEndpoint: string) => {
+        const next: AIConfig = { ...config, customEndpoint }
+        setConfig(next)
+        saveAIConfig(next)
+    }
+
+    return (
+        <div className="space-y-3">
+            {/* Enable / Disable AI Bubble Switch */}
+            <div
+                onClick={toggleEnabled}
+                className="flex items-center justify-between p-4 glass-card rounded-2xl cursor-pointer hover:bg-black/10 dark:hover:bg-white/10 transition-all duration-300"
+            >
+                <div className="flex items-center gap-3">
+                    <div className={`shrink-0 transition-colors duration-300 ${isEnabled ? "text-black dark:text-white" : "text-zinc-500 dark:text-zinc-400"}`}>
+                        <Sparkles className="w-5 h-5" />
+                    </div>
+                    <div>
+                        <p className="font-bold text-sm">{lt(language, "Asistente de Inteligencia Artificial", "AI Assistant")}</p>
+                        <p className="text-xs text-muted-foreground">
+                            {lt(language, "Muestra u oculta el botón flotante de IA", "Show or hide the floating AI button")}
+                        </p>
+                    </div>
+                </div>
+
+                <button
+                    type="button"
+                    tabIndex={-1}
+                    className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors duration-300 pointer-events-none ${
+                        isEnabled ? "bg-black dark:bg-white" : "bg-zinc-300 dark:bg-zinc-700"
+                    }`}
+                >
+                    <span
+                        className={`inline-block h-4 w-4 transform rounded-full ${
+                            isEnabled ? "bg-white dark:bg-zinc-900 translate-x-6" : "bg-white translate-x-1"
+                        } transition-transform duration-300`}
+                    />
+                </button>
+            </div>
+
+            {/* Provider & API Key Configuration Accordion */}
+            <div className="glass-card rounded-2xl overflow-hidden">
+                <button
+                    type="button"
+                    onClick={() => setExpanded((v) => !v)}
+                    className="w-full flex items-center justify-between p-4 text-left hover:bg-black/5 dark:hover:bg-white/5 transition-colors cursor-pointer"
+                >
+                    <div>
+                        <p className="font-bold text-sm">{lt(language, "Configurar proveedor de IA", "Configure AI provider")}</p>
+                        <p className="text-xs text-muted-foreground">
+                            {activePreset.name} · {config.model || lt(language, "sin modelo", "no model")}
+                        </p>
+                    </div>
+                    {expanded ? <ChevronUp className="w-4 h-4 text-muted-foreground" /> : <ChevronDown className="w-4 h-4 text-muted-foreground" />}
+                </button>
+
+                {expanded && (
+                    <div className="px-4 pb-4 pt-1 space-y-3 text-xs border-t border-black/5 dark:border-white/5">
+                        <div>
+                            <p className="font-semibold mb-1.5 text-zinc-700 dark:text-zinc-300">{lt(language, "Proveedor", "Provider")}</p>
+                            <div className="flex flex-wrap gap-1.5">
+                                {(Object.keys(AI_PROVIDER_PRESETS) as AIProviderId[]).map((pid) => (
+                                    <button
+                                        key={pid}
+                                        type="button"
+                                        onClick={() => handleProviderChange(pid)}
+                                        className={`px-2.5 py-1.5 rounded-full font-medium border transition-colors cursor-pointer ${
+                                            config.provider === pid
+                                                ? "bg-black text-white border-black dark:bg-white dark:text-black dark:border-white"
+                                                : "bg-transparent border-black/15 dark:border-white/15 hover:bg-black/5 dark:hover:bg-white/5"
+                                        }`}
+                                    >
+                                        {AI_PROVIDER_PRESETS[pid].name}
+                                    </button>
+                                ))}
+                            </div>
+                        </div>
+
+                        {config.provider === "custom" && (
+                            <div>
+                                <label className="block font-semibold mb-1 text-zinc-700 dark:text-zinc-300">URL del Endpoint (Chat Completions)</label>
+                                <input
+                                    type="url"
+                                    value={config.customEndpoint}
+                                    onChange={(e) => handleEndpointChange(e.target.value)}
+                                    placeholder="https://tu-endpoint.com/v1/chat/completions"
+                                    className="w-full px-3 py-2 rounded-xl bg-white/70 dark:bg-zinc-900/70 border border-black/10 dark:border-white/10 outline-none"
+                                />
+                            </div>
+                        )}
+
+                        <div>
+                            <label className="block font-semibold mb-1 text-zinc-700 dark:text-zinc-300">API Key ({activePreset.name})</label>
+                            <div className="relative">
+                                <input
+                                    type={showKey ? "text" : "password"}
+                                    value={config.apiKey}
+                                    onChange={(e) => handleApiKeyChange(e.target.value)}
+                                    placeholder={activePreset.placeholderKey}
+                                    className="w-full pl-3 pr-8 py-2 rounded-xl bg-white/70 dark:bg-zinc-900/70 border border-black/10 dark:border-white/10 outline-none"
+                                />
+                                <button
+                                    type="button"
+                                    onClick={() => setShowKey((v) => !v)}
+                                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-zinc-600 cursor-pointer"
+                                >
+                                    {showKey ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                                </button>
+                            </div>
+                        </div>
+
+                        <div className="space-y-1.5">
+                            <div className="flex items-center justify-between">
+                                <label className="font-semibold text-zinc-700 dark:text-zinc-300">{lt(language, "Modelo", "Model")}</label>
+                                <button
+                                    type="button"
+                                    onClick={() => loadModels(config)}
+                                    className="inline-flex items-center gap-1 text-[11px] text-muted-foreground hover:text-foreground cursor-pointer"
+                                >
+                                    <RefreshCw className={`w-3 h-3 ${loadingModels ? "animate-spin" : ""}`} />
+                                    {loadingModels ? lt(language, "Cargando...", "Loading...") : lt(language, "Ver modelos activos", "Load active models")}
+                                </button>
+                            </div>
+
+                            {remoteModels.length > 0 && (
+                                <select
+                                    value={remoteModels.some((m) => m.id === config.model) ? config.model : ""}
+                                    onChange={(e) => {
+                                        if (e.target.value) handleModelChange(e.target.value)
+                                    }}
+                                    className="w-full px-3 py-2 rounded-xl bg-white/70 dark:bg-zinc-900/70 border border-black/10 dark:border-white/10 outline-none"
+                                >
+                                    <option value="">{lt(language, "Elegir de la lista de modelos...", "Choose from available models...")}</option>
+                                    {remoteModels.map((m) => (
+                                        <option key={m.id} value={m.id}>{m.label}</option>
+                                    ))}
+                                </select>
+                            )}
+
+                            <input
+                                type="text"
+                                value={config.model}
+                                onChange={(e) => handleModelChange(e.target.value)}
+                                placeholder={activePreset.defaultModel || "nombre-del-modelo"}
+                                className="w-full px-3 py-2 rounded-xl bg-white/70 dark:bg-zinc-900/70 border border-black/10 dark:border-white/10 outline-none"
+                            />
+                        </div>
+                    </div>
+                )}
+            </div>
+        </div>
+    )
+}
 
 function VisualEffectsSettingsSection({ language }: { language: string }) {
     const perf = usePerfTier()
@@ -2172,6 +2404,9 @@ export function SettingsDialog() {
                                         </div>
                                     </div>
                                 </div>
+
+                                {/* Asistente de Inteligencia Artificial */}
+                                <AISettingsSection language={language} />
 
                                 {/* 4. Modo Desarrollador (despliega funciones de prueba, guía y estado de notificaciones) */}
                                 <div className="space-y-3">

@@ -46,9 +46,20 @@ export function BalanceOnboarding({ onClose }: BalanceOnboardingProps) {
         }
     }, [step, isOpen]);
 
-    const handleClose = () => {
+    const handleClose = (completedFullGuide = false) => {
         setIsOpen(false);
-        setTimeout(onClose, 260); // match exit animation
+        setTimeout(() => {
+            onClose();
+            const st = useStore.getState();
+            if (completedFullGuide) {
+                if (!st.salaryOnboardingShown && !st.salaryConfig?.enabled) {
+                    window.dispatchEvent(new Event("mynotes:open-salary-modal"));
+                }
+            } else if (!st.salaryOnboardingShown) {
+                // Si tocó "Vale", no mostrar Ingreso Salarial automáticamente
+                useStore.setState({ salaryOnboardingShown: true });
+            }
+        }, 260); // match exit animation
     };
 
     const nextStep = () => {
@@ -56,7 +67,7 @@ export function BalanceOnboarding({ onClose }: BalanceOnboardingProps) {
             setDirection(1);
             setStep(step + 1);
         } else {
-            handleClose();
+            handleClose(true);
         }
     };
 
@@ -226,7 +237,7 @@ export function BalanceOnboarding({ onClose }: BalanceOnboardingProps) {
                     exit={{ opacity: 0 }}
                     transition={{ duration: 0.24 }}
                     className={`fixed top-0 left-0 w-full h-[100dvh] z-[100] flex items-center justify-center p-4 sm:p-6 bg-black/40 ${scrimBlur ? "backdrop-blur-sm" : ""}`}
-                    onClick={step === 1 ? undefined : handleClose}
+                    onClick={step === 1 ? undefined : () => handleClose(false)}
                 >
                     <motion.div
                         initial={{ scale: 0.95, opacity: 0, y: 20 }}
@@ -292,7 +303,7 @@ export function BalanceOnboarding({ onClose }: BalanceOnboardingProps) {
                                                         {t.step1.ctaLearn}
                                                     </button>
                                                     <button
-                                                        onClick={handleClose}
+                                                        onClick={() => handleClose(false)}
                                                         className="w-full sm:w-auto px-7 py-3 sm:py-2.5 bg-zinc-200 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300 rounded-full font-bold text-[14px] hover:bg-zinc-300 dark:hover:bg-zinc-700 transition-colors cursor-pointer"
                                                     >
                                                         {t.step1.ctaDismiss}
