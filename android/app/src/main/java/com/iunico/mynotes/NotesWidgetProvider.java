@@ -150,19 +150,21 @@ public class NotesWidgetProvider extends AppWidgetProvider {
                 Intent clickIntent = new Intent(context, NotesActionReceiver.class);
                 clickIntent.setAction(ACTION_NOTE_ITEM_CLICK);
                 clickIntent.putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, appWidgetId);
+                clickIntent.setData(android.net.Uri.parse("mynotes://widget_list/" + appWidgetId));
                 PendingIntent clickPendingIntent = PendingIntent.getBroadcast(
                     context, appWidgetId, clickIntent, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_MUTABLE
                 );
                 views.setPendingIntentTemplate(R.id.widget_note_content_list, clickPendingIntent);
 
-                // Clicking note title requires double tap handled in ActionReceiver
+                // Clicking note title requires double tap handled in ActionReceiver (distinct requestCode & Uri so it never overwrites the list template)
                 Intent titleIntent = new Intent(context, NotesActionReceiver.class);
                 titleIntent.setAction(ACTION_NOTE_ITEM_CLICK);
                 titleIntent.putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, appWidgetId);
                 titleIntent.putExtra("click_type", "open_app");
                 titleIntent.putExtra("note_id", note.optString("id"));
+                titleIntent.setData(android.net.Uri.parse("mynotes://widget_title/" + appWidgetId));
                 PendingIntent titlePendingIntent = PendingIntent.getBroadcast(
-                    context, appWidgetId, titleIntent, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_MUTABLE
+                    context, appWidgetId + 100000, titleIntent, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE
                 );
                 views.setOnClickPendingIntent(R.id.widget_note_title, titlePendingIntent);
 

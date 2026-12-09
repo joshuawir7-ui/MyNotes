@@ -48,6 +48,29 @@ public class NotesActionReceiver extends BroadcastReceiver {
                 return;
             }
 
+            if ("open_url".equals(clickType)) {
+                String directUrl = intent.getStringExtra("url");
+                if (directUrl != null && !directUrl.isEmpty()) {
+                    Intent browserIntent = new Intent(Intent.ACTION_VIEW, android.net.Uri.parse(directUrl));
+                    browserIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                    try {
+                        context.startActivity(browserIntent);
+                    } catch (Exception e) {
+                        e.printStackTrace();
+                    }
+                }
+                return;
+            }
+
+            if ("checklist".equals(clickType)) {
+                String blockId = intent.getStringExtra("block_id");
+                String itemId = intent.getStringExtra("item_id");
+                if (blockId != null && itemId != null) {
+                    toggleChecklistItem(context, noteId, blockId, itemId);
+                }
+                return; // Checklist toggled, stop here
+            }
+
             // Check if clicked text contains a URL and open it
             String text = intent.getStringExtra("text");
             if (text != null) {
@@ -62,15 +85,6 @@ public class NotesActionReceiver extends BroadcastReceiver {
                         e.printStackTrace();
                     }
                 }
-            }
-
-            if ("checklist".equals(clickType)) {
-                String blockId = intent.getStringExtra("block_id");
-                String itemId = intent.getStringExtra("item_id");
-                if (blockId != null && itemId != null) {
-                    toggleChecklistItem(context, noteId, blockId, itemId);
-                }
-                return; // Checklist toggled, stop here
             }
 
             if ("open_app".equals(clickType)) {
@@ -131,12 +145,43 @@ public class NotesActionReceiver extends BroadcastReceiver {
                                 if (items != null) {
                                     for (int k = 0; k < items.length(); k++) {
                                         JSONObject item = items.getJSONObject(k);
-                                        if (itemId.equals(item.optString("id"))) {
+                                        boolean matchById = itemId.equals(item.optString("id"));
+                                        boolean matchByIdx = itemId.equals("idx_" + k);
+                                        if (matchById || matchByIdx) {
                                             boolean checked = item.optBoolean("checked", false);
                                             item.put("checked", !checked);
                                             updated = true;
                                             break;
                                         }
+                                    }
+                                }
+                            } else if (blockId.equals(block.optString("id")) && "text".equals(block.optString("type")) && itemId.startsWith("inline_idx_")) {
+                                int targetIdx = -1;
+                                try { targetIdx = Integer.parseInt(itemId.substring("inline_idx_".length())); } catch (Exception ignored) {}
+                                if (targetIdx >= 0) {
+                                    String html = block.optString("content", "");
+                                    java.util.regex.Pattern p = java.util.regex.Pattern.compile("(?is)<span[^>]*data-inline-task[^>]*>.*?</span>");
+                                    java.util.regex.Matcher m = p.matcher(html);
+                                    StringBuffer sb = new StringBuffer();
+                                    int idx = 0;
+                                    while (m.find()) {
+                                        String spanHtml = m.group(0);
+                                        if (idx == targetIdx) {
+                                            boolean wasChecked = spanHtml.toLowerCase().contains("checked");
+                                            if (wasChecked) {
+                                                spanHtml = spanHtml.replaceAll("(?i)\\s+checked(?:=[\"'][^\"']*[\"'])?", "");
+                                                spanHtml = spanHtml.replaceAll("(?i)line-through", "none");
+                                            } else {
+                                                spanHtml = spanHtml.replaceFirst("(?i)<input\\b", "<input checked=\"true\"");
+                                            }
+                                            updated = true;
+                                        }
+                                        m.appendReplacement(sb, java.util.regex.Matcher.quoteReplacement(spanHtml));
+                                        idx++;
+                                    }
+                                    m.appendTail(sb);
+                                    if (updated) {
+                                        block.put("content", sb.toString());
                                     }
                                 }
                             }

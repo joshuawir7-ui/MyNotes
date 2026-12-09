@@ -550,6 +550,101 @@ public class WidgetSyncPlugin extends Plugin {
     }
 
     @PluginMethod
+    public void fetchLinkMetadata(PluginCall call) {
+        final String targetUrl = call.getString("url");
+        if (targetUrl == null || targetUrl.trim().isEmpty()) {
+            call.reject("url is required");
+            return;
+        }
+        java.util.concurrent.Executors.newSingleThreadExecutor().execute(() -> {
+            java.net.HttpURLConnection conn = null;
+            try {
+                java.net.URL url = new java.net.URL(targetUrl);
+                conn = (java.net.HttpURLConnection) url.openConnection();
+                conn.setInstanceFollowRedirects(true);
+                conn.setConnectTimeout(5000);
+                conn.setReadTimeout(6000);
+                conn.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36");
+                conn.setRequestProperty("Accept", "text/html,application/xhtml+xml");
+
+                int code = conn.getResponseCode();
+                if (code < 200 || code >= 400) {
+                    call.resolve(new JSObject());
+                    return;
+                }
+
+                java.io.BufferedReader reader = new java.io.BufferedReader(
+                    new java.io.InputStreamReader(conn.getInputStream(), java.nio.charset.StandardCharsets.UTF_8)
+                );
+                StringBuilder html = new StringBuilder();
+                char[] buf = new char[4096];
+                int read;
+                while ((read = reader.read(buf)) != -1 && html.length() < 120000) {
+                    html.append(buf, 0, read);
+                }
+                reader.close();
+                String body = html.toString();
+
+                String ogTitle = extractMetaContent(body, "og:title");
+                if (ogTitle.isEmpty()) ogTitle = extractMetaContent(body, "twitter:title");
+                if (ogTitle.isEmpty()) {
+                    java.util.regex.Matcher tm = java.util.regex.Pattern.compile("(?is)<title[^>]*>(.*?)</title>").matcher(body);
+                    if (tm.find()) ogTitle = tm.group(1).replaceAll("\\s+", " ").trim();
+                }
+
+                String ogDesc = extractMetaContent(body, "og:description");
+                if (ogDesc.isEmpty()) ogDesc = extractMetaContent(body, "twitter:description");
+                if (ogDesc.isEmpty()) ogDesc = extractMetaContent(body, "description");
+
+                String ogImage = extractMetaContent(body, "og:image");
+                if (ogImage.isEmpty()) ogImage = extractMetaContent(body, "twitter:image");
+                if (!ogImage.isEmpty() && !ogImage.startsWith("http")) {
+                    try {
+                        ogImage = new java.net.URL(url, ogImage).toString();
+                    } catch (Exception ignored) {}
+                }
+
+                String siteName = extractMetaContent(body, "og:site_name");
+                if (siteName.isEmpty()) {
+                    siteName = url.getHost() != null ? url.getHost().replaceFirst("^www\\.", "") : "";
+                }
+
+                JSObject res = new JSObject();
+                res.put("title", decodeHtmlEntities(ogTitle));
+                res.put("description", decodeHtmlEntities(ogDesc));
+                res.put("image", ogImage);
+                res.put("domain", decodeHtmlEntities(siteName));
+                call.resolve(res);
+            } catch (Exception e) {
+                call.resolve(new JSObject());
+            } finally {
+                if (conn != null) conn.disconnect();
+            }
+        });
+    }
+
+    private String extractMetaContent(String html, String key) {
+        String quoted = java.util.regex.Pattern.quote(key);
+        java.util.regex.Pattern p1 = java.util.regex.Pattern.compile(
+            "(?is)<meta[^>]+(?:property|name)\\s*=\\s*[\"']" + quoted + "[\"'][^>]+content\\s*=\\s*[\"']([^\"']*)[\"']"
+        );
+        java.util.regex.Matcher m1 = p1.matcher(html);
+        if (m1.find()) return m1.group(1).trim();
+
+        java.util.regex.Pattern p2 = java.util.regex.Pattern.compile(
+            "(?is)<meta[^>]+content\\s*=\\s*[\"']([^\"']*)[\"'][^>]+(?:property|name)\\s*=\\s*[\"']" + quoted + "[\"']"
+        );
+        java.util.regex.Matcher m2 = p2.matcher(html);
+        if (m2.find()) return m2.group(1).trim();
+        return "";
+    }
+
+    private String decodeHtmlEntities(String s) {
+        if (s == null || s.isEmpty()) return "";
+        return android.text.Html.fromHtml(s, android.text.Html.FROM_HTML_MODE_LEGACY).toString().trim();
+    }
+
+    @PluginMethod
     public void startTaskGroupReminder(PluginCall call) {
         Context context = getContext();
         startTaskGroupReminderInternal(context);

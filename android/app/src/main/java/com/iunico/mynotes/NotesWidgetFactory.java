@@ -33,6 +33,7 @@ public class NotesWidgetFactory implements RemoteViewsService.RemoteViewsFactory
         String text;
         Bitmap image;
         RemoteViews customView;
+        String linkUrl;
         boolean hasTaskList;
 
         NoteItem(String text) {
@@ -167,13 +168,15 @@ public class NotesWidgetFactory implements RemoteViewsService.RemoteViewsFactory
                             // Parse inline images, inline tasks, inline file cards, and text segments
                             // in their exact sequential document order so images stay where the user placed them.
                             java.util.regex.Pattern tokenPattern = java.util.regex.Pattern.compile(
-                                "(?is)(<img\\b[^>]*>)"
+                                "(?is)(<div[^>]*data-link-preview[^>]*>.*?</div>)"
+                                + "|(<img\\b[^>]*>)"
                                 + "|(<span[^>]*data-inline-task[^>]*>.*?</span>)"
-                                + "|(<(div|span|a)[^>]*(?:data-inline-file|data-file-card|data-file-name)[^>]*>.*?</\\4>)"
+                                + "|(<(div|span|a)[^>]*(?:data-inline-file|data-file-card|data-file-name)[^>]*>.*?</\\5>)"
                             );
                             java.util.regex.Matcher tokenMatcher = tokenPattern.matcher(rawContent);
                             int lastIndex = 0;
 
+                            int inlineTaskIdx = 0;
                             while (tokenMatcher.find()) {
                                 // 1. Emit any text segment appearing BEFORE this inline element
                                 if (tokenMatcher.start() > lastIndex) {
@@ -181,11 +184,37 @@ public class NotesWidgetFactory implements RemoteViewsService.RemoteViewsFactory
                                     appendTextSegmentItems(newNoteItems, textSegment, noteId, blockId, noteHasTaskList);
                                 }
 
-                                String imgMatch = tokenMatcher.group(1);
-                                String taskMatch = tokenMatcher.group(2);
-                                String fileMatch = tokenMatcher.group(3);
+                                String linkPreviewMatch = tokenMatcher.group(1);
+                                String imgMatch = tokenMatcher.group(2);
+                                String taskMatch = tokenMatcher.group(3);
+                                String fileMatch = tokenMatcher.group(4);
 
-                                if (imgMatch != null) {
+                                if (linkPreviewMatch != null) {
+                                    String lpUrl = extractAttr(linkPreviewMatch, "data-url");
+                                    String lpTitle = extractAttr(linkPreviewMatch, "data-title");
+                                    String lpDomain = extractAttr(linkPreviewMatch, "data-domain");
+                                    String lpImage = extractAttr(linkPreviewMatch, "data-image");
+                                    if (!lpUrl.isEmpty()) {
+                                        RemoteViews lpRv = new RemoteViews(context.getPackageName(), R.layout.widget_note_link_preview);
+                                        String displayTitle = lpTitle.isEmpty() ? lpUrl : decodeHtmlAttr(lpTitle);
+                                        String displayDomain = lpDomain.isEmpty() ? lpUrl : decodeHtmlAttr(lpDomain);
+                                        lpRv.setTextViewText(R.id.widget_link_preview_title, displayTitle);
+                                        lpRv.setTextViewText(R.id.widget_link_preview_domain, "🔗 " + displayDomain);
+                                        Bitmap thumbBmp = loadOrDownloadLinkThumb(lpImage);
+                                        if (thumbBmp != null) {
+                                            lpRv.setImageViewBitmap(R.id.widget_link_preview_thumb, thumbBmp);
+                                            lpRv.setViewVisibility(R.id.widget_link_preview_thumb, View.VISIBLE);
+                                        } else {
+                                            lpRv.setViewVisibility(R.id.widget_link_preview_thumb, View.GONE);
+                                        }
+                                        NoteItem lpItem = new NoteItem(lpRv);
+                                        lpItem.noteId = noteId;
+                                        lpItem.blockId = blockId;
+                                        lpItem.linkUrl = lpUrl;
+                                        lpItem.hasTaskList = noteHasTaskList;
+                                        newNoteItems.add(lpItem);
+                                    }
+                                } else if (imgMatch != null) {
                                     String imgSrc = "";
                                     String driveId = "";
                                     java.util.regex.Pattern driveIdPat = java.util.regex.Pattern.compile("(?i)data-drive-file-id=[\"']([^\"']+)[\"']");
@@ -214,10 +243,7 @@ public class NotesWidgetFactory implements RemoteViewsService.RemoteViewsFactory
                                     }
 
                                     if (imgSrc != null && !imgSrc.isEmpty()) {
-                                        boolean isSmallUiIcon = imgSrc.contains("/icons/") || imgSrc.contains("icons/")
-                                            || (imgSrc.endsWith(".png") && (imgSrc.contains("pdf") || imgSrc.contains("word")
-                                            || imgSrc.contains("excel") || imgSrc.contains("powerpoint")
-                                            || imgSrc.contains("doc") || imgSrc.contains("ppt") || imgSrc.contains("xls")));
+                                        boolean isSmallUiIcon = imgSrc.contains("/icons/") || imgSrc.contains("icons/");
                                         if (!isSmallUiIcon) {
                                             Bitmap inlineBmp = decodeBase64(imgSrc);
                                             if (inlineBmp == null && !driveId.isEmpty() && !imgSrc.startsWith("drive://")) {
@@ -236,10 +262,11 @@ public class NotesWidgetFactory implements RemoteViewsService.RemoteViewsFactory
                                     boolean isChecked = taskMatch.toLowerCase().contains("checked");
                                     String cleanTaskText = taskMatch.replaceAll("(?i)<[^>]*>", "").replace("&nbsp;", " ").trim();
                                     if (!cleanTaskText.isEmpty()) {
-                                        NoteItem taskItem = new NoteItem(cleanTaskText, noteId, blockId, "inline_" + Math.random(), isChecked);
+                                        NoteItem taskItem = new NoteItem(cleanTaskText, noteId, blockId, "inline_idx_" + inlineTaskIdx, isChecked);
                                         taskItem.hasTaskList = noteHasTaskList;
                                         newNoteItems.add(taskItem);
                                     }
+                                    inlineTaskIdx++;
                                 } else if (fileMatch != null) {
                                     String fileName = "";
                                     java.util.regex.Pattern namePattern = java.util.regex.Pattern.compile("(?i)data-file-name=[\"']([^\"']+)[\"']");
@@ -309,6 +336,9 @@ public class NotesWidgetFactory implements RemoteViewsService.RemoteViewsFactory
                                 for (int j = 0; j < items.length(); j++) {
                                     JSONObject item = items.getJSONObject(j);
                                     String itemId = item.optString("id");
+                                    if (itemId == null || itemId.isEmpty()) {
+                                        itemId = "idx_" + j;
+                                    }
                                     boolean checked = item.optBoolean("checked", false);
                                     String itemText = item.optString("text", "");
                                     itemText = itemText.replace("&nbsp;", " ").replace("&nbsp", " ").replace("\u00A0", " ").trim();
@@ -547,7 +577,7 @@ public class NotesWidgetFactory implements RemoteViewsService.RemoteViewsFactory
                         }
                     }
                     if (foundFile != null && foundFile.exists()) {
-                        decoded = android.graphics.BitmapFactory.decodeFile(foundFile.getAbsolutePath());
+                        decoded = decodeSampledFile(foundFile.getAbsolutePath(), 300);
                     }
                 }
             } else if (input.contains("_capacitor_file_")) {
@@ -556,6 +586,13 @@ public class NotesWidgetFactory implements RemoteViewsService.RemoteViewsFactory
                 if (!filePath.startsWith("/")) filePath = "/" + filePath;
                 try { filePath = java.net.URLDecoder.decode(filePath, "UTF-8"); } catch (Exception e) {}
                 decoded = decodeSampledFile(filePath, 300);
+                if (decoded == null) {
+                    String baseName = new java.io.File(filePath).getName();
+                    if (!baseName.isEmpty()) {
+                        java.io.File f = new java.io.File(context.getFilesDir(), baseName);
+                        if (f.exists()) decoded = decodeSampledFile(f.getAbsolutePath(), 300);
+                    }
+                }
             } else if (input.startsWith("file://") || input.startsWith("/")) {
                 String filePath = input;
                 if (filePath.startsWith("file://")) {
@@ -677,11 +714,19 @@ public class NotesWidgetFactory implements RemoteViewsService.RemoteViewsFactory
         
         if (item.customView != null) {
             Intent fillInIntent = new Intent();
-            fillInIntent.putExtra("click_type", "open_app");
-            fillInIntent.putExtra("note_id", item.noteId);
-            fillInIntent.putExtra("block_id", item.blockId);
-            fillInIntent.putExtra("has_task_list", item.hasTaskList);
-            item.customView.setOnClickFillInIntent(R.id.widget_table_container, fillInIntent);
+            if (item.linkUrl != null && !item.linkUrl.isEmpty()) {
+                fillInIntent.putExtra("click_type", "open_url");
+                fillInIntent.putExtra("url", item.linkUrl);
+                fillInIntent.putExtra("note_id", item.noteId);
+                fillInIntent.putExtra("block_id", item.blockId);
+                item.customView.setOnClickFillInIntent(R.id.widget_link_preview_container, fillInIntent);
+            } else {
+                fillInIntent.putExtra("click_type", "open_app");
+                fillInIntent.putExtra("note_id", item.noteId);
+                fillInIntent.putExtra("block_id", item.blockId);
+                fillInIntent.putExtra("has_task_list", item.hasTaskList);
+                item.customView.setOnClickFillInIntent(R.id.widget_table_container, fillInIntent);
+            }
             return item.customView;
         }
 
@@ -862,9 +907,64 @@ public class NotesWidgetFactory implements RemoteViewsService.RemoteViewsFactory
         return null;
     }
 
+    private String extractAttr(String tagHtml, String attrName) {
+        if (tagHtml == null || attrName == null) return "";
+        java.util.regex.Pattern p = java.util.regex.Pattern.compile("(?i)\\b" + java.util.regex.Pattern.quote(attrName) + "=[\"']([^\"']*)[\"']");
+        java.util.regex.Matcher m = p.matcher(tagHtml);
+        return m.find() ? m.group(1).trim() : "";
+    }
+
+    private String decodeHtmlAttr(String s) {
+        if (s == null || s.isEmpty()) return "";
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.N) {
+            return android.text.Html.fromHtml(s, android.text.Html.FROM_HTML_MODE_LEGACY).toString().trim();
+        }
+        return android.text.Html.fromHtml(s).toString().trim();
+    }
+
+    private Bitmap loadOrDownloadLinkThumb(String imageUrl) {
+        if (imageUrl == null || imageUrl.isEmpty() || !imageUrl.startsWith("http")) return null;
+        try {
+            String safeKey = String.valueOf(Math.abs(imageUrl.hashCode()));
+            java.io.File outFile = new java.io.File(context.getFilesDir(), "link_thumb_" + safeKey + ".jpg");
+            if (!outFile.exists() || outFile.length() == 0) {
+                java.net.HttpURLConnection conn = null;
+                try {
+                    java.net.URL url = new java.net.URL(imageUrl);
+                    conn = (java.net.HttpURLConnection) url.openConnection();
+                    conn.setInstanceFollowRedirects(true);
+                    conn.setConnectTimeout(4500);
+                    conn.setReadTimeout(6000);
+                    if (conn.getResponseCode() >= 200 && conn.getResponseCode() < 400) {
+                        java.io.InputStream is = conn.getInputStream();
+                        java.io.FileOutputStream fos = new java.io.FileOutputStream(outFile);
+                        byte[] buf = new byte[8192];
+                        int n;
+                        while ((n = is.read(buf)) != -1) {
+                            fos.write(buf, 0, n);
+                        }
+                        fos.close();
+                        is.close();
+                    }
+                } catch (Exception ignored) {
+                } finally {
+                    if (conn != null) conn.disconnect();
+                }
+            }
+            if (outFile.exists() && outFile.length() > 0) {
+                Bitmap bmp = decodeSampledFile(outFile.getAbsolutePath(), 200);
+                if (bmp != null) {
+                    float density = context.getResources().getDisplayMetrics().density;
+                    return getRoundedCornerBitmap(bmp, 6f, density);
+                }
+            }
+        } catch (Exception ignored) {}
+        return null;
+    }
+
     @Override
     public int getViewTypeCount() {
-        return 2;
+        return 3;
     }
 
     @Override

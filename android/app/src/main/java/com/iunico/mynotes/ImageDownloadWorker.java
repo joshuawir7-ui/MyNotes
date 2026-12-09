@@ -145,15 +145,19 @@ public class ImageDownloadWorker extends Worker {
             }
 
             if (refreshToken == null) {
-                return null;
+                return context.getSharedPreferences("CloudSync", Context.MODE_PRIVATE).getString("googleToken", null);
             }
 
             Log.d(TAG, "Token expired or expiring soon. Refreshing natively...");
-            return refreshGoogleAccessToken(context, encryptedPrefs, refreshToken);
+            String refreshed = refreshGoogleAccessToken(context, encryptedPrefs, refreshToken);
+            if (refreshed != null && !refreshed.isEmpty()) {
+                return refreshed;
+            }
+            return context.getSharedPreferences("CloudSync", Context.MODE_PRIVATE).getString("googleToken", null);
 
         } catch (Exception e) {
             Log.e(TAG, "Error accessing EncryptedSharedPreferences", e);
-            return null;
+            return context.getSharedPreferences("CloudSync", Context.MODE_PRIVATE).getString("googleToken", null);
         }
     }
 

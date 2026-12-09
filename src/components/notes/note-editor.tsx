@@ -1461,13 +1461,58 @@ export async function resolveInlineImages(container: HTMLElement | null) {
         if (!resolved && driveFileId) {
             const cacheId = `drive_inline_${driveFileId}`;
             const cacheKey = `indexeddb://${cacheId}`;
+            const persistNativeDriveFile = async (blob: Blob) => {
+                if (!isNativePlatform) return;
+                try {
+                    const { Filesystem, Directory } = await import('@capacitor/filesystem');
+                    const ext = blob.type.includes('png') ? 'png' : 'jpg';
+                    const fileName = `img_${driveFileId}.${ext}`;
+                    try {
+                        await Filesystem.stat({ path: fileName, directory: Directory.Data });
+                        return;
+                    } catch {}
+                    const base64 = await new Promise<string>((res, rej) => {
+                        const r = new FileReader();
+                        r.onload = () => res(r.result as string);
+                        r.onerror = rej;
+                        r.readAsDataURL(blob);
+                    });
+                    const pure = base64.includes(',') ? base64.split(',')[1] : base64;
+                    if (pure) {
+                        await Filesystem.writeFile({ path: fileName, data: pure, directory: Directory.Data });
+                    }
+                } catch {}
+            };
+
             try {
-                const cachedBlobUrl = await createObjectURLFromIndexedDB(cacheKey);
-                if (cachedBlobUrl) {
-                    img.src = cachedBlobUrl;
-                    resolved = true;
+                if (isNativePlatform) {
+                    const { Filesystem, Directory } = await import('@capacitor/filesystem');
+                    for (const ext of ['jpg', 'png', 'jpeg', 'webp']) {
+                        try {
+                            const fileName = `img_${driveFileId}.${ext}`;
+                            const stat = await Filesystem.stat({ path: fileName, directory: Directory.Data });
+                            if (stat?.uri) {
+                                img.src = Capacitor.convertFileSrc(stat.uri);
+                                resolved = true;
+                                break;
+                            }
+                        } catch {}
+                    }
                 }
             } catch {}
+
+            if (!resolved) {
+                try {
+                    const cachedBlobUrl = await createObjectURLFromIndexedDB(cacheKey);
+                    if (cachedBlobUrl) {
+                        img.src = cachedBlobUrl;
+                        resolved = true;
+                        if (isNativePlatform) {
+                            fetch(cachedBlobUrl).then(r => r.blob()).then(persistNativeDriveFile).catch(() => {});
+                        }
+                    }
+                } catch {}
+            }
 
             if (!resolved) {
                 try {
@@ -1479,6 +1524,7 @@ export async function resolveInlineImages(container: HTMLElement | null) {
                         if (res.ok) {
                             const blob = await res.blob();
                             await idbSet(cacheId, blob).catch(() => {});
+                            persistNativeDriveFile(blob).catch(() => {});
                             img.src = URL.createObjectURL(blob);
                             resolved = true;
                         }
@@ -5140,7 +5186,7 @@ const RichTextEditor = React.memo(function RichTextEditor({ content, onChange, a
     const findMediaTarget = useCallback((target: HTMLElement | null): HTMLElement | null => {
         if (!target || !editorRef.current) return null;
         const direct = target.closest?.('img, video') as HTMLElement | null;
-        if (direct && editorRef.current.contains(direct) && !direct.closest('[data-inline-file]')) {
+        if (direct && editorRef.current.contains(direct) && !direct.closest('[data-inline-file]') && !direct.closest('[data-link-preview]')) {
             return direct;
         }
         const wrapper = target.closest?.('.note-inline-img-wrapper') as HTMLElement | null;
@@ -5222,6 +5268,58 @@ const RichTextEditor = React.memo(function RichTextEditor({ content, onChange, a
         }
     }, [onChange]);
 
+    const maybeInsertLinkPreviews = useCallback(async (candidateTextOrHtml: string) => {
+        if (!editorRef.current) return;
+        const textUrls = (candidateTextOrHtml || '').match(/https?:\/\/[^\s<>"')]+/gi) || [];
+        const domAnchorUrls = Array.from(editorRef.current.querySelectorAll<HTMLAnchorElement>('a[href]'))
+            .map(a => a.getAttribute('href') || '')
+            .filter(href => /^https?:\/\//i.test(href));
+        const uniqueUrls = Array.from(new Set([...textUrls, ...domAnchorUrls].map(u => u.replace(/[.,!?;:]+$/, '')))).slice(0, 3);
+        if (uniqueUrls.length === 0) return;
+
+        const { fetchLinkPreview, buildLinkPreviewHtml } = await import('@/lib/link-preview');
+        for (const url of uniqueUrls) {
+            const container = editorRef.current;
+            if (!container) return;
+            // Skip if preview already exists or user dismissed it for this URL
+            const existingCards = Array.from(container.querySelectorAll<HTMLElement>('[data-link-preview="1"]'));
+            if (existingCards.some(el => el.getAttribute('data-url') === url)) continue;
+            const anchors = Array.from(container.querySelectorAll<HTMLAnchorElement>('a[href]'));
+            const matchingAnchor = anchors.find(a => a.getAttribute('href') === url);
+            if (matchingAnchor?.getAttribute('data-no-preview') === '1') continue;
+
+            const preview = await fetchLinkPreview(url);
+            if (!preview || !editorRef.current) continue;
+
+            // Re-check after async fetch
+            const latestCards = Array.from(editorRef.current.querySelectorAll<HTMLElement>('[data-link-preview="1"]'));
+            if (latestCards.some(el => el.getAttribute('data-url') === url)) continue;
+
+            const temp = document.createElement('div');
+            temp.innerHTML = buildLinkPreviewHtml(preview);
+            const cardEl = temp.firstElementChild as HTMLElement | null;
+            if (!cardEl) continue;
+
+            const latestAnchor = Array.from(editorRef.current.querySelectorAll<HTMLAnchorElement>('a[href]'))
+                .find(a => a.getAttribute('href') === url);
+            const anchorBlock = latestAnchor?.closest('p, div, li') as HTMLElement | null;
+            if (anchorBlock && anchorBlock !== editorRef.current && anchorBlock.parentElement === editorRef.current) {
+                anchorBlock.insertAdjacentElement('afterend', cardEl);
+            } else if (latestAnchor && latestAnchor.parentElement) {
+                latestAnchor.insertAdjacentElement('afterend', cardEl);
+            } else {
+                editorRef.current.appendChild(cardEl);
+            }
+
+            if (!cardEl.nextElementSibling) {
+                const spacer = document.createElement('p');
+                spacer.innerHTML = '<br>';
+                cardEl.insertAdjacentElement('afterend', spacer);
+            }
+            handleInput();
+        }
+    }, [handleInput]);
+
     const handlePaste = async (e: React.ClipboardEvent) => {
         const items = e.clipboardData?.items;
         if (items) {
@@ -5262,11 +5360,42 @@ const RichTextEditor = React.memo(function RichTextEditor({ content, onChange, a
         if (contentToInsert) {
             document.execCommand('insertHTML', false, contentToInsert);
             handleInput();
+            const combinedSource = `${text || ''} ${html || ''}`;
+            if (/https?:\/\//i.test(combinedSource)) {
+                maybeInsertLinkPreviews(combinedSource).catch(() => {});
+            }
         }
     };
 
     const handleClick = (e: React.MouseEvent) => {
         const target = e.target as HTMLElement;
+        // Handle link preview remove button
+        const removePreviewBtn = target.closest('[data-link-preview-remove="1"]') as HTMLElement | null;
+        if (removePreviewBtn) {
+            e.preventDefault();
+            e.stopPropagation();
+            const card = removePreviewBtn.closest('[data-link-preview="1"]') as HTMLElement | null;
+            const url = card?.getAttribute('data-url') || '';
+            if (card) card.remove();
+            if (url && editorRef.current) {
+                editorRef.current.querySelectorAll<HTMLAnchorElement>('a[href]').forEach(a => {
+                    if (a.getAttribute('href') === url) a.setAttribute('data-no-preview', '1');
+                });
+            }
+            handleInput();
+            return;
+        }
+        // Handle link preview card click -> open URL
+        const previewCard = target.closest('[data-link-preview="1"]') as HTMLElement | null;
+        if (previewCard) {
+            const url = previewCard.getAttribute('data-url');
+            if (url) {
+                e.preventDefault();
+                e.stopPropagation();
+                window.open(url, '_system');
+            }
+            return;
+        }
         // Handle anchor clicks
         const anchor = target.closest('a');
         if (anchor) {
@@ -5352,6 +5481,11 @@ const RichTextEditor = React.memo(function RichTextEditor({ content, onChange, a
                     }
                     if (editorRef.current) {
                         cleanContainerStyle(editorRef.current);
+                        const plainText = editorRef.current.innerText || '';
+                        const hasAnchorUrl = !!editorRef.current.querySelector('a[href^="http"]');
+                        if (hasAnchorUrl || /https?:\/\//i.test(plainText)) {
+                            maybeInsertLinkPreviews(plainText).catch(() => {});
+                        }
                         const currentHtml = editorRef.current.innerHTML;
                         if (currentHtml !== lastEmittedContentRef.current) {
                             lastEmittedContentRef.current = currentHtml;
