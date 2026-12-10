@@ -11,4 +11,7 @@
     <string name="widget_weekly_label">Widget de Compromiso Semanal</string>
     <string name="widget_calendar_label">Widget de Calendario</string>
     <string name="widget_balance_label">Widget de Balance</string>
+    <string name="shortcut_create_note">Nueva Nota</string>
+    <string name="shortcut_open_tasks">Ver Hábitos</string>
+    <string name="shortcut_open_balance">Ver Balance</string>
 </resources>

@@ -1,6 +1,6 @@
 import { useStore, computeNetBalance, type EnergyLevel, type NoteBlock, type RecurrenceType } from './store';
 
-export type AIProviderId = 'openrouter' | 'groq' | 'openai' | 'deepseek' | 'custom';
+export type AIProviderId = 'openrouter' | 'groq' | 'gemini' | 'openai' | 'deepseek' | 'custom';
 
 export interface AIProviderPreset {
     id: AIProviderId;
@@ -27,6 +27,14 @@ export const AI_PROVIDER_PRESETS: Record<AIProviderId, AIProviderPreset> = {
         modelsEndpoint: 'https://api.groq.com/openai/v1/models',
         defaultModel: 'llama-3.3-70b-versatile',
         placeholderKey: 'gsk_...',
+    },
+    gemini: {
+        id: 'gemini',
+        name: 'Gemini (Google)',
+        endpoint: 'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions',
+        modelsEndpoint: 'https://generativelanguage.googleapis.com/v1beta/openai/models',
+        defaultModel: 'gemini-2.5-flash',
+        placeholderKey: 'AIza...',
     },
     openai: {
         id: 'openai',
@@ -190,7 +198,7 @@ export async function fetchAvailableModels(
         }
 
         return list
-            .map((m) => String(m?.id || ''))
+            .map((m) => String(m?.id || '').replace(/^models\//, ''))
             .filter(Boolean)
             .sort()
             .map((id) => ({ id, label: id, supportsTools: true }));
@@ -1156,7 +1164,7 @@ Cuando recibas los resultados de las herramientas, responde al usuario normalmen
             ? `\n[Archivos adjuntos del usuario disponibles para guardar en notas: ${attachments.map((a) => a.name).join(', ')}]`
             : '';
 
-        if (!usePromptTools && imageAttachments.length > 0 && (config.provider === 'openai' || config.provider === 'openrouter' || config.provider === 'custom')) {
+        if (!usePromptTools && imageAttachments.length > 0 && (config.provider === 'openai' || config.provider === 'openrouter' || config.provider === 'gemini' || config.provider === 'custom')) {
             msgs.push({
                 role: 'user',
                 content: [

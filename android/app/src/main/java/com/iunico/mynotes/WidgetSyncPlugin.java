@@ -144,6 +144,21 @@ public class WidgetSyncPlugin extends Plugin {
         }
     }
 
+    public static void notifyAssistantAction(Context context, String actionJson) {
+        if (context != null && actionJson != null) {
+            context.getSharedPreferences("WidgetData", Context.MODE_PRIVATE)
+                .edit()
+                .putString("pending_assistant_action", actionJson)
+                .apply();
+        }
+        if (instance != null) {
+            JSObject data = new JSObject();
+            data.put("action", actionJson);
+            data.put("timestamp", System.currentTimeMillis());
+            instance.notifyListeners("assistantAction", data);
+        }
+    }
+
     @PluginMethod
     public void updateWidgetData(PluginCall call) {
         String goalsJson = call.getString("goals");
@@ -442,6 +457,20 @@ public class WidgetSyncPlugin extends Plugin {
         SharedPreferences prefs = getContext().getSharedPreferences("WidgetData", Context.MODE_PRIVATE);
         prefs.edit().remove("pending_open_habit_timer_id").apply();
         call.resolve();
+    }
+
+    @PluginMethod
+    public void getPendingAssistantAction(PluginCall call) {
+        SharedPreferences prefs = getContext().getSharedPreferences("WidgetData", Context.MODE_PRIVATE);
+        String actionJson = prefs.getString("pending_assistant_action", null);
+        JSObject ret = new JSObject();
+        if (actionJson != null) {
+            ret.put("action", actionJson);
+            prefs.edit().remove("pending_assistant_action").apply();
+        } else {
+            ret.put("action", JSObject.NULL);
+        }
+        call.resolve(ret);
     }
 
     @PluginMethod

@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="create_note"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/shortcut_create_note"
+        android:shortcutLongLabel="@string/shortcut_create_note">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:data="mynotes://create-note"
+            android:targetPackage="com.iunico.mynotes"
+            android:targetClass="com.iunico.mynotes.MainActivity" />
+    </shortcut>
+
+    <shortcut
+        android:shortcutId="open_tasks"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/shortcut_open_tasks"
+        android:shortcutLongLabel="@string/shortcut_open_tasks">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:data="mynotes://open?tab=tasks"
+            android:targetPackage="com.iunico.mynotes"
+            android:targetClass="com.iunico.mynotes.MainActivity" />
+    </shortcut>
+
+    <shortcut
+        android:shortcutId="open_balance"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/shortcut_open_balance"
+        android:shortcutLongLabel="@string/shortcut_open_balance">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:data="mynotes://open?tab=balance"
+            android:targetPackage="com.iunico.mynotes"
+            android:targetClass="com.iunico.mynotes.MainActivity" />
+    </shortcut>
+
+    <capability android:name="actions.intent.OPEN_APP_FEATURE">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="com.iunico.mynotes"
+            android:targetClass="com.iunico.mynotes.MainActivity">
+            <url-template android:value="mynotes://open{?tab}" />
+            <parameter android:name="feature" android:key="tab" />
+        </intent>
+    </capability>
+
+    <capability android:name="actions.intent.CREATE_THING">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="com.iunico.mynotes"
+            android:targetClass="com.iunico.mynotes.MainActivity">
+            <url-template android:value="mynotes://create-note{?title,text}" />
+            <parameter android:name="thing.name" android:key="title" />
+            <parameter android:name="thing.description" android:key="text" />
+        </intent>
+    </capability>
+</shortcuts>

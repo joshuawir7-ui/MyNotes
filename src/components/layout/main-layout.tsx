@@ -716,10 +716,108 @@ export default function Layout({ children }: { children: React.ReactNode }) {
                 } catch (err) {
                     console.error("Failed to check pending open habit timer:", err);
                 }
+
+                try {
+                    const pendingAct = await (WidgetSync as any).getPendingAssistantAction?.();
+                    if (pendingAct?.action) {
+                        handleAssistantAction(pendingAct.action);
+                    }
+                } catch (err) {
+                    console.error("Failed to check pending assistant action:", err);
+                }
             }
         };
 
         initDeepLinks();
+
+        const handleAssistantAction = (actionJson: string) => {
+            try {
+                const payload = typeof actionJson === 'string' ? JSON.parse(actionJson) : actionJson;
+                if (!payload || !payload.type) return;
+                const st = useStore.getState();
+
+                if (payload.type === 'share_to_note') {
+                    const blocks: any[] = [];
+                    if (payload.text) {
+                        blocks.push({
+                            id: `blk_${Date.now()}_t`,
+                            type: 'text',
+                            content: `<p>${String(payload.text).replace(/\n/g, '<br>')}</p>`,
+                            lastUpdated: Date.now(),
+                        });
+                    }
+                    if (payload.imageUri) {
+                        blocks.push({
+                            id: `blk_${Date.now()}_i`,
+                            type: 'image',
+                            content: String(payload.imageUri),
+                            lastUpdated: Date.now(),
+                        });
+                    }
+                    if (blocks.length === 0) {
+                        blocks.push({ id: `blk_${Date.now()}_e`, type: 'text', content: '', lastUpdated: Date.now() });
+                    }
+                    const created = st.addNote({
+                        title: String(payload.title || 'Nota compartida'),
+                        blocks,
+                        tags: [],
+                        isPinned: false,
+                    });
+                    st.showToast('Nota guardada en MyNotes', 'success');
+                    router.push(`/notes?noteId=${created.id}`);
+                    return;
+                }
+
+                if (payload.type === 'deeplink') {
+                    const host = String(payload.host || '').toLowerCase();
+                    const p = payload.params || {};
+                    if (host === 'create-note') {
+                        if (p.title || p.text) {
+                            const created = st.addNote({
+                                title: String(p.title || 'Nueva nota'),
+                                blocks: [{
+                                    id: `blk_${Date.now()}`,
+                                    type: 'text',
+                                    content: p.text ? `<p>${String(p.text).replace(/\n/g, '<br>')}</p>` : '',
+                                    lastUpdated: Date.now(),
+                                }],
+                                tags: [],
+                                isPinned: false,
+                            });
+                            st.showToast('Nota creada', 'success');
+                            router.push(`/notes?noteId=${created.id}`);
+                        } else {
+                            router.push('/notes');
+                        }
+                    } else if (host === 'create-task') {
+                        if (p.title) {
+                            st.addTask({
+                                title: String(p.title),
+                                energyLevel: 'Medium',
+                                projectId: 'inbox',
+                                recurrence: 'Daily',
+                                isHabit: true,
+                                habitType: 'good',
+                                photos: [],
+                                completionTimes: [],
+                            });
+                            st.showToast('Hábito creado', 'success');
+                        }
+                        router.push('/tasks');
+                    } else if (host === 'open') {
+                        const tab = String(p.tab || '').toLowerCase();
+                        if (tab.includes('note') || tab.includes('nota')) router.push('/notes');
+                        else if (tab.includes('task') || tab.includes('habit') || tab.includes('hábito') || tab.includes('habito')) router.push('/tasks');
+                        else if (tab.includes('balance') || tab.includes('dinero')) router.push('/balance');
+                        else if (tab.includes('goal') || tab.includes('meta')) router.push('/goals');
+                        else if (tab.includes('cal')) router.push('/calendar');
+                        else router.push('/');
+                    }
+                }
+            } catch (err) {
+                console.error('Failed to handle assistant action:', err);
+            }
+        };
 
         let updatedListener: any;
         let appointmentsListener: any;
@@ -727,6 +825,7 @@ export default function Layout({ children }: { children: React.ReactNode }) {
         let noteOpenListener: any;
         let habitTimerOpenListener: any;
         let balanceTxListener: any;
+        let assistantActionListener: any;
         const setupListener = async () => {
             if (isNative) {
                 try {
@@ -752,6 +851,11 @@ export default function Layout({ children }: { children: React.ReactNode }) {
                         if (taskId) {
                             useStore.getState().openHabitTimerModal(taskId);
                             WidgetSync.clearPendingOpenHabitTimer?.().catch(() => {});
+                        }
+                    });
+                    assistantActionListener = await (WidgetSync as any).addListener('assistantAction', ({ action }: any) => {
+                        if (action) {
+                            handleAssistantAction(action);
                         }
                     });
                     balanceTxListener = await (WidgetSync as any).addListener('balanceTransactionAdded', ({ transaction }: any) => {

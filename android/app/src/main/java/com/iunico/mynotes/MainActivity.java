@@ -116,6 +116,20 @@ public class MainActivity extends BridgeActivity {
             if (Intent.ACTION_VIEW.equals(intent.getAction()) && intent.getData() != null) {
                 Uri uri = intent.getData();
                 intent.setData(null);
+                if ("mynotes".equals(uri.getScheme())) {
+                    try {
+                        org.json.JSONObject actionObj = new org.json.JSONObject();
+                        actionObj.put("type", "deeplink");
+                        actionObj.put("host", uri.getHost() != null ? uri.getHost() : "");
+                        org.json.JSONObject params = new org.json.JSONObject();
+                        for (String key : uri.getQueryParameterNames()) {
+                            params.put(key, uri.getQueryParameter(key));
+                        }
+                        actionObj.put("params", params);
+                        WidgetSyncPlugin.notifyAssistantAction(this, actionObj.toString());
+                    } catch (Throwable ignored) {}
+                    return;
+                }
                 try (InputStream is = getContentResolver().openInputStream(uri)) {
                     if (is != null) {
                         ByteArrayOutputStream bos = new ByteArrayOutputStream();
@@ -131,6 +145,34 @@ public class MainActivity extends BridgeActivity {
                     }
                 } catch (Throwable ignored) {
                 }
+            } else if (Intent.ACTION_SEND.equals(intent.getAction())) {
+                try {
+                    org.json.JSONObject actionObj = new org.json.JSONObject();
+                    actionObj.put("type", "share_to_note");
+                    String subject = intent.getStringExtra(Intent.EXTRA_SUBJECT);
+                    String sharedText = intent.getStringExtra(Intent.EXTRA_TEXT);
+                    if (subject != null) actionObj.put("title", subject);
+                    if (sharedText != null) actionObj.put("text", sharedText);
+
+                    Uri streamUri = intent.getParcelableExtra(Intent.EXTRA_STREAM);
+                    if (streamUri != null) {
+                        try (InputStream is = getContentResolver().openInputStream(streamUri)) {
+                            if (is != null) {
+                                java.io.File outFile = new java.io.File(getFilesDir(), "shared_" + System.currentTimeMillis() + ".jpg");
+                                try (java.io.FileOutputStream fos = new java.io.FileOutputStream(outFile)) {
+                                    byte[] buf = new byte[8192];
+                                    int n;
+                                    while ((n = is.read(buf)) > 0) {
+                                        fos.write(buf, 0, n);
+                                    }
+                                }
+                                actionObj.put("imageUri", "file://" + outFile.getAbsolutePath());
+                            }
+                        } catch (Throwable ignored) {}
+                    }
+                    intent.setAction(null);
+                    WidgetSyncPlugin.notifyAssistantAction(this, actionObj.toString());
+                } catch (Throwable ignored) {}
             }
         }
     }
