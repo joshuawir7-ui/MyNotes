@@ -41,6 +41,14 @@ const AI_LIGHT_MODE_GIFS = [
     "/images/ai-gifs/book-dark.gif",
     "/images/ai-gifs/music-dark.gif",
     "/images/ai-gifs/graduation-dark.gif",
+    "/images/ai-gifs/clock-dark.gif",
+    "/images/ai-gifs/calendar-dark.gif",
+    "/images/ai-gifs/zoom-plus-dark.gif",
+    "/images/ai-gifs/car-dark.gif",
+    "/images/ai-gifs/mail-dark.gif",
+    "/images/ai-gifs/balloon-dark.gif",
+    "/images/ai-gifs/wave-dark.gif",
+    "/images/ai-gifs/koi-dark.gif",
 ]
 
 // Exclusivo y raro para Modo Claro
@@ -62,7 +70,24 @@ const AI_DARK_MODE_GIFS = [
     "/images/ai-gifs/book-light.gif",
     "/images/ai-gifs/music-light.gif",
     "/images/ai-gifs/graduation-light.gif",
+    "/images/ai-gifs/clock-light.gif",
+    "/images/ai-gifs/calendar-light.gif",
+    "/images/ai-gifs/zoom-plus-light.gif",
+    "/images/ai-gifs/car-light.gif",
+    "/images/ai-gifs/mail-light.gif",
+    "/images/ai-gifs/balloon-light.gif",
+    "/images/ai-gifs/wave-light.gif",
+    "/images/ai-gifs/koi-light.gif",
 ]
+
+const GIF_DISPLAY_CONFIG: Record<string, { scale: number; fit: "cover" | "contain" }> = {
+    // Gráfica: más pequeña y contenida para que no se salga del círculo
+    "/images/ai-gifs/Gemini_Generated_Gif_1jsy0v1jsy0v1jsy.gif": { scale: 0.72, fit: "contain" },
+    "/images/ai-gifs/Gemini_Generated_Gif_xz1ys6xz1ys6xz1y.gif": { scale: 0.72, fit: "contain" },
+    // Lápiz: mucho más grande en modo claro y oscuro
+    "/images/ai-gifs/pencil-dark.gif": { scale: 1.58, fit: "cover" },
+    "/images/ai-gifs/pencil-light.gif": { scale: 1.58, fit: "cover" },
+}
 
 function renderFormattedText(text: string): React.ReactNode {
     const lines = (text || "").split("\n")
@@ -423,18 +448,21 @@ export function AiAssistantPanel() {
                     aria-label="Abrir Asistente IA"
                 >
                     <AnimatePresence mode="wait">
-                        {!isOpen && activeGifSrc !== null ? (
-                            <motion.img
-                                key={`gif-${isDarkTheme ? "dark" : "light"}-${activeGifSrc}`}
-                                src={activeGifSrc}
-                                alt="MyNotes IA"
-                                initial={{ opacity: 0, scale: 0.88 }}
-                                animate={{ opacity: 1, scale: 1 }}
-                                exit={{ opacity: 0, scale: 0.88 }}
-                                transition={{ duration: 0.25 }}
-                                className="w-full h-full object-cover"
-                            />
-                        ) : (
+                        {!isOpen && activeGifSrc !== null ? (() => {
+                            const gifCfg = GIF_DISPLAY_CONFIG[activeGifSrc] || { scale: 1, fit: "cover" as const }
+                            return (
+                                <motion.img
+                                    key={`gif-${isDarkTheme ? "dark" : "light"}-${activeGifSrc}`}
+                                    src={activeGifSrc}
+                                    alt="MyNotes IA"
+                                    initial={{ opacity: 0, scale: gifCfg.scale * 0.88 }}
+                                    animate={{ opacity: 1, scale: gifCfg.scale }}
+                                    exit={{ opacity: 0, scale: gifCfg.scale * 0.88 }}
+                                    transition={{ duration: 0.25 }}
+                                    className={`w-full h-full ${gifCfg.fit === "contain" ? "object-contain" : "object-cover"}`}
+                                />
+                            )
+                        })() : (
                             <motion.img
                                 key="spiral-avatar"
                                 src="/images/ai-avatar.jpg"
