@@ -1071,7 +1071,7 @@ export interface Project {
     milestones: { id: string, title: string, date: string, completed: boolean }[]
 }
 
-export type BlockType = 'text' | 'task-list' | 'table' | 'image' | 'drawing' | 'separator' | 'file' | 'video'
+export type BlockType = 'text' | 'task-list' | 'table' | 'image' | 'drawing' | 'separator' | 'file' | 'video' | 'audio'
 
 export interface NoteBlock {
     id: string

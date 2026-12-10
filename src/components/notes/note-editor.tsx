@@ -14,7 +14,8 @@ import { translations } from "@/lib/translations"
 import { motion, AnimatePresence } from "framer-motion"
 import { App as CapacitorApp } from "@capacitor/app"
 import { Capacitor } from "@capacitor/core"
-import { X, Type, CheckSquare, Table as TableIcon, Image as ImageIcon, PenTool, Share2, Trash2, StickyNote, Bold, Italic, Underline, AlignLeft, AlignCenter, AlignRight, List, ListOrdered, Eraser, ChevronUp, ChevronDown, Check, Plus, Minus, SeparatorHorizontal, Cloud, CheckCircle2, AlertCircle, Paperclip, FileIcon, FileText, FileSpreadsheet, FileAudio, Presentation, Film, PictureInPicture, Download, Loader2, Move, Maximize2, Undo2, Redo2, Lock, Unlock } from "lucide-react"
+import { X, Type, CheckSquare, Table as TableIcon, Image as ImageIcon, PenTool, Share2, Trash2, StickyNote, Bold, Italic, Underline, AlignLeft, AlignCenter, AlignRight, List, ListOrdered, Eraser, ChevronUp, ChevronDown, Check, Plus, Minus, SeparatorHorizontal, Cloud, CheckCircle2, AlertCircle, Paperclip, FileIcon, FileText, FileSpreadsheet, FileAudio, Presentation, Film, PictureInPicture, Download, Loader2, Move, Maximize2, Undo2, Redo2, Lock, Unlock, Mic, Square } from "lucide-react"
+import { VoiceNotePlayer, VoiceRecorderBlockCard, formatAudioDuration, getSpeechRecognitionLang, pickSupportedAudioMimeType, saveRecordedAudioBlob } from "./voice-note"
 import { ConfirmationDialog } from "@/components/ui/confirmation-dialog"
 import { GlassSurface } from "@/components/ui/glass-surface"
 import { getOrCreateBackupFolderStructure, getTargetSubfolderId } from "@/lib/drive-folder-manager"
@@ -622,6 +623,7 @@ export function NoteEditor({ note, onClose }: NoteEditorProps) {
             case 'drawing': return '' // Data URL
             case 'file': return { url: '', name: '', type: '' }
             case 'video': return { url: '', name: '', type: '' }
+            case 'audio': return { url: '', name: '', type: '', duration: 0 }
             default: return ''
         }
     }
@@ -707,6 +709,9 @@ export function NoteEditor({ note, onClose }: NoteEditorProps) {
                                 </button>
                                 <button onClick={() => addBlock('file')} className="p-1 text-muted-foreground hover:text-foreground hover:bg-white/5 rounded-full transition-all" title={lt(language, "Archivo", "File")}>
                                     <Paperclip className="w-3.5 h-3.5" />
+                                </button>
+                                <button onClick={() => addBlock('audio')} className="p-1 text-muted-foreground hover:text-foreground hover:bg-white/5 rounded-full transition-all" title={lt(language, "Nota de voz", "Voice note")}>
+                                    <Mic className="w-3.5 h-3.5" />
                                 </button>
                                 <button onClick={() => addBlock('separator')} className="p-1 text-muted-foreground hover:text-foreground hover:bg-white/5 rounded-full transition-all" title={lt(language, "Separador", "Separator")}>
                                     <SeparatorHorizontal className="w-3.5 h-3.5" />
@@ -831,6 +836,7 @@ export function NoteEditor({ note, onClose }: NoteEditorProps) {
                                 <ToolbarButton icon={Film} label={lt(language, "Video", "Video")} onClick={() => addBlock('video')} />
                                 <ToolbarButton icon={PenTool} label={lt(language, "Dibujo", "Drawing")} onClick={() => addBlock('drawing')} />
                                 <ToolbarButton icon={Paperclip} label={lt(language, "Archivo", "File")} onClick={() => addBlock('file')} />
+                                <ToolbarButton icon={Mic} label={lt(language, "Nota de voz", "Voice note")} onClick={() => addBlock('audio')} />
                                 <ToolbarButton icon={SeparatorHorizontal} label={lt(language, "Separador", "Separator")} onClick={() => addBlock('separator')} />
                             </div>
                         </div>
@@ -1134,6 +1140,8 @@ export function NoteEditor({ note, onClose }: NoteEditorProps) {
                             <InlineImageButton language={language} />
                             <InlineVideoButton language={language} />
                             <InlineFileButton language={language} />
+                            <InlineVoiceRecordButton language={language} />
+                            <InlineDictateButton language={language} />
                             <InlineTableButton language={language} onInsertBlock={() => addBlock('table', activeBlockId)} />
                             <InlineTaskButton language={language} />
                             <InlineSeparatorButton language={language} />
@@ -1787,6 +1795,209 @@ function InlineFileButton({ language }: { language: string }) {
                 <span className="text-[11px] font-bold">{lt(language, 'Archivo', 'File')}</span>
             </button>
         </div>
+    );
+}
+
+function InlineVoiceRecordButton({ language }: { language: string }) {
+    const [isRecording, setIsRecording] = useState(false);
+    const [elapsed, setElapsed] = useState(0);
+    const savedRangeRef = useRef<Range | null>(null);
+    const recorderRef = useRef<MediaRecorder | null>(null);
+    const streamRef = useRef<MediaStream | null>(null);
+    const chunksRef = useRef<Blob[]>([]);
+    const startTimeRef = useRef<number>(0);
+    const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+
+    const saveSelection = () => {
+        const sel = window.getSelection();
+        if (sel && sel.rangeCount > 0) {
+            savedRangeRef.current = sel.getRangeAt(0).cloneRange();
+        }
+    };
+
+    const restoreSelection = () => {
+        const r = savedRangeRef.current;
+        if (!r) return;
+        const sel = window.getSelection();
+        if (sel) { sel.removeAllRanges(); sel.addRange(r); }
+    };
+
+    useEffect(() => {
+        return () => {
+            if (timerRef.current) clearInterval(timerRef.current);
+            try { recorderRef.current?.stop(); } catch {}
+            streamRef.current?.getTracks().forEach(t => t.stop());
+        };
+    }, []);
+
+    const toggleRecord = async () => {
+        if (isRecording) {
+            try {
+                if (recorderRef.current && recorderRef.current.state !== 'inactive') {
+                    recorderRef.current.stop();
+                }
+            } catch {}
+            return;
+        }
+
+        saveSelection();
+        if (!navigator.mediaDevices?.getUserMedia) {
+            useStore.getState().showToast(lt(language, 'Tu dispositivo no soporta grabación de audio.', 'Audio recording not supported.'), 'error');
+            return;
+        }
+
+        try {
+            const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+            streamRef.current = stream;
+            const { mimeType, ext } = pickSupportedAudioMimeType();
+            const recorder = mimeType ? new MediaRecorder(stream, { mimeType }) : new MediaRecorder(stream);
+            chunksRef.current = [];
+            startTimeRef.current = Date.now();
+            setElapsed(0);
+
+            recorder.ondataavailable = (ev) => {
+                if (ev.data && ev.data.size > 0) chunksRef.current.push(ev.data);
+            };
+            recorder.onstop = async () => {
+                if (timerRef.current) {
+                    clearInterval(timerRef.current);
+                    timerRef.current = null;
+                }
+                stream.getTracks().forEach(t => t.stop());
+                setIsRecording(false);
+                const durationSec = Math.max(1, Math.round((Date.now() - startTimeRef.current) / 1000));
+                const blobType = recorder.mimeType || mimeType || 'audio/webm';
+                const blob = new Blob(chunksRef.current, { type: blobType });
+                if (blob.size === 0) return;
+
+                try {
+                    const persistentUri = await saveRecordedAudioBlob(blob, ext);
+                    const durText = formatAudioDuration(durationSec);
+                    const label = lt(language, 'Nota de voz', 'Voice note');
+                    const playSvg = `<svg data-audio-play-icon="1" viewBox="0 0 24 24" width="16" height="16" fill="currentColor" style="display:block;"><polygon points="6,4 20,12 6,20"/></svg>`;
+                    const trashSvg = `<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:block;"><path d="M3 6h18"/><path d="M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/></svg>`;
+                    const audioHtml = `<div data-inline-audio="1" contenteditable="false" data-audio-url="${persistentUri}" data-audio-duration="${durationSec}" style="display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;max-width:340px;padding:10px 14px;margin:8px 0;border-radius:16px;border:1px solid rgba(128,128,128,0.22);background:rgba(128,128,128,0.08);cursor:pointer;user-select:none;clear:both;"><div style="display:flex;align-items:center;gap:10px;min-width:0;flex:1;"><span data-audio-action="toggle" style="width:34px;height:34px;border-radius:9999px;background:#18181b;color:#fff;display:flex;align-items:center;justify-content:center;flex-shrink:0;">${playSvg}</span><div style="display:flex;flex-direction:column;min-width:0;flex:1;"><span style="font-size:13px;font-weight:700;line-height:1.2;">${label}</span><span data-audio-time="1" style="font-size:11px;opacity:0.7;font-variant-numeric:tabular-nums;margin-top:2px;">${durText}</span></div></div><button type="button" data-audio-action="delete" style="padding:6px;background:transparent;border:none;border-radius:8px;cursor:pointer;display:flex;align-items:center;justify-content:center;opacity:0.7;" title="Eliminar">${trashSvg}</button></div><p><br></p>`;
+
+                    restoreSelection();
+                    document.execCommand('insertHTML', false, audioHtml);
+                } catch {
+                    useStore.getState().showToast(lt(language, 'No se pudo guardar la nota de voz.', 'Could not save voice note.'), 'error');
+                }
+            };
+
+            recorderRef.current = recorder;
+            recorder.start(250);
+            setIsRecording(true);
+            timerRef.current = setInterval(() => {
+                setElapsed(Math.floor((Date.now() - startTimeRef.current) / 1000));
+            }, 250);
+        } catch {
+            useStore.getState().showToast(lt(language, 'Permiso de micrófono denegado.', 'Microphone permission denied.'), 'error');
+        }
+    };
+
+    return (
+        <button
+            type="button"
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={toggleRecord}
+            className={`flex items-center gap-1 px-2 py-1 rounded-md text-xs font-semibold transition-all active:scale-95 cursor-pointer shrink-0 ${
+                isRecording
+                    ? 'bg-red-500 text-white animate-pulse'
+                    : 'text-zinc-700 dark:text-white/80 hover:bg-zinc-100 dark:hover:bg-white/10'
+            }`}
+            title={isRecording ? lt(language, 'Detener y guardar audio', 'Stop and save audio') : lt(language, 'Grabar nota de voz en texto', 'Record voice note in text')}
+        >
+            {isRecording ? <Square className="w-3 h-3 fill-current" /> : <Mic className="w-3.5 h-3.5 text-zinc-900 dark:text-white" />}
+            <span className="text-[11px] font-bold">
+                {isRecording ? formatAudioDuration(elapsed) : lt(language, 'Voz', 'Voice')}
+            </span>
+        </button>
+    );
+}
+
+function InlineDictateButton({ language }: { language: string }) {
+    const [isListening, setIsListening] = useState(false);
+    const recognitionRef = useRef<any>(null);
+
+    useEffect(() => {
+        return () => {
+            try { recognitionRef.current?.stop(); } catch {}
+        };
+    }, []);
+
+    const toggleDictate = () => {
+        if (isListening) {
+            try { recognitionRef.current?.stop(); } catch {}
+            setIsListening(false);
+            return;
+        }
+
+        const SpeechRec = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
+        if (!SpeechRec) {
+            useStore.getState().showToast(
+                lt(language, 'El dictado del sistema no está disponible en este navegador.', 'System speech dictation is not available in this browser.'),
+                'warning'
+            );
+            return;
+        }
+
+        try {
+            const recognition = new SpeechRec();
+            recognition.lang = getSpeechRecognitionLang(language);
+            recognition.continuous = true;
+            recognition.interimResults = false;
+
+            recognition.onresult = (event: any) => {
+                let transcript = '';
+                for (let i = event.resultIndex; i < event.results.length; i++) {
+                    if (event.results[i].isFinal) {
+                        transcript += event.results[i][0].transcript;
+                    }
+                }
+                const clean = transcript.trim();
+                if (clean) {
+                    document.execCommand('insertText', false, clean + ' ');
+                }
+            };
+
+            recognition.onerror = (ev: any) => {
+                if (ev?.error === 'not-allowed' || ev?.error === 'service-not-allowed') {
+                    useStore.getState().showToast(lt(language, 'Permiso de micrófono denegado.', 'Microphone permission denied.'), 'error');
+                }
+                setIsListening(false);
+            };
+
+            recognition.onend = () => {
+                setIsListening(false);
+            };
+
+            recognitionRef.current = recognition;
+            recognition.start();
+            setIsListening(true);
+        } catch {
+            setIsListening(false);
+            useStore.getState().showToast(lt(language, 'No se pudo iniciar el dictado.', 'Could not start dictation.'), 'error');
+        }
+    };
+
+    return (
+        <button
+            type="button"
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={toggleDictate}
+            className={`flex items-center gap-1 px-2 py-1 rounded-md text-xs font-semibold transition-all active:scale-95 cursor-pointer shrink-0 ${
+                isListening
+                    ? 'bg-emerald-500 text-white animate-pulse'
+                    : 'text-zinc-700 dark:text-white/80 hover:bg-zinc-100 dark:hover:bg-white/10'
+            }`}
+            title={isListening ? lt(language, 'Detener dictado', 'Stop dictation') : lt(language, 'Dictar texto gratis (voz del sistema)', 'Dictate text (free system speech)')}
+        >
+            <Mic className="w-3.5 h-3.5" />
+            <span className="text-[11px] font-bold">
+                {isListening ? lt(language, 'Oyendo...', 'Listening...') : lt(language, 'Dictar', 'Dictate')}
+            </span>
+        </button>
     );
 }
 
@@ -4674,6 +4885,23 @@ const BlockRenderer = React.memo(function BlockRenderer({
             )
         }
 
+        if (block.type === 'audio') {
+            const audioContent = block.content || { url: '', name: '', type: '', duration: 0 };
+            return audioContent.url ? (
+                <VoiceNotePlayer
+                    content={audioContent}
+                    language={language}
+                    onDelete={() => removeBlock(block.id)}
+                />
+            ) : (
+                <VoiceRecorderBlockCard
+                    language={language}
+                    onSaved={(savedAudio) => onChange(savedAudio)}
+                    onCancel={() => removeBlock(block.id)}
+                />
+            );
+        }
+
         if (block.type === 'separator') {
     return (
                 <div className="w-full py-3 flex items-center justify-center">
@@ -5213,6 +5441,8 @@ const RichTextEditor = React.memo(function RichTextEditor({ content, onChange, a
     const [selectedMedia, setSelectedMedia] = useState<HTMLElement | null>(null);
     const [initialMediaPointer, setInitialMediaPointer] = useState<{ clientX: number; clientY: number; time: number } | null>(null);
     const lastMediaSelectTimeRef = useRef<number>(0);
+    const inlineAudioRef = useRef<HTMLAudioElement | null>(null);
+    const playingAudioCardRef = useRef<HTMLElement | null>(null);
     const timeoutRef = useRef<NodeJS.Timeout | null>(null);
 
     const findMediaTarget = useCallback((target: HTMLElement | null): HTMLElement | null => {
@@ -5473,6 +5703,66 @@ const RichTextEditor = React.memo(function RichTextEditor({ content, onChange, a
                 handleInput();
             }
         }
+        // Handle inline audio voice note clicks
+        const audioCard = target.closest('[data-inline-audio]') as HTMLElement | null;
+        if (audioCard) {
+            e.preventDefault();
+            const actionAttr = target.getAttribute('data-audio-action') || target.closest('[data-audio-action]')?.getAttribute('data-audio-action');
+            if (actionAttr === 'delete') {
+                if (playingAudioCardRef.current === audioCard && inlineAudioRef.current) {
+                    inlineAudioRef.current.pause();
+                    playingAudioCardRef.current = null;
+                }
+                audioCard.remove();
+                handleInput();
+                return;
+            }
+
+            const audioUrl = audioCard.getAttribute('data-audio-url') || '';
+            const resolvedUrl = getLocalImageSrc(audioUrl);
+            if (!resolvedUrl) return;
+
+            const setCardIcon = (card: HTMLElement, playing: boolean) => {
+                const btn = card.querySelector('[data-audio-action="toggle"]');
+                if (!btn) return;
+                btn.innerHTML = playing
+                    ? `<svg data-audio-play-icon="1" viewBox="0 0 24 24" width="16" height="16" fill="currentColor" style="display:block;"><rect x="6" y="5" width="4" height="14"/><rect x="14" y="5" width="4" height="14"/></svg>`
+                    : `<svg data-audio-play-icon="1" viewBox="0 0 24 24" width="16" height="16" fill="currentColor" style="display:block;"><polygon points="6,4 20,12 6,20"/></svg>`;
+            };
+
+            if (playingAudioCardRef.current === audioCard && inlineAudioRef.current && !inlineAudioRef.current.paused) {
+                inlineAudioRef.current.pause();
+                setCardIcon(audioCard, false);
+                playingAudioCardRef.current = null;
+                return;
+            }
+
+            if (playingAudioCardRef.current && playingAudioCardRef.current !== audioCard) {
+                setCardIcon(playingAudioCardRef.current, false);
+            }
+            if (inlineAudioRef.current) {
+                inlineAudioRef.current.pause();
+            }
+
+            const audio = new Audio(resolvedUrl);
+            inlineAudioRef.current = audio;
+            playingAudioCardRef.current = audioCard;
+            setCardIcon(audioCard, true);
+
+            audio.onended = () => {
+                setCardIcon(audioCard, false);
+                if (playingAudioCardRef.current === audioCard) playingAudioCardRef.current = null;
+            };
+            audio.onpause = () => {
+                setCardIcon(audioCard, false);
+            };
+            audio.play().catch((err) => {
+                console.error('Inline audio playback failed:', err);
+                setCardIcon(audioCard, false);
+            });
+            return;
+        }
+
         // Handle inline file card clicks (Word, Excel, PPT, PDF, MP3, etc.)
         const fileCard = target.closest('[data-inline-file], [data-file-card]') as HTMLElement | null;
         if (fileCard) {
@@ -5674,6 +5964,13 @@ function getBlockIconAndLabel(type: BlockType, language: string) {
                 <>
                     <Film className={iconClass("text-purple-400")} />
                     <span>{isEs ? "Video" : isZh ? "视频" : "Video"}</span>
+                </>
+            );
+        case 'audio':
+    return (
+                <>
+                    <Mic className={iconClass("text-rose-400")} />
+                    <span>{isEs ? "Nota de voz" : isZh ? "语音笔记" : "Voice note"}</span>
                 </>
             );
         default:

@@ -42,7 +42,7 @@ export const isNoteEmpty = (titleStr: any, blocksList: NoteBlock[]): boolean => 
             if (typeof block.content === 'string' && block.content.trim() !== '') return false;
         } else if (block.type === 'drawing') {
             if (typeof block.content === 'string' && block.content.trim() !== '') return false;
-        } else if (block.type === 'file') {
+        } else if (block.type === 'file' || block.type === 'audio' || block.type === 'video') {
             if (block.content && typeof block.content === 'object' && block.content.url !== '') return false;
         }
     }
