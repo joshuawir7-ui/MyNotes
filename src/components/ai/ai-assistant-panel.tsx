@@ -113,7 +113,9 @@ export function AiAssistantPanel() {
     const [loadingModels, setLoadingModels] = useState(false)
     const [isShowcasing, setIsShowcasing] = useState(false)
     const [activeGifSrc, setActiveGifSrc] = useState<string | null>(null)
-    const gifCycleCursorRef = useRef(0)
+    const gifCountRef = useRef(0)
+    const shuffledQueueRef = useRef<string[]>([])
+    const lastGifRef = useRef<string | null>(null)
 
     useEffect(() => {
         if (!isHydrated || !tourCompleted || tourStep !== null || config.enabled === false) return
@@ -143,33 +145,60 @@ export function AiAssistantPanel() {
     }, [isHydrated, tourCompleted, tourStep, config.enabled, isOpen])
 
     useEffect(() => {
+        shuffledQueueRef.current = []
+    }, [activeGifList])
+
+    useEffect(() => {
         if (isOpen) {
             setActiveGifSrc(null)
             return
         }
+        let cancelled = false
+        let nextTimer: ReturnType<typeof setTimeout> | null = null
         let hideTimer: ReturnType<typeof setTimeout> | null = null
-        // Spiral predominates (~7.7s), then shows one illustrative GIF for ~3.8s
-        // In Light Mode, the black hole GIF has a rare (~7%) chance to appear after a few cycles
-        const interval = setInterval(() => {
-            const showRareBlackHole = !isDarkTheme && gifCycleCursorRef.current >= 4 && Math.random() < 0.07
-            if (showRareBlackHole) {
-                setActiveGifSrc(RARE_LIGHT_MODE_GIF)
-                hideTimer = setTimeout(() => {
-                    setActiveGifSrc(null)
-                }, 4800)
-                return
-            }
 
-            const nextIdx = gifCycleCursorRef.current % activeGifList.length
-            gifCycleCursorRef.current += 1
-            setActiveGifSrc(activeGifList[nextIdx])
-            hideTimer = setTimeout(() => {
-                setActiveGifSrc(null)
-            }, 3800)
-        }, 11500)
+        const pickNextRandomGif = (): string => {
+            if (shuffledQueueRef.current.length === 0) {
+                const copy = [...activeGifList]
+                for (let i = copy.length - 1; i > 0; i--) {
+                    const j = Math.floor(Math.random() * (i + 1))
+                    ;[copy[i], copy[j]] = [copy[j], copy[i]]
+                }
+                if (copy.length > 1 && copy[0] === lastGifRef.current) {
+                    const swapIdx = 1 + Math.floor(Math.random() * (copy.length - 1))
+                    ;[copy[0], copy[swapIdx]] = [copy[swapIdx], copy[0]]
+                }
+                shuffledQueueRef.current = copy
+            }
+            const picked = shuffledQueueRef.current.shift()!
+            lastGifRef.current = picked
+            return picked
+        }
+
+        const scheduleNext = () => {
+            // Random spiral wait between 6.5s and 13.5s so appearances feel organic
+            const waitMs = 6500 + Math.floor(Math.random() * 7000)
+            nextTimer = setTimeout(() => {
+                if (cancelled) return
+                const showRareBlackHole = !isDarkTheme && gifCountRef.current >= 4 && Math.random() < 0.07
+                const src = showRareBlackHole ? RARE_LIGHT_MODE_GIF : pickNextRandomGif()
+                const displayMs = showRareBlackHole ? 4800 : 3800
+                gifCountRef.current += 1
+                setActiveGifSrc(src)
+
+                hideTimer = setTimeout(() => {
+                    if (cancelled) return
+                    setActiveGifSrc(null)
+                    scheduleNext()
+                }, displayMs)
+            }, waitMs)
+        }
+
+        scheduleNext()
 
         return () => {
-            clearInterval(interval)
+            cancelled = true
+            if (nextTimer) clearTimeout(nextTimer)
             if (hideTimer) clearTimeout(hideTimer)
         }
     }, [isOpen, isDarkTheme, activeGifList])
