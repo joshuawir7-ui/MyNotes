@@ -31,35 +31,86 @@ export function HabitNotificationToast() {
     const toastRef = useRef<HTMLDivElement>(null)
 
     useEffect(() => {
-        // Only show if global notifications are supposedly enabled in our logic
-        // but haven't been 'accepted' natively yet, ensuring they see this reminder
-        if (!notificationsEnabled || notificationPromptStatus === 'accepted') {
+        if (typeof window === 'undefined') return;
+        const FIRST_SEEN_KEY = 'mynotes_notif_first_seen_at';
+        const SYS_PROMPTED_KEY = 'mynotes_notif_sys_prompted';
+        const FIVE_DAYS_MS = 5 * 24 * 60 * 60 * 1000;
+
+        let firstSeenAt = Number(localStorage.getItem(FIRST_SEEN_KEY) || '0');
+        if (!firstSeenAt) {
+            firstSeenAt = Date.now();
+            try { localStorage.setItem(FIRST_SEEN_KEY, String(firstSeenAt)); } catch {}
+        }
+
+        // On first visit: trigger the OS native notification permission dialog instead of the floating card
+        const alreadySystemPrompted = localStorage.getItem(SYS_PROMPTED_KEY) === '1';
+        if (!alreadySystemPrompted) {
+            try { localStorage.setItem(SYS_PROMPTED_KEY, '1'); } catch {}
+            const askSystemPermission = async () => {
+                try {
+                    if (Capacitor.isNativePlatform()) {
+                        const perm = await LocalNotifications.requestPermissions();
+                        if (perm.display === 'granted') {
+                            handleNotificationPromptResponse('accepted');
+                            setNotificationsEnabled(true);
+                        } else {
+                            setNotificationsEnabled(false);
+                        }
+                        return;
+                    }
+                    if ('Notification' in window) {
+                        if (Notification.permission === 'granted') {
+                            handleNotificationPromptResponse('accepted');
+                            setNotificationsEnabled(true);
+                        } else if (Notification.permission === 'default') {
+                            const res = await Notification.requestPermission();
+                            if (res === 'granted') {
+                                handleNotificationPromptResponse('accepted');
+                                setNotificationsEnabled(true);
+                            } else {
+                                setNotificationsEnabled(false);
+                            }
+                        } else {
+                            setNotificationsEnabled(false);
+                        }
+                    }
+                } catch {}
+            };
+            const t = setTimeout(askSystemPermission, 1500);
+            return () => clearTimeout(t);
+        }
+
+        // If user already accepted notifications, do not show the reminder card
+        if (notificationPromptStatus === 'accepted' && notificationsEnabled) {
             return;
         }
 
-        const hasHabits = tasks.some(t => t.recurrence === 'Daily')
+        // Wait at least 5 days before showing the floating notification reminder card
+        const now = Date.now();
+        if (now - firstSeenAt < FIVE_DAYS_MS) {
+            return;
+        }
+
+        const hasHabits = tasks.some(t => t.recurrence === 'Daily');
         if (!hasHabits) return;
 
         // Check if we already showed it 3 times within the last 7 days
-        const now = Date.now();
         const oneWeekAgo = now - 7 * 24 * 60 * 60 * 1000;
         const recentDates = (inAppNotificationDates || []).filter(d => d > oneWeekAgo);
-
         if (recentDates.length >= 3) {
-            return; // Reached max weekly limit
+            return;
         }
 
-        // Delay show a bit after app open so it feels organic
         const showTimer = setTimeout(() => {
-            setToggleActive(false)
-            setShouldShow(true)
-            addInAppNotificationDate()
-        }, 3000)
+            setToggleActive(false);
+            setShouldShow(true);
+            addInAppNotificationDate();
+        }, 3000);
 
         return () => {
-            clearTimeout(showTimer)
-        }
-    }, [notificationsEnabled, notificationPromptStatus, inAppNotificationDates, tasks, addInAppNotificationDate])
+            clearTimeout(showTimer);
+        };
+    }, [notificationsEnabled, notificationPromptStatus, inAppNotificationDates, tasks, addInAppNotificationDate, handleNotificationPromptResponse, setNotificationsEnabled])
 
     // Auto-dismiss notification prompt after 10s OR after 2 clicks outside the card
     useEffect(() => {
