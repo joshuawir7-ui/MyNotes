@@ -2626,8 +2626,8 @@ export const useStore = create<AppState>()(
                     focusTimeMinutes: 0,
                     dailyGoal: 5
                 },
-                language: getInitialLanguage(),
-                currency: getInitialLanguage() === 'zh' ? '¥' : '$',
+                language: 'en',
+                currency: '$',
                 currencyManualOverride: false,
                 pinnedNoteId: null,
                 lastPinnedGoalId: null,
@@ -5337,15 +5337,28 @@ export const useStore = create<AppState>()(
                         }
                     }
 
-                    // Ensure currency matches language when hydrating older persisted states without currency
+                    // Ensure language & currency match when hydrating (detect browser language only after mount/rehydrate to prevent SSR hydration mismatch #418)
                     if (rehydratedState) {
-                        if (typeof document !== 'undefined' && rehydratedState.language) {
-                            document.documentElement.lang = rehydratedState.language;
+                        const effectiveLang = rehydratedState.language || getInitialLanguage();
+                        if (!rehydratedState.language) {
+                            useStore.setState({ language: effectiveLang });
                         }
-                        if (rehydratedState.language === 'zh' && !rehydratedState.currencyManualOverride && (!rehydratedState.currency || rehydratedState.currency === '$')) {
+                        if (typeof document !== 'undefined') {
+                            document.documentElement.lang = effectiveLang;
+                        }
+                        if (effectiveLang === 'zh' && !rehydratedState.currencyManualOverride && (!rehydratedState.currency || rehydratedState.currency === '$')) {
                             useStore.setState({ currency: '¥' });
                         } else if (!rehydratedState.currency) {
                             useStore.setState({ currency: '$' });
+                        }
+                    } else {
+                        const detectedLang = getInitialLanguage();
+                        useStore.setState({
+                            language: detectedLang,
+                            currency: detectedLang === 'zh' ? '¥' : '$',
+                        });
+                        if (typeof document !== 'undefined') {
+                            document.documentElement.lang = detectedLang;
                         }
                     }
 

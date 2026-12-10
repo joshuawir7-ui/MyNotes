@@ -18,11 +18,12 @@ const visitedRoutesInSession = new Set<string>();
 
 export const Reveal = ({ children, delay = 0, width = "100%", duration = 0.25, className }: RevealProps) => {
     const pathname = usePathname() || "/"
+    const [mounted, setMounted] = useState(false)
     const [perfFlags, setPerfFlags] = useState(getPerfFlags())
     const domRef = useRef<HTMLDivElement>(null)
 
     const attrs = resolveEffectiveAttributes(getPerfTierSnapshot())
-    const motion = attrs.fxMotion
+    const motion = mounted ? attrs.fxMotion : "reduced"
 
     const shouldAnimateRef = useRef<boolean | null>(null)
     if (shouldAnimateRef.current === null) {
@@ -32,6 +33,7 @@ export const Reveal = ({ children, delay = 0, width = "100%", duration = 0.25, c
     }
 
     useEffect(() => {
+        setMounted(true)
         visitedRoutesInSession.add(pathname)
         const unsub = subscribePerfDebug(() => {
             setPerfFlags(getPerfFlags())

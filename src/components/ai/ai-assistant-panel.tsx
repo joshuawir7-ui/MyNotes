@@ -103,6 +103,7 @@ export function AiAssistantPanel() {
     const [isOpen, setIsOpen] = useState(false)
     const [showPromoBubble, setShowPromoBubble] = useState(false)
     const [showSettings, setShowSettings] = useState(false)
+    const [mounted, setMounted] = useState(false)
     const [config, setConfig] = useState<AIConfig>(() => loadAIConfig())
     const [showKey, setShowKey] = useState(false)
     const [messages, setMessages] = useState<ChatTurn[]>([])
@@ -207,6 +208,7 @@ export function AiAssistantPanel() {
     const scrollRef = useRef<HTMLDivElement>(null)
 
     useEffect(() => {
+        setMounted(true)
         setConfig(loadAIConfig())
         const onCfgChange = () => setConfig(loadAIConfig())
         window.addEventListener("mynotes:ai-config-changed", onCfgChange)
@@ -380,7 +382,7 @@ export function AiAssistantPanel() {
     const activePreset = AI_PROVIDER_PRESETS[config.provider]
     const isMobileExpanded = showSettings || messages.length > 0
 
-    if (config.enabled === false) {
+    if (!mounted || config.enabled === false) {
         return null
     }
 
