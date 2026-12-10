@@ -40,6 +40,8 @@ import {
 } from "@/lib/perf-tier"
 import { CPU_FACTOR_CAP_LOW, CPU_FACTOR_CAP_MEDIUM } from "@/lib/perf-tier.config"
 import { login as loginWebGoogle, logout as logoutWebGoogle, isWebReauthRequired } from "@/lib/web-auth"
+import { getWhatsAppShareFormat, setWhatsAppShareFormat, type WhatsAppShareFormat } from "@/lib/whatsapp-share"
+import { WhatsAppIcon } from "@/components/ui/whatsapp-icon"
 import {
     AI_PROVIDER_PRESETS,
     type AIConfig,
@@ -49,6 +51,61 @@ import {
     saveAIConfig,
     fetchAvailableModels,
 } from "@/lib/ai-assistant"
+
+function WhatsAppShareSettingsSection({ language }: { language: string }) {
+    const [format, setFormat] = useState<WhatsAppShareFormat>(() => getWhatsAppShareFormat())
+
+    useEffect(() => {
+        const sync = () => setFormat(getWhatsAppShareFormat())
+        window.addEventListener("mynotes:wa-format-changed", sync)
+        return () => window.removeEventListener("mynotes:wa-format-changed", sync)
+    }, [])
+
+    const handleSelect = (next: WhatsAppShareFormat) => {
+        setFormat(next)
+        setWhatsAppShareFormat(next)
+    }
+
+    return (
+        <div className="glass-card p-4 rounded-2xl space-y-3">
+            <div className="flex items-center gap-3">
+                <div className="shrink-0 text-black dark:text-white">
+                    <WhatsAppIcon className="w-5 h-5" />
+                </div>
+                <div>
+                    <p className="font-bold text-sm">{lt(language, "Al compartir por WhatsApp", "When sharing via WhatsApp")}</p>
+                    <p className="text-xs text-muted-foreground">
+                        {lt(language, "Elige si envías tus notas y metas como imagen JPG o archivo .mynotes", "Choose whether to send notes and goals as JPG image or .mynotes file")}
+                    </p>
+                </div>
+            </div>
+            <div className="grid grid-cols-2 gap-2 text-xs">
+                <button
+                    type="button"
+                    onClick={() => handleSelect("jpg")}
+                    className={`px-3 py-2 rounded-xl font-semibold border transition-all cursor-pointer ${
+                        format === "jpg"
+                            ? "bg-black text-white border-black dark:bg-white dark:text-black dark:border-white"
+                            : "bg-transparent border-black/15 dark:border-white/15 hover:bg-black/5 dark:hover:bg-white/5"
+                    }`}
+                >
+                    {lt(language, "Imagen JPG (Por defecto)", "JPG Image (Default)")}
+                </button>
+                <button
+                    type="button"
+                    onClick={() => handleSelect("mynotes")}
+                    className={`px-3 py-2 rounded-xl font-semibold border transition-all cursor-pointer ${
+                        format === "mynotes"
+                            ? "bg-black text-white border-black dark:bg-white dark:text-black dark:border-white"
+                            : "bg-transparent border-black/15 dark:border-white/15 hover:bg-black/5 dark:hover:bg-white/5"
+                    }`}
+                >
+                    {lt(language, "Archivo .mynotes", ".mynotes File")}
+                </button>
+            </div>
+        </div>
+    )
+}
 
 function AISettingsSection({ language }: { language: string }) {
     const [config, setConfig] = useState<AIConfig>(() => loadAIConfig())
@@ -2404,6 +2461,9 @@ export function SettingsDialog() {
                                         </div>
                                     </div>
                                 </div>
+
+                                {/* Formato al compartir por WhatsApp */}
+                                <WhatsAppShareSettingsSection language={language} />
 
                                 {/* Asistente de Inteligencia Artificial */}
                                 <AISettingsSection language={language} />

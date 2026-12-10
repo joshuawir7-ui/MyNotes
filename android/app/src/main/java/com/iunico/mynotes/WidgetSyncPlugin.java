@@ -645,6 +645,95 @@ public class WidgetSyncPlugin extends Plugin {
     }
 
     @PluginMethod
+    public void shareToWhatsApp(PluginCall call) {
+        try {
+            com.getcapacitor.JSArray filesArray = call.getArray("files");
+            String mimeType = call.getString("mimeType", "image/jpeg");
+            String caption = call.getString("text", "");
+
+            if (filesArray == null || filesArray.length() == 0) {
+                call.reject("files array is required");
+                return;
+            }
+
+            Context context = getContext();
+            java.io.File shareDir = new java.io.File(context.getCacheDir(), "whatsapp_share");
+            if (!shareDir.exists()) {
+                shareDir.mkdirs();
+            } else {
+                java.io.File[] old = shareDir.listFiles();
+                if (old != null) {
+                    for (java.io.File f : old) f.delete();
+                }
+            }
+
+            java.util.ArrayList<android.net.Uri> uris = new java.util.ArrayList<>();
+            String authority = context.getPackageName() + ".fileprovider";
+
+            for (int i = 0; i < filesArray.length(); i++) {
+                org.json.JSONObject obj = filesArray.getJSONObject(i);
+                String rawBase64 = obj.optString("base64", "");
+                String fileName = obj.optString("fileName", "mynotes_" + i + ".jpg");
+                if (rawBase64.contains(",")) {
+                    rawBase64 = rawBase64.substring(rawBase64.indexOf(",") + 1);
+                }
+                byte[] decoded = android.util.Base64.decode(rawBase64, android.util.Base64.DEFAULT);
+                java.io.File outFile = new java.io.File(shareDir, fileName);
+                try (java.io.FileOutputStream fos = new java.io.FileOutputStream(outFile)) {
+                    fos.write(decoded);
+                }
+                android.net.Uri contentUri = androidx.core.content.FileProvider.getUriForFile(context, authority, outFile);
+                uris.add(contentUri);
+            }
+
+            if (uris.isEmpty()) {
+                call.reject("No files written");
+                return;
+            }
+
+            Intent shareIntent = new Intent(uris.size() > 1 ? Intent.ACTION_SEND_MULTIPLE : Intent.ACTION_SEND);
+            shareIntent.setType(mimeType);
+            if (uris.size() > 1) {
+                shareIntent.putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris);
+            } else {
+                shareIntent.putExtra(Intent.EXTRA_STREAM, uris.get(0));
+            }
+            if (caption != null && !caption.isEmpty()) {
+                shareIntent.putExtra(Intent.EXTRA_TEXT, caption);
+            }
+            shareIntent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+
+            android.content.ClipData clip = android.content.ClipData.newUri(context.getContentResolver(), "MyNotes", uris.get(0));
+            for (int i = 1; i < uris.size(); i++) {
+                clip.addItem(new android.content.ClipData.Item(uris.get(i)));
+            }
+            shareIntent.setClipData(clip);
+
+            android.content.pm.PackageManager pm = context.getPackageManager();
+            String targetPkg = null;
+            for (String pkg : new String[] { "com.whatsapp", "com.whatsapp.w4b" }) {
+                try {
+                    pm.getPackageInfo(pkg, 0);
+                    targetPkg = pkg;
+                    break;
+                } catch (Exception ignored) {}
+            }
+
+            if (targetPkg != null) {
+                shareIntent.setPackage(targetPkg);
+                context.startActivity(shareIntent);
+            } else {
+                Intent chooser = Intent.createChooser(shareIntent, "WhatsApp");
+                chooser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                context.startActivity(chooser);
+            }
+            call.resolve();
+        } catch (Exception e) {
+            call.reject("Failed to share to WhatsApp: " + e.getMessage());
+        }
+    }
+
+    @PluginMethod
     public void startTaskGroupReminder(PluginCall call) {
         Context context = getContext();
         startTaskGroupReminderInternal(context);

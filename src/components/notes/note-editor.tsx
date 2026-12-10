@@ -8,6 +8,8 @@ import React, { useState, useRef, useEffect, useCallback } from "react"
 import { createPortal } from "react-dom"
 import { useStore, Note, NoteBlock, BlockType } from "@/lib/store"
 import { shareNoteAsFile, shareNoteAsJpg } from "@/lib/share-package"
+import { shareNoteToWhatsApp } from "@/lib/whatsapp-share"
+import { WhatsAppIcon } from "@/components/ui/whatsapp-icon"
 import { translations } from "@/lib/translations"
 import { motion, AnimatePresence } from "framer-motion"
 import { App as CapacitorApp } from "@capacitor/app"
@@ -724,6 +726,21 @@ export function NoteEditor({ note, onClose }: NoteEditorProps) {
                                 </button>
                                 <button
                                     type="button"
+                                    onClick={async () => {
+                                        try {
+                                            const isDark = typeof document !== "undefined" && document.documentElement.classList.contains("dark")
+                                            await shareNoteToWhatsApp({ ...note, title, blocks }, isDark)
+                                        } catch {
+                                            showToast(lt(language, "No se pudo compartir por WhatsApp", "Could not share via WhatsApp"), "error")
+                                        }
+                                    }}
+                                    className="p-1.5 rounded-full bg-white/5 text-muted-foreground hover:bg-white/10 transition-all border border-white/10 active:scale-95 cursor-pointer"
+                                    title={lt(language, "Enviar por WhatsApp", "Send via WhatsApp")}
+                                >
+                                    <WhatsAppIcon className="w-3.5 h-3.5" />
+                                </button>
+                                <button
+                                    type="button"
                                     onClick={() => setShowShareModal(true)}
                                     className="p-1.5 rounded-full bg-white/5 text-muted-foreground hover:bg-white/10 transition-all border border-white/10 active:scale-95"
                                     title={lt(language, "Compartir nota", "Share note")}
@@ -766,6 +783,21 @@ export function NoteEditor({ note, onClose }: NoteEditorProps) {
                                     >
                                         <span className="hidden xs:inline">{isSaving ? langSection.common.saving : lastSaved ? langSection.common.saved : langSection.common.save}</span>
                                         <span className="xs:hidden inline">{isSaving ? '...' : langSection.common.save}</span>
+                                    </button>
+                                    <button
+                                        type="button"
+                                        onClick={async () => {
+                                            try {
+                                                const isDark = typeof document !== "undefined" && document.documentElement.classList.contains("dark")
+                                                await shareNoteToWhatsApp({ ...note, title, blocks }, isDark)
+                                            } catch {
+                                                showToast(lt(language, "No se pudo compartir por WhatsApp", "Could not share via WhatsApp"), "error")
+                                            }
+                                        }}
+                                        className="p-1.5 md:p-2.5 rounded-full bg-white/5 text-muted-foreground hover:bg-white/10 transition-all border border-white/10 active:scale-95 cursor-pointer"
+                                        title={lt(language, "Enviar por WhatsApp", "Send via WhatsApp")}
+                                    >
+                                        <WhatsAppIcon className="w-4 h-4 md:w-5 md:h-5" />
                                     </button>
                                     <button
                                         type="button"

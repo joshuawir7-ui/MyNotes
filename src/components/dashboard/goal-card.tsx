@@ -6,6 +6,8 @@ import { Goal, GoalObjective, useStore, computeNetBalance, computeGoalProgress, 
 import { motion, AnimatePresence } from "framer-motion"
 import { Trash2, Camera, Target, Plus, Check, X, FileText, Pin, RotateCcw, Pencil, ChevronDown, MoreVertical, Share2, Lock, Calendar } from "lucide-react"
 import { shareGoalAsFile } from "@/lib/share-package"
+import { shareGoalToWhatsApp } from "@/lib/whatsapp-share"
+import { WhatsAppIcon } from "@/components/ui/whatsapp-icon"
 import { useState, useEffect, useRef, useMemo, memo } from "react"
 import { createPortal } from "react-dom"
 import { useShallow } from "zustand/react/shallow"
@@ -426,7 +428,22 @@ export const GoalCard = memo(function GoalCard({ goal }: { goal: Goal }) {
                         <Target className="w-4 h-4 text-primary shrink-0" />
                         <h3 className="text-xl font-bold text-foreground break-words">{goal.title}</h3>
                     </div>
-                    <div className="relative shrink-0" ref={menuRef}>
+                    <div className="relative shrink-0 flex items-center gap-1" ref={menuRef}>
+                        <button
+                            type="button"
+                            onClick={async () => {
+                                try {
+                                    const isDark = typeof document !== "undefined" && document.documentElement.classList.contains("dark")
+                                    await shareGoalToWhatsApp(goal, isDark, currency)
+                                } catch {
+                                    showToast(lt(language, "No se pudo compartir por WhatsApp", "Could not share via WhatsApp"), "error")
+                                }
+                            }}
+                            className="p-2 text-muted-foreground hover:text-foreground hover:bg-black/5 dark:hover:bg-white/10 rounded-full transition-colors cursor-pointer"
+                            title={pick(language, { es: "Enviar por WhatsApp", en: "Send via WhatsApp", zh: "通过 WhatsApp 发送" })}
+                        >
+                            <WhatsAppIcon className="w-4 h-4" />
+                        </button>
                         <button
                             type="button"
                             onClick={() => setIsMenuOpen(prev => !prev)}
