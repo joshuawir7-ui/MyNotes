@@ -33,7 +33,18 @@ const AI_LIGHT_MODE_GIFS = [
     "/images/ai-gifs/Gemini_Generated_Gif_ho09bmho09bmho09.gif",
     "/images/ai-gifs/Gemini_Generated_Gif_iiv6s6iiv6s6iiv6.gif",
     "/images/ai-gifs/Gemini_Generated_Gif_rxze6urxze6urxze.gif",
+    "/images/ai-gifs/pencil-dark.gif",
+    "/images/ai-gifs/search-dark.gif",
+    "/images/ai-gifs/chat-question-dark.gif",
+    "/images/ai-gifs/rocket-dark.gif",
+    "/images/ai-gifs/shopping-dark.gif",
+    "/images/ai-gifs/book-dark.gif",
+    "/images/ai-gifs/music-dark.gif",
+    "/images/ai-gifs/graduation-dark.gif",
 ]
+
+// Exclusivo y raro para Modo Claro
+const RARE_LIGHT_MODE_GIF = "/images/ai-gifs/blackhole-rare.gif"
 
 // Fondo claro -> para Modo Oscuro (botón blanco)
 const AI_DARK_MODE_GIFS = [
@@ -43,6 +54,14 @@ const AI_DARK_MODE_GIFS = [
     "/images/ai-gifs/Gemini_Generated_Gif_s30phvs30phvs30p.gif",
     "/images/ai-gifs/Gemini_Generated_Gif_xz1ys6xz1ys6xz1y.gif",
     "/images/ai-gifs/Gemini_Generated_Gif_z87kobz87kobz87k.gif",
+    "/images/ai-gifs/pencil-light.gif",
+    "/images/ai-gifs/search-light.gif",
+    "/images/ai-gifs/chat-question-light.gif",
+    "/images/ai-gifs/rocket-light.gif",
+    "/images/ai-gifs/shopping-light.gif",
+    "/images/ai-gifs/book-light.gif",
+    "/images/ai-gifs/music-light.gif",
+    "/images/ai-gifs/graduation-light.gif",
 ]
 
 function renderFormattedText(text: string): React.ReactNode {
@@ -93,7 +112,7 @@ export function AiAssistantPanel() {
     const [remoteModels, setRemoteModels] = useState<RemoteModelOption[]>([])
     const [loadingModels, setLoadingModels] = useState(false)
     const [isShowcasing, setIsShowcasing] = useState(false)
-    const [activeGifIdx, setActiveGifIdx] = useState<number | null>(null)
+    const [activeGifSrc, setActiveGifSrc] = useState<string | null>(null)
     const gifCycleCursorRef = useRef(0)
 
     useEffect(() => {
@@ -125,17 +144,27 @@ export function AiAssistantPanel() {
 
     useEffect(() => {
         if (isOpen) {
-            setActiveGifIdx(null)
+            setActiveGifSrc(null)
             return
         }
         let hideTimer: ReturnType<typeof setTimeout> | null = null
-        // Spiral predominates (~8s), then shows one illustrative GIF for ~3.8s
+        // Spiral predominates (~7.7s), then shows one illustrative GIF for ~3.8s
+        // In Light Mode, the black hole GIF has a rare (~7%) chance to appear after a few cycles
         const interval = setInterval(() => {
+            const showRareBlackHole = !isDarkTheme && gifCycleCursorRef.current >= 4 && Math.random() < 0.07
+            if (showRareBlackHole) {
+                setActiveGifSrc(RARE_LIGHT_MODE_GIF)
+                hideTimer = setTimeout(() => {
+                    setActiveGifSrc(null)
+                }, 4800)
+                return
+            }
+
             const nextIdx = gifCycleCursorRef.current % activeGifList.length
             gifCycleCursorRef.current += 1
-            setActiveGifIdx(nextIdx)
+            setActiveGifSrc(activeGifList[nextIdx])
             hideTimer = setTimeout(() => {
-                setActiveGifIdx(null)
+                setActiveGifSrc(null)
             }, 3800)
         }, 11500)
 
@@ -143,7 +172,7 @@ export function AiAssistantPanel() {
             clearInterval(interval)
             if (hideTimer) clearTimeout(hideTimer)
         }
-    }, [isOpen, activeGifList.length])
+    }, [isOpen, isDarkTheme, activeGifList])
 
     const fileInputRef = useRef<HTMLInputElement>(null)
     const scrollRef = useRef<HTMLDivElement>(null)
@@ -363,10 +392,10 @@ export function AiAssistantPanel() {
                     aria-label="Abrir Asistente IA"
                 >
                     <AnimatePresence mode="wait">
-                        {!isOpen && activeGifIdx !== null ? (
+                        {!isOpen && activeGifSrc !== null ? (
                             <motion.img
-                                key={`gif-${isDarkTheme ? "dark" : "light"}-${activeGifIdx}`}
-                                src={activeGifList[activeGifIdx % activeGifList.length]}
+                                key={`gif-${isDarkTheme ? "dark" : "light"}-${activeGifSrc}`}
+                                src={activeGifSrc}
                                 alt="MyNotes IA"
                                 initial={{ opacity: 0, scale: 0.88 }}
                                 animate={{ opacity: 1, scale: 1 }}
