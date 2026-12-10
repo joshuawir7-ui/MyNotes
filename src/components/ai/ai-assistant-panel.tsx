@@ -139,9 +139,18 @@ export function AiAssistantPanel() {
     const [loadingModels, setLoadingModels] = useState(false)
     const [isShowcasing, setIsShowcasing] = useState(false)
     const [activeGifSrc, setActiveGifSrc] = useState<string | null>(null)
+    const [unreadCount, setUnreadCount] = useState(0)
+    const isOpenRef = useRef(isOpen)
+    isOpenRef.current = isOpen
     const gifCountRef = useRef(0)
     const shuffledQueueRef = useRef<string[]>([])
     const lastGifRef = useRef<string | null>(null)
+
+    useEffect(() => {
+        if (isOpen) {
+            setUnreadCount(0)
+        }
+    }, [isOpen])
 
     useEffect(() => {
         if (!isHydrated || !tourCompleted || tourStep !== null || config.enabled === false) return
@@ -376,6 +385,9 @@ export function AiAssistantPanel() {
                     actions: result.actions,
                 },
             ])
+            if (!isOpenRef.current) {
+                setUnreadCount((c) => c + 1)
+            }
 
             if (result.pendingCommits.length > 0) {
                 setIsShowcasing(true)
@@ -437,45 +449,53 @@ export function AiAssistantPanel() {
                         </motion.button>
                     )}
                 </AnimatePresence>
-                <button
-                    type="button"
-                    onClick={() => {
-                        setShowPromoBubble(false)
-                        setIsOpen((v) => !v)
-                    }}
-                    className="relative w-12 h-12 rounded-full bg-black dark:bg-white shadow-lg border border-black/15 dark:border-white/20 overflow-hidden flex items-center justify-center hover:scale-105 active:scale-95 transition-transform cursor-pointer p-0"
-                    title="Asistente IA de MyNotes"
-                    aria-label="Abrir Asistente IA"
-                >
-                    <AnimatePresence mode="wait">
-                        {!isOpen && activeGifSrc !== null ? (() => {
-                            const gifCfg = GIF_DISPLAY_CONFIG[activeGifSrc] || { scale: 1, fit: "cover" as const }
-                            return (
+                <div className="relative">
+                    <button
+                        type="button"
+                        onClick={() => {
+                            setShowPromoBubble(false)
+                            setUnreadCount(0)
+                            setIsOpen((v) => !v)
+                        }}
+                        className="relative w-12 h-12 rounded-full bg-black dark:bg-white shadow-lg border border-black/15 dark:border-white/20 overflow-hidden flex items-center justify-center hover:scale-105 active:scale-95 transition-transform cursor-pointer p-0"
+                        title="Asistente IA de MyNotes"
+                        aria-label="Abrir Asistente IA"
+                    >
+                        <AnimatePresence mode="wait">
+                            {!isOpen && activeGifSrc !== null ? (() => {
+                                const gifCfg = GIF_DISPLAY_CONFIG[activeGifSrc] || { scale: 1, fit: "cover" as const }
+                                return (
+                                    <motion.img
+                                        key={`gif-${isDarkTheme ? "dark" : "light"}-${activeGifSrc}`}
+                                        src={activeGifSrc}
+                                        alt="MyNotes IA"
+                                        initial={{ opacity: 0, scale: gifCfg.scale * 0.88 }}
+                                        animate={{ opacity: 1, scale: gifCfg.scale }}
+                                        exit={{ opacity: 0, scale: gifCfg.scale * 0.88 }}
+                                        transition={{ duration: 0.25 }}
+                                        className={`w-full h-full ${gifCfg.fit === "contain" ? "object-contain" : "object-cover"}`}
+                                    />
+                                )
+                            })() : (
                                 <motion.img
-                                    key={`gif-${isDarkTheme ? "dark" : "light"}-${activeGifSrc}`}
-                                    src={activeGifSrc}
+                                    key="spiral-avatar"
+                                    src="/images/ai-avatar.jpg"
                                     alt="MyNotes IA"
-                                    initial={{ opacity: 0, scale: gifCfg.scale * 0.88 }}
-                                    animate={{ opacity: 1, scale: gifCfg.scale }}
-                                    exit={{ opacity: 0, scale: gifCfg.scale * 0.88 }}
+                                    initial={{ opacity: 0, scale: 0.85 }}
+                                    animate={{ opacity: 1, scale: 0.86 }}
+                                    exit={{ opacity: 0, scale: 0.85 }}
                                     transition={{ duration: 0.25 }}
-                                    className={`w-full h-full ${gifCfg.fit === "contain" ? "object-contain" : "object-cover"}`}
+                                    className="w-full h-full object-cover dark:invert"
                                 />
-                            )
-                        })() : (
-                            <motion.img
-                                key="spiral-avatar"
-                                src="/images/ai-avatar.jpg"
-                                alt="MyNotes IA"
-                                initial={{ opacity: 0, scale: 0.85 }}
-                                animate={{ opacity: 1, scale: 0.86 }}
-                                exit={{ opacity: 0, scale: 0.85 }}
-                                transition={{ duration: 0.25 }}
-                                className="w-full h-full object-cover dark:invert"
-                            />
-                        )}
-                    </AnimatePresence>
-                </button>
+                            )}
+                        </AnimatePresence>
+                    </button>
+                    {!isOpen && unreadCount > 0 && (
+                        <span className="absolute -top-1 -left-1 min-w-[20px] h-5 px-1 rounded-full bg-black dark:bg-white text-white dark:text-black border-2 border-white dark:border-zinc-950 text-[11px] font-bold flex items-center justify-center shadow-md pointer-events-none z-10">
+                            {unreadCount}
+                        </span>
+                    )}
+                </div>
             </div>
 
             {isOpen && (

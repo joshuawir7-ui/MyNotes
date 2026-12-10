@@ -192,7 +192,21 @@ class PaginatedCanvas {
         }
     }
 
+    drawTextFit(text: string, x: number, y: number, maxW: number, font: string, color: string) {
+        this.ctx.font = font
+        this.ctx.fillStyle = color
+        let out = text || ""
+        if (this.ctx.measureText(out).width > maxW) {
+            while (out.length > 1 && this.ctx.measureText(out + "…").width > maxW) {
+                out = out.slice(0, -1)
+            }
+            out = out + "…"
+        }
+        this.ctx.fillText(out, x, y)
+    }
+
     drawImageBlock(img: HTMLImageElement, maxW = CONTENT_W, maxH = 980) {
+        if (!img.width || !img.height || (img.width <= 24 && img.height <= 24)) return
         const ratio = Math.min(maxW / img.width, maxH / img.height, 1.4)
         const drawW = Math.round(img.width * ratio)
         const drawH = Math.round(img.height * ratio)
@@ -281,49 +295,105 @@ export async function renderNoteToJpgPages(note: Note, isDark: boolean): Promise
     for (const block of note.blocks || []) {
         if (block.type === "text") {
             const html = typeof block.content === "string" ? block.content : ""
-            const tokenRegex = /(<div[^>]*data-link-preview[^>]*>[\s\S]*?<\/div>)|(<img\b[^>]*>)/gi
-            let lastIdx = 0
-            let m: RegExpExecArray | null
-            while ((m = tokenRegex.exec(html)) !== null) {
-                if (m.index > lastIdx) {
-                    const textSeg = stripHtmlBasic(html.slice(lastIdx, m.index))
-                    if (textSeg) {
-                        doc.drawTextBlock(textSeg, { font: "400 30px system-ui, sans-serif", lineHeight: 44 })
+            if (typeof DOMParser !== "undefined") {
+                const parsed = new DOMParser().parseFromString(`<div>${html}</div>`, "text/html")
+                const root = parsed.body.firstElementChild as HTMLElement | null
+                let textBuf = ""
+                const flushText = () => {
+                    const clean = textBuf.replace(/\u00A0/g, " ").replace(/\n{3,}/g, "\n\n").trim()
+                    textBuf = ""
+                    if (clean) {
+                        doc.drawTextBlock(clean, { font: "400 30px system-ui, sans-serif", lineHeight: 44 })
                         doc.y += 10
                     }
                 }
-                if (m[1]) {
-                    const titleM = m[1].match(/data-title=["']([^"']*)["']/i)
-                    const domainM = m[1].match(/data-domain=["']([^"']*)["']/i)
-                    const cardTitle = titleM?.[1] || "Enlace"
-                    const cardDomain = domainM?.[1] || ""
-                    doc.ensureSpace(100)
-                    doc.drawRoundRect(PAD_X, doc.y, CONTENT_W, 86, 16, palette.card, palette.border)
-                    doc.ctx.font = "700 26px system-ui, sans-serif"
-                    doc.ctx.fillStyle = palette.text
-                    doc.ctx.fillText(cardTitle.slice(0, 56), PAD_X + 24, doc.y + 38)
-                    doc.ctx.font = "500 22px system-ui, sans-serif"
-                    doc.ctx.fillStyle = palette.muted
-                    doc.ctx.fillText(`🔗 ${cardDomain}`, PAD_X + 24, doc.y + 68)
-                    doc.y += 104
-                } else if (m[2]) {
-                    const localM = m[2].match(/data-local-uri=["']([^"']*)["']/i)
-                    const srcM = m[2].match(/\bsrc=["']([^"']*)["']/i)
-                    const imgSrc = (localM?.[1] && !localM[1].startsWith("indexeddb://") ? localM[1] : srcM?.[1]) || ""
-                    if (imgSrc && !imgSrc.includes("/icons/")) {
-                        const loaded = await resolveImageElement(imgSrc)
-                        if (loaded) doc.drawImageBlock(loaded)
+
+                const walk = async (node: Node) => {
+                    if (node.nodeType === Node.TEXT_NODE) {
+                        textBuf += node.textContent || ""
+                        return
+                    }
+                    if (node.nodeType !== Node.ELEMENT_NODE) return
+                    const el = node as HTMLElement
+                    const tag = el.tagName.toLowerCase()
+
+                    if (tag === "br") {
+                        textBuf += "\n"
+                        return
+                    }
+                    if (el.hasAttribute("data-link-preview")) {
+                        flushText()
+                        const cardTitle = el.getAttribute("data-title") || el.querySelector("[data-lp-title]")?.textContent || "Enlace"
+                        const cardDomain = el.getAttribute("data-domain") || el.getAttribute("data-url") || ""
+                        doc.ensureSpace(108)
+                        doc.drawRoundRect(PAD_X, doc.y, CONTENT_W, 92, 16, palette.card, palette.border)
+                        doc.drawTextFit(cardTitle, PAD_X + 24, doc.y + 40, CONTENT_W - 48, "700 26px system-ui, sans-serif", palette.text)
+                        doc.drawTextFit(`🔗 ${cardDomain}`, PAD_X + 24, doc.y + 72, CONTENT_W - 48, "500 21px system-ui, sans-serif", palette.muted)
+                        doc.y += 110
+                        return
+                    }
+                    if (el.hasAttribute("data-inline-file") || el.hasAttribute("data-file-card")) {
+                        flushText()
+                        const fName = el.getAttribute("data-file-name") || el.querySelector("[data-file-title]")?.textContent || "Archivo adjunto"
+                        doc.ensureSpace(84)
+                        doc.drawRoundRect(PAD_X, doc.y, CONTENT_W, 68, 14, palette.card, palette.border)
+                        doc.drawTextFit(`📎  ${fName}`, PAD_X + 22, doc.y + 43, CONTENT_W - 44, "600 25px system-ui, sans-serif", palette.text)
+                        doc.y += 84
+                        return
+                    }
+                    if (el.hasAttribute("data-inline-audio")) {
+                        flushText()
+                        const dur = Number(el.getAttribute("data-audio-duration") || "0")
+                        const mm = Math.floor(dur / 60)
+                        const ss = Math.floor(dur % 60)
+                        const durLabel = dur > 0 ? ` (${mm}:${ss < 10 ? "0" : ""}${ss})` : ""
+                        doc.ensureSpace(84)
+                        doc.drawRoundRect(PAD_X, doc.y, CONTENT_W, 68, 14, palette.card, palette.border)
+                        doc.drawTextFit(`🎙  Nota de voz${durLabel}`, PAD_X + 22, doc.y + 43, CONTENT_W - 44, "600 25px system-ui, sans-serif", palette.text)
+                        doc.y += 84
+                        return
+                    }
+                    if (tag === "img") {
+                        flushText()
+                        const localUri = el.getAttribute("data-local-uri") || ""
+                        const srcAttr = el.getAttribute("src") || ""
+                        const imgSrc = (localUri && !localUri.startsWith("indexeddb://") ? localUri : srcAttr) || ""
+                        if (imgSrc && !imgSrc.includes("/icons/")) {
+                            const loaded = await resolveImageElement(imgSrc)
+                            if (loaded) doc.drawImageBlock(loaded)
+                        }
+                        return
+                    }
+
+                    const isBlockTag = tag === "p" || tag === "div" || tag === "li" || /^h[1-6]$/.test(tag)
+                    for (const child of Array.from(node.childNodes)) {
+                        await walk(child)
+                    }
+                    if (isBlockTag && textBuf && !textBuf.endsWith("\n")) {
+                        textBuf += "\n"
                     }
                 }
-                lastIdx = tokenRegex.lastIndex
-            }
-            if (lastIdx < html.length) {
-                const tail = stripHtmlBasic(html.slice(lastIdx))
-                if (tail) {
-                    doc.drawTextBlock(tail, { font: "400 30px system-ui, sans-serif", lineHeight: 44 })
+
+                if (root) {
+                    await walk(root)
+                    flushText()
+                }
+            } else {
+                const plain = stripHtmlBasic(html)
+                if (plain) {
+                    doc.drawTextBlock(plain, { font: "400 30px system-ui, sans-serif", lineHeight: 44 })
                     doc.y += 12
                 }
             }
+        } else if (block.type === "audio") {
+            const dur = Number(block.content?.duration || 0)
+            const mm = Math.floor(dur / 60)
+            const ss = Math.floor(dur % 60)
+            const durLabel = dur > 0 ? ` (${mm}:${ss < 10 ? "0" : ""}${ss})` : ""
+            doc.ensureSpace(84)
+            doc.drawRoundRect(PAD_X, doc.y, CONTENT_W, 68, 14, palette.card, palette.border)
+            doc.drawTextFit(`🎙  Nota de voz${durLabel}`, PAD_X + 22, doc.y + 43, CONTENT_W - 44, "600 25px system-ui, sans-serif", palette.text)
+            doc.y += 84
         } else if (block.type === "task-list") {
             const items = Array.isArray(block.content) ? block.content : (block.content?.items || [])
             for (const item of items) {

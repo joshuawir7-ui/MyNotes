@@ -1,6 +1,7 @@
 "use client"
 
 import { getLocalImageSrc } from "@/lib/image-utils"
+import { getBlobFromIndexedDB } from "@/lib/blob-storage"
 import { useLocalUrl } from "@/hooks/use-local-url"
 import { getEditorThumbUri } from "@/lib/image-utils"
 import { getFileIcon } from "@/lib/file-icons"
@@ -1874,9 +1875,7 @@ function InlineVoiceRecordButton({ language }: { language: string }) {
                     const persistentUri = await saveRecordedAudioBlob(blob, ext);
                     const durText = formatAudioDuration(durationSec);
                     const label = lt(language, 'Nota de voz', 'Voice note');
-                    const playSvg = `<svg data-audio-play-icon="1" viewBox="0 0 24 24" width="16" height="16" fill="currentColor" style="display:block;"><polygon points="6,4 20,12 6,20"/></svg>`;
-                    const trashSvg = `<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:block;"><path d="M3 6h18"/><path d="M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/></svg>`;
-                    const audioHtml = `<div data-inline-audio="1" contenteditable="false" data-audio-url="${persistentUri}" data-audio-duration="${durationSec}" style="display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;max-width:340px;padding:10px 14px;margin:8px 0;border-radius:16px;border:1px solid rgba(128,128,128,0.22);background:rgba(128,128,128,0.08);cursor:pointer;user-select:none;clear:both;"><div style="display:flex;align-items:center;gap:10px;min-width:0;flex:1;"><span data-audio-action="toggle" style="width:34px;height:34px;border-radius:9999px;background:#18181b;color:#fff;display:flex;align-items:center;justify-content:center;flex-shrink:0;">${playSvg}</span><div style="display:flex;flex-direction:column;min-width:0;flex:1;"><span style="font-size:13px;font-weight:700;line-height:1.2;">${label}</span><span data-audio-time="1" style="font-size:11px;opacity:0.7;font-variant-numeric:tabular-nums;margin-top:2px;">${durText}</span></div></div><button type="button" data-audio-action="delete" style="padding:6px;background:transparent;border:none;border-radius:8px;cursor:pointer;display:flex;align-items:center;justify-content:center;opacity:0.7;" title="Eliminar">${trashSvg}</button></div><p><br></p>`;
+                    const audioHtml = `<div data-inline-audio="1" contenteditable="false" data-audio-url="${persistentUri}" data-audio-duration="${durationSec}" style="display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;max-width:340px;padding:10px 14px;margin:8px 0;border-radius:16px;border:1px solid rgba(128,128,128,0.22);background:rgba(128,128,128,0.08);cursor:pointer;user-select:none;clear:both;"><div style="display:flex;align-items:center;gap:10px;min-width:0;flex:1;"><span data-audio-action="toggle" style="width:34px;height:34px;border-radius:9999px;background:#18181b;color:#ffffff;display:flex;align-items:center;justify-content:center;flex-shrink:0;font-size:13px;line-height:1;padding-left:2px;">&#9654;</span><div style="display:flex;flex-direction:column;min-width:0;flex:1;"><span style="font-size:13px;font-weight:700;line-height:1.2;">${label}</span><span data-audio-time="1" style="font-size:11px;opacity:0.7;font-variant-numeric:tabular-nums;margin-top:2px;">${durText}</span></div></div><button type="button" data-audio-action="delete" style="padding:6px 8px;background:transparent;border:none;border-radius:8px;cursor:pointer;display:flex;align-items:center;justify-content:center;opacity:0.7;font-size:14px;line-height:1;" title="Eliminar">&#10005;</button></div><p><br></p>`;
 
                     restoreSelection();
                     document.execCommand('insertHTML', false, audioHtml);
@@ -5719,15 +5718,14 @@ const RichTextEditor = React.memo(function RichTextEditor({ content, onChange, a
             }
 
             const audioUrl = audioCard.getAttribute('data-audio-url') || '';
-            const resolvedUrl = getLocalImageSrc(audioUrl);
-            if (!resolvedUrl) return;
+            if (!audioUrl) return;
 
             const setCardIcon = (card: HTMLElement, playing: boolean) => {
-                const btn = card.querySelector('[data-audio-action="toggle"]');
+                const btn = card.querySelector('[data-audio-action="toggle"]') as HTMLElement | null;
                 if (!btn) return;
-                btn.innerHTML = playing
-                    ? `<svg data-audio-play-icon="1" viewBox="0 0 24 24" width="16" height="16" fill="currentColor" style="display:block;"><rect x="6" y="5" width="4" height="14"/><rect x="14" y="5" width="4" height="14"/></svg>`
-                    : `<svg data-audio-play-icon="1" viewBox="0 0 24 24" width="16" height="16" fill="currentColor" style="display:block;"><polygon points="6,4 20,12 6,20"/></svg>`;
+                btn.innerHTML = playing ? '&#10074;&#10074;' : '&#9654;';
+                btn.style.paddingLeft = playing ? '0px' : '2px';
+                btn.style.fontSize = playing ? '11px' : '13px';
             };
 
             if (playingAudioCardRef.current === audioCard && inlineAudioRef.current && !inlineAudioRef.current.paused) {
@@ -5744,22 +5742,38 @@ const RichTextEditor = React.memo(function RichTextEditor({ content, onChange, a
                 inlineAudioRef.current.pause();
             }
 
-            const audio = new Audio(resolvedUrl);
-            inlineAudioRef.current = audio;
-            playingAudioCardRef.current = audioCard;
-            setCardIcon(audioCard, true);
+            (async () => {
+                let playableUrl = getLocalImageSrc(audioUrl);
+                if (audioUrl.startsWith('indexeddb://')) {
+                    try {
+                        const key = audioUrl.slice('indexeddb://'.length);
+                        const blob = await getBlobFromIndexedDB(key);
+                        if (blob) {
+                            playableUrl = typeof blob === 'string' ? blob : URL.createObjectURL(blob);
+                        }
+                    } catch (err) {
+                        console.error('Failed to resolve indexeddb audio:', err);
+                    }
+                }
+                if (!playableUrl) return;
 
-            audio.onended = () => {
-                setCardIcon(audioCard, false);
-                if (playingAudioCardRef.current === audioCard) playingAudioCardRef.current = null;
-            };
-            audio.onpause = () => {
-                setCardIcon(audioCard, false);
-            };
-            audio.play().catch((err) => {
-                console.error('Inline audio playback failed:', err);
-                setCardIcon(audioCard, false);
-            });
+                const audio = new Audio(playableUrl);
+                inlineAudioRef.current = audio;
+                playingAudioCardRef.current = audioCard;
+                setCardIcon(audioCard, true);
+
+                audio.onended = () => {
+                    setCardIcon(audioCard, false);
+                    if (playingAudioCardRef.current === audioCard) playingAudioCardRef.current = null;
+                };
+                audio.onpause = () => {
+                    setCardIcon(audioCard, false);
+                };
+                audio.play().catch((err) => {
+                    console.error('Inline audio playback failed:', err);
+                    setCardIcon(audioCard, false);
+                });
+            })();
             return;
         }
 

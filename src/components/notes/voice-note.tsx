@@ -3,6 +3,7 @@
 import React, { useEffect, useRef, useState } from "react"
 import { Mic, Square, Play, Pause, Trash2, Loader2 } from "lucide-react"
 import { getLocalImageSrc, saveBase64File } from "@/lib/image-utils"
+import { getBlobFromIndexedDB } from "@/lib/blob-storage"
 import { lt } from "@/lib/i18n-inline"
 
 export interface AudioBlockContent {
@@ -75,22 +76,71 @@ export function VoiceNotePlayer({
     onDelete?: () => void
 }) {
     const audioRef = useRef<HTMLAudioElement | null>(null)
-    const [resolvedSrc, setResolvedSrc] = useState<string>(() => getLocalImageSrc(content.url || ""))
+    const [resolvedSrc, setResolvedSrc] = useState<string>("")
     const [isPlaying, setIsPlaying] = useState(false)
     const [currentTime, setCurrentTime] = useState(0)
     const [duration, setDuration] = useState<number>(content.duration || 0)
 
     useEffect(() => {
-        setResolvedSrc(getLocalImageSrc(content.url || ""))
+        let cancelled = false
+        let objectUrlToRevoke: string | null = null
+        const raw = content.url || ""
         setIsPlaying(false)
         setCurrentTime(0)
         setDuration(content.duration || 0)
+
+        const resolve = async () => {
+            if (!raw) {
+                if (!cancelled) setResolvedSrc("")
+                return
+            }
+            if (raw.startsWith("indexeddb://")) {
+                try {
+                    const key = raw.slice("indexeddb://".length)
+                    const blob = await getBlobFromIndexedDB(key)
+                    if (!cancelled && blob) {
+                        if (typeof blob === "string") {
+                            setResolvedSrc(blob)
+                        } else {
+                            objectUrlToRevoke = URL.createObjectURL(blob)
+                            setResolvedSrc(objectUrlToRevoke)
+                        }
+                        return
+                    }
+                } catch (e) {
+                    console.error("Failed to load audio from IndexedDB:", e)
+                }
+            }
+            if (!cancelled) {
+                setResolvedSrc(getLocalImageSrc(raw))
+            }
+        }
+        resolve()
+
+        return () => {
+            cancelled = true
+            if (objectUrlToRevoke) {
+                URL.revokeObjectURL(objectUrlToRevoke)
+            }
+        }
     }, [content.url, content.duration])
+
+    // Smoothly poll currentTime while playing (some WebM blobs don't fire frequent timeupdate)
+    useEffect(() => {
+        if (!isPlaying) return
+        const id = setInterval(() => {
+            const a = audioRef.current
+            if (a && !a.paused) {
+                setCurrentTime(a.currentTime || 0)
+            }
+        }, 120)
+        return () => clearInterval(id)
+    }, [isPlaying])
 
     const togglePlay = async () => {
         const audio = audioRef.current
         if (!audio || !resolvedSrc) return
-        if (isPlaying) {
+        if (isPlaying || !audio.paused) {
             audio.pause()
             setIsPlaying(false)
         } else {
@@ -99,6 +149,7 @@ export function VoiceNotePlayer({
                 setIsPlaying(true)
             } catch (err) {
                 console.error("Audio playback failed:", err)
+                setIsPlaying(false)
             }
         }
     }
