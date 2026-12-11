@@ -409,6 +409,8 @@ export function FloatingLiveDictationButton({
     const [sessionText, setSessionText] = useState("")
     const [livePreview, setLivePreview] = useState("")
     const [showStopTip, setShowStopTip] = useState(false)
+    const [showMicIntro, setShowMicIntro] = useState(!hideIdleButton)
+    const [introAnimKey, setIntroAnimKey] = useState(1)
     const [barLevels, setBarLevels] = useState<number[]>(WAVE_BAR_BASE)
     const recognitionRef = useRef<any>(null)
     const keepListeningRef = useRef(false)
@@ -422,6 +424,20 @@ export function FloatingLiveDictationButton({
         }
         tipTimersRef.current.forEach((t) => clearTimeout(t))
         tipTimersRef.current = []
+    }
+
+    useEffect(() => {
+        if (hideIdleButton || !showMicIntro) return
+        const t = setTimeout(() => {
+            setShowMicIntro(false)
+        }, 2900)
+        return () => clearTimeout(t)
+    }, [hideIdleButton, showMicIntro, introAnimKey])
+
+    const triggerMicIntro = () => {
+        if (hideIdleButton) return
+        setIntroAnimKey((k) => k + 1)
+        setShowMicIntro(true)
     }
 
     const stopListening = (withDoneAnim = true) => {
@@ -441,6 +457,7 @@ export function FloatingLiveDictationButton({
                 const t2 = setTimeout(() => {
                     setPhase("idle")
                     setSessionText("")
+                    triggerMicIntro()
                 }, 280)
                 tipTimersRef.current.push(t2)
             }, 680)
@@ -448,6 +465,7 @@ export function FloatingLiveDictationButton({
         } else {
             setPhase("idle")
             setSessionText("")
+            triggerMicIntro()
         }
     }
 
@@ -665,14 +683,28 @@ export function FloatingLiveDictationButton({
 
     if (hideIdleButton) return null
 
+    const micIntroSrc = isDarkTheme ? "/images/ai-gifs/mic-intro-light.gif" : "/images/ai-gifs/mic-intro-dark.gif"
+
     return (
         <button
             type="button"
-            onClick={startListening}
+            onClick={() => {
+                setShowMicIntro(false)
+                startListening()
+            }}
             title={lt(language, "Dictar nota en vivo", "Live voice dictation")}
-            className="absolute bottom-5 right-5 z-[65] w-14 h-14 rounded-full bg-black dark:bg-white text-white dark:text-black shadow-2xl flex items-center justify-center hover:scale-105 active:scale-95 transition-transform cursor-pointer border border-black/10 dark:border-white/15"
+            className="absolute bottom-5 right-5 z-[65] w-14 h-14 rounded-full bg-black dark:bg-white text-white dark:text-black shadow-2xl flex items-center justify-center hover:scale-105 active:scale-95 transition-transform cursor-pointer border border-black/10 dark:border-white/15 overflow-hidden p-0"
         >
-            <Mic className="w-6 h-6" />
+            {showMicIntro ? (
+                <img
+                    key={`mic-intro-${introAnimKey}-${isDarkTheme ? "dark" : "light"}`}
+                    src={`${micIntroSrc}?t=${introAnimKey}`}
+                    alt="Dictar nota en vivo"
+                    className="w-full h-full object-cover"
+                />
+            ) : (
+                <Mic className="w-6 h-6" />
+            )}
         </button>
     )
 }
