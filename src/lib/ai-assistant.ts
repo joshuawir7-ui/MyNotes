@@ -1086,7 +1086,13 @@ async function executeTool(
             return { ok: true, id: noteId, title: noteTitle };
         }
         case 'update_note': {
-            const target = (st.notes || []).find((n) => n.id === args?.id);
+            const rawId = String(args?.id || '').trim();
+            const target = (st.notes || []).find(
+                (n) =>
+                    n.id === rawId ||
+                    (n.title || '').toLowerCase() === rawId.toLowerCase() ||
+                    (rawId.length >= 3 && (n.title || '').toLowerCase().includes(rawId.toLowerCase()))
+            );
             if (!target) return { ok: false, error: 'Nota no encontrada' };
             const nextBlocks: NoteBlock[] = [...(target.blocks || [])];
             if (args?.appendText) {
@@ -1115,23 +1121,30 @@ async function executeTool(
                 nextBlocks.push(...buildAttachmentBlocks(pendingAttachments));
             }
             const nextTitle = args?.newTitle ? String(args.newTitle) : target.title;
-            st.updateNote(target.id, nextTitle, nextBlocks);
-            if (args?.tags !== undefined || args?.isPinned !== undefined) {
-                useStore.setState((s) => ({
-                    notes: s.notes.map((n) =>
-                        n.id === target.id
-                            ? {
-                                ...n,
-                                ...(Array.isArray(args.tags) ? { tags: args.tags.map(String) } : {}),
-                                ...(args.isPinned !== undefined ? { isPinned: Boolean(args.isPinned) } : {}),
-                                lastUpdated: Date.now(),
-                            }
-                            : n
-                    ),
-                }));
-            }
+            const targetId = target.id;
+            const nextTags = Array.isArray(args?.tags) ? args.tags.map(String) : undefined;
+            const nextPinned = args?.isPinned !== undefined ? Boolean(args.isPinned) : undefined;
+            choreoMeta.createdNoteIds.push(targetId);
+            pendingCommits.push(() => {
+                const live = useStore.getState();
+                live.updateNote(targetId, nextTitle, nextBlocks);
+                if (nextTags !== undefined || nextPinned !== undefined) {
+                    useStore.setState((s) => ({
+                        notes: s.notes.map((n) =>
+                            n.id === targetId
+                                ? {
+                                    ...n,
+                                    ...(nextTags !== undefined ? { tags: nextTags } : {}),
+                                    ...(nextPinned !== undefined ? { isPinned: nextPinned } : {}),
+                                    lastUpdated: Date.now(),
+                                }
+                                : n
+                        ),
+                    }));
+                }
+            });
             actionLog.push(`Nota actualizada: "${nextTitle}"`);
-            return { ok: true };
+            return { ok: true, id: targetId, title: nextTitle };
         }
         case 'delete_note': {
             if (args?.id) {
@@ -1623,7 +1636,11 @@ function extractPromptToolCalls(text: string): { calls: Array<{ name: string; ar
     return { calls, cleanText };
 }
 
-function selectToolsForPrompt(userText: string, hasAttachments: boolean): any[] {
+function selectToolsForPrompt(
+    userText: string,
+    hasAttachments: boolean,
+    snapshot?: { tasks?: Array<{ title?: string }>; notes?: Array<{ title?: string }>; goals?: Array<{ title?: string }> }
+): any[] {
     const q = (userText || '').toLowerCase();
     const taskToolNames = new Set(['list_tasks', 'create_task', 'update_task', 'reprioritize_tasks', 'toggle_task', 'delete_task']);
     const noteToolNames = new Set(['list_notes', 'read_note', 'read_attached_file', 'create_note', 'update_note', 'delete_note', 'create_office_document', 'search_and_insert_web_image']);
@@ -1632,19 +1649,33 @@ function selectToolsForPrompt(userText: string, hasAttachments: boolean): any[] 
     const calToolNames = new Set(['list_events', 'create_event', 'update_event', 'delete_event', 'schedule_reminder']);
 
     const selected = new Set<string>();
-    if (/hábito|habito|subh[aá]bito|tarea|rutina|prioridad|orden|organiza|reordena|marca|completa|elimina|borra|renombra/.test(q)) {
+    const mentionsExistingTask = (snapshot?.tasks || []).some((t) => {
+        const title = (t.title || '').trim().toLowerCase();
+        return title.length >= 3 && q.includes(title);
+    });
+    const mentionsExistingNote = (snapshot?.notes || []).some((n) => {
+        const title = (n.title || '').trim().toLowerCase();
+        return title.length >= 3 && q.includes(title);
+    });
+    const mentionsExistingGoal = (snapshot?.goals || []).some((g) => {
+        const title = (g.title || '').trim().toLowerCase();
+        return title.length >= 3 && q.includes(title);
+    });
+
+    if (mentionsExistingTask || /hábito|habito|subh[aá]bito|tarea|rutina|prioridad|orden|organiza|reordena|marca|completa|elimina|borra|renombra|cambia|c[aá]mbia|nombre|t[ií]tulo|edita|modifica|actualiza/.test(q)) {
         taskToolNames.forEach((n) => selected.add(n));
     }
-    if (hasAttachments || /nota|apunte|resum|revisa|imagen|foto|archivo|pdf|adjunt|escribe|crea|word|excel|powerpoint|pptx|docx|xlsx|diapositiva|documento|hoja de c[aá]lculo|internet|buscar imagen/.test(q)) {
+    if (hasAttachments || mentionsExistingNote || /nota|apunte|resum|revisa|imagen|foto|archivo|pdf|adjunt|escribe|crea|word|excel|powerpoint|pptx|docx|xlsx|diapositiva|documento|hoja de c[aá]lculo|internet|buscar imagen/.test(q)) {
         noteToolNames.forEach((n) => selected.add(n));
     }
-    if (/salud|nutrici[oó]n|dieta|ejercicio|entren|sue[ñn]o|dormir|m[eé]dic|enfermedad|s[ií]ntoma|suplemento|vitamina|prote[ií]na|calor[ií]a|ciencia|estudio|evidencia|oms|cdc|nih|investiga|busca en internet|buscar en la web|qu[eé] es|cu[aá]nto/.test(q)) {
+    const isSimpleRenameOrEdit = /^\s*(ahora\s+)?(puedes\s+)?(cambia|c[aá]mbia|renombra|ponle|edita|borra|elimina)\b/.test(q);
+    if (!isSimpleRenameOrEdit && /salud|nutrici[oó]n|dieta|ayuno|sue[ñn]o|dormir|m[eé]dic|enfermedad|s[ií]ntoma|suplemento|creatina|vitamina|prote[ií]na|calor[ií]a|ciencia|estudio|evidencia|oms|cdc|nih|investiga|busca en internet|buscar en la web|es seguro|es bueno|es malo|da[ñn]a|cu[aá]nt[oa]s?\s+(horas|gramos|mg|ml|calor|agua|creatina|prote)/.test(q)) {
         selected.add('search_web');
     }
     if (/balance|dinero|gasto|gasté|ingreso|gané|salario|ahorro|plata|presupuesto/.test(q)) {
         balanceToolNames.forEach((n) => selected.add(n));
     }
-    if (/meta|objetivo|progreso/.test(q)) {
+    if (mentionsExistingGoal || /meta|objetivo|progreso/.test(q)) {
         goalToolNames.forEach((n) => selected.add(n));
     }
     if (/cita|evento|calendario|agenda|reunión|reunion|hora|mueve|mover|reprograma|cambia.*fecha|elimina.*evento|recuérd|recuerd|recordatorio|notificaci|avísame|avisame|alarma|minuto/.test(q)) {
@@ -1771,14 +1802,25 @@ export async function runAIAssistantTurn(params: {
         .join('\n');
     const netBal = computeNetBalance(stSnapshot.transactions || []);
 
-    const activeTools = selectToolsForPrompt(userText, attachments.length > 0);
+    const activeTools = selectToolsForPrompt(userText, attachments.length > 0, {
+        tasks: stSnapshot.tasks,
+        notes: stSnapshot.notes,
+        goals: stSnapshot.goals,
+    });
     const includeGuide = needsAppGuideContext(userText);
     const includeHealth = needsHealthScienceContext(userText);
     const includeHabitMethod = needsHabitMethodContext(userText);
     const isSmallTalk = activeTools.length === 0 && attachments.length === 0 && !includeGuide && !includeHealth && !includeHabitMethod;
+    const isSimpleActionOrQuickQ =
+        !isSmallTalk &&
+        !includeHealth &&
+        !includeGuide &&
+        attachments.length === 0 &&
+        !/crea(r|me)?\s+(una\s+)?nota|documento|word|excel|powerpoint|resumen|analiz|plan\s+detallado|explica\s+a\s+fondo/i.test(userText) &&
+        userText.length < 150;
 
     const baseSystemPrompt = isSmallTalk
-        ? `Eres el asistente de MyNotes, una app de notas, hábitos y balance personal. Responde breve, cercano y en el idioma del usuario.${AI_CORE_BEHAVIOR_RULES}`
+        ? `Eres el asistente de MyNotes, una app de notas, hábitos y balance personal. Responde en 1-2 frases breves, cercano y en el idioma del usuario.${AI_CORE_BEHAVIOR_RULES}`
         : `Eres el asistente de MyNotes (notas, hábitos y balance personal). Hoy es ${todayStr}.
 Estado actual:
 Balance neto: $${netBal} (Meta ahorro: $${stSnapshot.savingsGoal || 0})
@@ -1788,6 +1830,9 @@ Metas: ${compactGoals || 'ninguna'}
 ${AI_CORE_BEHAVIOR_RULES}${includeHealth ? `\n${AI_HEALTH_SCIENCE_RULES}` : ''}${includeHabitMethod ? `\n${AI_HABIT_METHOD_RULES}` : ''}
 
 Reglas operativas:
+- NUNCA digas que ya renombraste, creaste, editaste o borraste un hábito/nota/evento si NO ejecutaste la herramienta real (update_task, create_task, update_note, etc.) en este turno.
+- Para acciones sencillas (renombrar, marcar, borrar, crear un hábito simple) o preguntas breves, responde en MÁXIMO 1-2 frases directas para ahorrar tokens. Solo extiende la respuesta si el tema es complejo o el usuario pide detalle.
+- Si usas search_web, haz UNA sola consulta bien enfocada (máximo 1 llamada) para no agotar la cuota ni provocar error 429.
 - No muestres IDs/UUIDs ni tablas "|".
 - Para organizar o priorizar hábitos usa UNA sola llamada a reprioritize_tasks usando los nombres exactos en id.
 - Al crear una nota (ej. lista del supermercado, compras, tareas, resumen o apuntes), SIEMPRE genera el contenido completo dentro de la nota: usa checklistItems con todos los artículos/pasos si es una lista, y/o text completo si es redacción.
@@ -1809,9 +1854,10 @@ Cuando recibas los resultados de las herramientas, responde al usuario normalmen
                 content: usePromptTools ? baseSystemPrompt + promptToolFallbackAddendum : baseSystemPrompt,
             },
         ];
-        for (const turn of history.slice(-8)) {
+        for (const turn of history.slice(-6)) {
             if (!turn.error) {
-                msgs.push({ role: turn.role, content: turn.content });
+                const trimmed = turn.content.length > 360 ? `${turn.content.slice(0, 360)}…` : turn.content;
+                msgs.push({ role: turn.role, content: trimmed });
             }
         }
         const imageAttachments = attachments.filter((a) => a.isImage);
@@ -1870,18 +1916,23 @@ Cuando recibas los resultados de las herramientas, responde al usuario normalmen
             model,
             messages: apiMessages,
             temperature: 0.4,
-            ...(isSmallTalk ? { max_tokens: 300 } : {}),
+            ...(isSmallTalk ? { max_tokens: 220 } : isSimpleActionOrQuickQ ? { max_tokens: 420 } : {}),
         };
         if (!usePromptTools && activeTools.length > 0) {
             payload.tools = activeTools;
             payload.tool_choice = 'auto';
         }
 
-        const res = await fetch(endpoint, {
-            method: 'POST',
-            headers,
-            body: JSON.stringify(payload),
-        });
+        let res!: Response;
+        for (let attempt = 0; attempt < 3; attempt++) {
+            res = await fetch(endpoint, {
+                method: 'POST',
+                headers,
+                body: JSON.stringify(payload),
+            });
+            if (res.status !== 429 || attempt === 2) break;
+            await new Promise((r) => setTimeout(r, (attempt + 1) * 2200));
+        }
 
         if (!res.ok) {
             const errText = await res.text().catch(() => '');

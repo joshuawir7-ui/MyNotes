@@ -1,6 +1,7 @@
 "use client"
 
 import React, { useState, useRef, useEffect } from "react"
+import { useRouter, usePathname } from "next/navigation"
 import { useTheme } from "next-themes"
 import { motion, AnimatePresence } from "framer-motion"
 import { useStore } from "@/lib/store"
@@ -122,6 +123,8 @@ function renderFormattedText(text: string): React.ReactNode {
 }
 
 export function AiAssistantPanel() {
+    const router = useRouter()
+    const pathname = usePathname()
     const { resolvedTheme } = useTheme()
     const isDarkTheme = resolvedTheme === "dark"
     const activeGifList = isDarkTheme ? AI_DARK_MODE_GIFS : AI_LIGHT_MODE_GIFS
@@ -421,16 +424,32 @@ export function AiAssistantPanel() {
             }
 
             if (result.pendingCommits.length > 0) {
+                const hasNoteChoreo = (result.choreoMeta?.createdNoteIds?.length || 0) > 0
+                const hasTaskChoreo =
+                    (result.choreoMeta?.movedTaskIds?.length || 0) > 0 ||
+                    (result.choreoMeta?.typewriteTaskIds?.length || 0) > 0
+                const targetRoute = hasNoteChoreo ? "/notes" : hasTaskChoreo ? "/tasks" : null
+                const needsNav = Boolean(targetRoute && pathname !== targetRoute)
+
                 setIsShowcasing(true)
+                if (needsNav && targetRoute) {
+                    ;(window as any).__mynotesPendingChoreo = { meta: result.choreoMeta, ts: Date.now() }
+                    router.push(targetRoute)
+                }
+
+                const commitDelay = needsNav ? 560 : 380
+                const returnDelay = needsNav ? 2850 : 2350
+
                 setTimeout(() => {
                     result.pendingCommits.forEach((commitFn) => commitFn())
+                    ;(window as any).__mynotesPendingChoreo = { meta: result.choreoMeta, ts: Date.now() }
                     setTimeout(() => {
                         window.dispatchEvent(new CustomEvent("mynotes:ai-choreography", { detail: result.choreoMeta }))
-                    }, 40)
-                }, 380)
+                    }, 80)
+                }, commitDelay)
                 setTimeout(() => {
                     setIsShowcasing(false)
-                }, 2350)
+                }, returnDelay)
             }
         } catch (err: any) {
             setMessages((prev) => [
@@ -737,7 +756,13 @@ export function AiAssistantPanel() {
                                 </div>
                             ) : (
                                 messages.map((m) => (
-                                    <div key={m.id} className={`flex flex-col ${m.role === "user" ? "items-end" : "items-start"}`}>
+                                    <motion.div
+                                        key={m.id}
+                                        initial={{ opacity: 0, y: 12, scale: 0.97 }}
+                                        animate={{ opacity: 1, y: 0, scale: 1 }}
+                                        transition={{ type: "spring", stiffness: 360, damping: 28 }}
+                                        className={`flex flex-col ${m.role === "user" ? "items-end" : "items-start"}`}
+                                    >
                                         {m.attachments && m.attachments.length > 0 && (
                                             <div className="flex flex-wrap gap-1.5 mb-1 max-w-[85%]">
                                                 {m.attachments.map((att, idx) =>
@@ -777,7 +802,7 @@ export function AiAssistantPanel() {
                                         >
                                             {m.role === "assistant" && !m.error ? renderFormattedText(m.content) : m.content}
                                         </div>
-                                    </div>
+                                    </motion.div>
                                 ))
                             )}
 

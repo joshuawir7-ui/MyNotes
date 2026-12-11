@@ -148,10 +148,9 @@ export default function TasksPage() {
     const [aiTypewriteTaskIds, setAiTypewriteTaskIds] = useState<Set<string>>(new Set())
 
     useEffect(() => {
-        const handler = (e: Event) => {
-            const detail = (e as CustomEvent)?.detail || {}
-            const moved = Array.isArray(detail.movedTaskIds) ? detail.movedTaskIds : []
-            const typed = Array.isArray(detail.typewriteTaskIds) ? detail.typewriteTaskIds : []
+        const triggerTaskChoreo = (detail: any) => {
+            const moved = Array.isArray(detail?.movedTaskIds) ? detail.movedTaskIds : []
+            const typed = Array.isArray(detail?.typewriteTaskIds) ? detail.typewriteTaskIds : []
             if (moved.length > 0) setAiMovedTaskIds(new Set(moved))
             if (typed.length > 0) setAiTypewriteTaskIds(new Set(typed))
             if (moved.length > 0 || typed.length > 0) {
@@ -161,7 +160,14 @@ export default function TasksPage() {
                 }, 2600)
             }
         }
+        const handler = (e: Event) => {
+            triggerTaskChoreo((e as CustomEvent)?.detail || {})
+        }
         window.addEventListener("mynotes:ai-choreography", handler)
+        const pending = (window as any).__mynotesPendingChoreo
+        if (pending && Date.now() - pending.ts < 4500 && ((pending.meta?.movedTaskIds?.length || 0) > 0 || (pending.meta?.typewriteTaskIds?.length || 0) > 0)) {
+            triggerTaskChoreo(pending.meta)
+        }
         return () => window.removeEventListener("mynotes:ai-choreography", handler)
     }, [])
     const highPrioritySectionRef = useRef<HTMLDivElement>(null)

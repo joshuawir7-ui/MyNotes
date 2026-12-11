@@ -32,17 +32,29 @@ export default function NotesPage() {
     const [aiCreatedNoteIds, setAiCreatedNoteIds] = useState<Set<string>>(new Set())
 
     useEffect(() => {
-        const handler = (e: Event) => {
-            const detail = (e as CustomEvent)?.detail || {}
-            const created = Array.isArray(detail.createdNoteIds) ? detail.createdNoteIds : []
+        const triggerNoteChoreo = (detail: any) => {
+            const created = Array.isArray(detail?.createdNoteIds) ? detail.createdNoteIds : []
             if (created.length > 0) {
                 setAiCreatedNoteIds(new Set(created))
+                setTimeout(() => {
+                    const targetEl = document.querySelector(`[data-note-id="${created[0]}"]`)
+                    if (targetEl) {
+                        targetEl.scrollIntoView({ behavior: "smooth", block: "center" })
+                    }
+                }, 140)
                 setTimeout(() => {
                     setAiCreatedNoteIds(new Set())
                 }, 2800)
             }
         }
+        const handler = (e: Event) => {
+            triggerNoteChoreo((e as CustomEvent)?.detail || {})
+        }
         window.addEventListener("mynotes:ai-choreography", handler)
+        const pending = (window as any).__mynotesPendingChoreo
+        if (pending && Date.now() - pending.ts < 4500 && pending.meta?.createdNoteIds?.length > 0) {
+            triggerNoteChoreo(pending.meta)
+        }
         return () => window.removeEventListener("mynotes:ai-choreography", handler)
     }, [])
     const language = useStore(state => state.language)
@@ -637,6 +649,7 @@ const NoteCard = memo(({ note, onEdit, onDelete, onTogglePin, isAiCreated, t }: 
             isPinned={note.isPinned}
         >
             <motion.div
+                data-note-id={note.id}
                 onClick={handleCardClick}
                 initial={isAiCreated ? { opacity: 0, scale: 0.9, y: 18 } : false}
                 animate={{ opacity: 1, scale: 1, y: 0 }}
