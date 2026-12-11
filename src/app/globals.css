@@ -477,38 +477,38 @@ html.perf-no-motion *::after {
   -webkit-mask-image: linear-gradient(to bottom, transparent 15%, #000 21%, #000 24%, transparent 28%);
           mask-image: linear-gradient(to bottom, transparent 15%, #000 21%, #000 24%, transparent 28%);
 }
-/* Modo Claro: franja superior fina translúcida -> negro sólido desde ~23% hacia abajo */
+/* Modo Claro: franja superior fina gris oscuro (sin blanco chillón) -> negro sólido desde ~23% hacia abajo */
 .voice-pill-glass .vp-tint {
   background: linear-gradient(
     to bottom,
-    rgba(24, 24, 28, 0.36) 0%,
-    rgba(10, 10, 14, 0.84) 14%,
+    rgba(62, 62, 66, 0.55) 0%,
+    rgba(32, 32, 36, 0.88) 14%,
     rgba(0, 0, 0, 0.99) 23%,
     #000000 100%
   );
 }
 .voice-pill-glass .vp-rim {
-  border: 1px solid rgba(255, 255, 255, 0.22);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45);
-  background: linear-gradient(to bottom, rgba(255, 255, 255, 0.26) 0%, rgba(255, 255, 255, 0) 22%);
+  border: none;
+  box-shadow: none;
+  background: transparent;
 }
-/* Modo Oscuro: franja superior fina translúcida -> blanco sólido desde ~23% hacia abajo */
+/* Modo Oscuro: franja superior fina gris suave -> blanco sólido desde ~23% hacia abajo */
 .dark .voice-pill-shell {
   box-shadow: 0 16px 38px rgba(0,0,0,.55), 0 4px 12px rgba(0,0,0,.35);
 }
 .dark .voice-pill-glass .vp-tint {
   background: linear-gradient(
     to bottom,
-    rgba(255, 255, 255, 0.40) 0%,
-    rgba(255, 255, 255, 0.86) 14%,
-    rgba(255, 255, 255, 0.99) 23%,
+    rgba(160, 160, 166, 0.45) 0%,
+    rgba(232, 232, 236, 0.90) 14%,
+    rgba(248, 248, 250, 0.99) 23%,
     #ffffff 100%
   );
 }
 .dark .voice-pill-glass .vp-rim {
-  border: 1px solid rgba(255, 255, 255, 0.75);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.95);
-  background: linear-gradient(to bottom, rgba(255, 255, 255, 0.38) 0%, rgba(255, 255, 255, 0) 22%);
+  border: none;
+  box-shadow: none;
+  background: transparent;
 }
 
 
