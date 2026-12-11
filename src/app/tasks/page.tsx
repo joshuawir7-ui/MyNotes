@@ -149,16 +149,22 @@ export default function TasksPage() {
 
     useEffect(() => {
         const triggerTaskChoreo = (detail: any) => {
-            const moved = Array.isArray(detail?.movedTaskIds) ? detail.movedTaskIds : []
-            const typed = Array.isArray(detail?.typewriteTaskIds) ? detail.typewriteTaskIds : []
+            const moved = Array.isArray(detail?.movedTaskIds)
+                ? detail.movedTaskIds.filter((id: string) => id && id !== '__pending_task__')
+                : []
+            const typed = Array.isArray(detail?.typewriteTaskIds)
+                ? detail.typewriteTaskIds.filter((id: string) => id && id !== '__pending_task__')
+                : []
             if (moved.length > 0) setAiMovedTaskIds(new Set(moved))
             if (typed.length > 0) setAiTypewriteTaskIds(new Set(typed))
             const focusId = typed[0] || moved[0]
             if (focusId) {
-                setTimeout(() => {
+                const scrollToHabit = () => {
                     const el = document.querySelector(`[data-task-id="${focusId}"]`)
                     if (el) el.scrollIntoView({ behavior: "smooth", block: "center" })
-                }, 140)
+                }
+                setTimeout(scrollToHabit, 160)
+                setTimeout(scrollToHabit, 420)
             }
             if (moved.length > 0 || typed.length > 0) {
                 setTimeout(() => {

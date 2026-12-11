@@ -817,6 +817,7 @@ async function executeTool(
                           completedDates: [] as string[],
                       }))
                 : undefined;
+            choreoMeta.movedTaskIds.push('__pending_task__');
             pendingCommits.push(() => {
                 const beforeIds = new Set((useStore.getState().tasks || []).map((t) => t.id));
                 useStore.getState().addTask({
