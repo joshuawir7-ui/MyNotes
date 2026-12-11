@@ -411,8 +411,18 @@ export function FloatingLiveDictationButton({
     const [showStopTip, setShowStopTip] = useState(false)
     const [showMicIntro, setShowMicIntro] = useState(!hideIdleButton)
     const [shrinkMicIntro, setShrinkMicIntro] = useState(false)
+    const [swapToStaticMic, setSwapToStaticMic] = useState(false)
     const [introAnimKey, setIntroAnimKey] = useState(1)
     const [barLevels, setBarLevels] = useState<number[]>(WAVE_BAR_BASE)
+
+    // Preload both mic intro GIFs so they start on frame 0 with zero delay
+    useEffect(() => {
+        if (hideIdleButton || typeof window === "undefined") return
+        const imgDark = new Image()
+        imgDark.src = "/images/ai-gifs/mic-intro-dark.gif"
+        const imgLight = new Image()
+        imgLight.src = "/images/ai-gifs/mic-intro-light.gif"
+    }, [hideIdleButton])
     const recognitionRef = useRef<any>(null)
     const keepListeningRef = useRef(false)
     const animRef = useRef<ReturnType<typeof setInterval> | null>(null)
@@ -430,15 +440,21 @@ export function FloatingLiveDictationButton({
     useEffect(() => {
         if (hideIdleButton || !showMicIntro) return
         setShrinkMicIntro(false)
+        setSwapToStaticMic(false)
         const tShrink = setTimeout(() => {
             setShrinkMicIntro(true)
-        }, 2400)
+        }, 2350)
+        const tSwap = setTimeout(() => {
+            setSwapToStaticMic(true)
+        }, 2780)
         const tEnd = setTimeout(() => {
             setShowMicIntro(false)
             setShrinkMicIntro(false)
-        }, 2900)
+            setSwapToStaticMic(false)
+        }, 2940)
         return () => {
             clearTimeout(tShrink)
+            clearTimeout(tSwap)
             clearTimeout(tEnd)
         }
     }, [hideIdleButton, showMicIntro, introAnimKey])
@@ -446,6 +462,7 @@ export function FloatingLiveDictationButton({
     const triggerMicIntro = () => {
         if (hideIdleButton) return
         setShrinkMicIntro(false)
+        setSwapToStaticMic(false)
         setIntroAnimKey((k) => k + 1)
         setShowMicIntro(true)
     }
@@ -700,23 +717,32 @@ export function FloatingLiveDictationButton({
             type="button"
             onClick={() => {
                 setShowMicIntro(false)
+                setShrinkMicIntro(false)
+                setSwapToStaticMic(false)
                 startListening()
             }}
             title={lt(language, "Dictar nota en vivo", "Live voice dictation")}
             className="absolute bottom-5 right-5 z-[65] w-14 h-14 rounded-full bg-black dark:bg-white text-white dark:text-black shadow-2xl flex items-center justify-center hover:scale-105 active:scale-95 transition-transform cursor-pointer border border-black/10 dark:border-white/15 overflow-hidden p-0"
         >
-            {showMicIntro ? (
+            {(!showMicIntro || swapToStaticMic) && (
+                <Mic className="w-6 h-6 relative z-10" />
+            )}
+            {showMicIntro && (
                 <motion.img
                     key={`mic-intro-${introAnimKey}-${isDarkTheme ? "dark" : "light"}`}
-                    src={`${micIntroSrc}?t=${introAnimKey}`}
+                    src={micIntroSrc}
                     alt="Dictar nota en vivo"
-                    initial={{ scale: 1 }}
-                    animate={{ scale: shrinkMicIntro ? 0.76 : 1 }}
-                    transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
-                    className="w-full h-full object-cover"
+                    initial={{ scale: 1, opacity: 1 }}
+                    animate={{
+                        scale: shrinkMicIntro ? 0.6 : 1,
+                        opacity: swapToStaticMic ? 0 : 1,
+                    }}
+                    transition={{
+                        scale: { duration: 0.43, ease: [0.22, 1, 0.36, 1] },
+                        opacity: { duration: 0.14, ease: "easeOut" },
+                    }}
+                    className="absolute inset-0 w-full h-full object-cover z-20 pointer-events-none"
                 />
-            ) : (
-                <Mic className="w-6 h-6" />
             )}
         </button>
     )
