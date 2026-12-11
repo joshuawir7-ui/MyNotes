@@ -496,7 +496,7 @@ export function FloatingLiveDictationButton({
 
     if (isListening) {
         return (
-            <div className="absolute bottom-5 left-1/2 -translate-x-1/2 z-[65] flex flex-col items-center gap-2 max-w-[90%]">
+            <div className="absolute bottom-11 sm:bottom-6 left-1/2 -translate-x-1/2 z-[65] flex flex-col items-center gap-2 w-[84%] sm:w-auto max-w-[92%]">
                 {livePreview && (
                     <div className="px-3.5 py-1.5 rounded-xl bg-black/75 dark:bg-white/90 text-white dark:text-black text-xs font-medium backdrop-blur-md shadow-lg max-w-full truncate">
                         {livePreview}
@@ -506,7 +506,7 @@ export function FloatingLiveDictationButton({
                     type="button"
                     onClick={stopListening}
                     title={lt(language, "Toca para detener el dictado", "Tap to stop dictation")}
-                    className="voice-pill-shell relative flex items-center justify-center gap-[5px] h-14 px-7 cursor-pointer active:scale-95 transition-transform"
+                    className="voice-pill-shell relative w-full sm:w-auto sm:min-w-[230px] flex items-center justify-center gap-[7px] sm:gap-[5px] h-14 px-8 cursor-pointer active:scale-95 transition-transform"
                 >
                     {/* Glassmorphism por capas (4 capas progresivas de blur + tint + rim) */}
                     <div className="voice-pill-glass" aria-hidden="true">
