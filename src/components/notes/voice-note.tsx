@@ -379,3 +379,160 @@ export function VoiceRecorderBlockCard({
         </div>
     )
 }
+
+const WAVE_BAR_BASE = [0.35, 0.72, 0.52, 0.42, 0.96, 0.62, 0.55, 0.4, 0.68, 0.94, 0.62, 0.38, 0.34]
+
+export function FloatingLiveDictationButton({
+    language,
+    onInterimText,
+    onFinalText,
+    onError,
+}: {
+    language: string
+    onInterimText: (text: string) => void
+    onFinalText: (text: string) => void
+    onError?: (msg: string) => void
+}) {
+    const [isListening, setIsListening] = useState(false)
+    const [livePreview, setLivePreview] = useState("")
+    const [barLevels, setBarLevels] = useState<number[]>(WAVE_BAR_BASE)
+    const recognitionRef = useRef<any>(null)
+    const keepListeningRef = useRef(false)
+    const animRef = useRef<ReturnType<typeof setInterval> | null>(null)
+
+    const stopListening = () => {
+        keepListeningRef.current = false
+        setIsListening(false)
+        setLivePreview("")
+        onInterimText("")
+        if (animRef.current) {
+            clearInterval(animRef.current)
+            animRef.current = null
+        }
+        try { recognitionRef.current?.stop() } catch {}
+        recognitionRef.current = null
+    }
+
+    useEffect(() => {
+        return () => {
+            keepListeningRef.current = false
+            if (animRef.current) clearInterval(animRef.current)
+            try { recognitionRef.current?.stop() } catch {}
+        }
+    }, [])
+
+    const startListening = () => {
+        const SpeechRec = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition
+        if (!SpeechRec) {
+            onError?.(lt(language, "El dictado en vivo del sistema no está disponible en este navegador.", "Live system dictation is not available in this browser."))
+            return
+        }
+
+        try {
+            const recognition = new SpeechRec()
+            recognition.lang = getSpeechRecognitionLang(language)
+            recognition.continuous = true
+            recognition.interimResults = true
+
+            recognition.onresult = (event: any) => {
+                let finalChunk = ""
+                let interimChunk = ""
+                for (let i = event.resultIndex; i < event.results.length; i++) {
+                    const res = event.results[i]
+                    const t = res[0]?.transcript || ""
+                    if (res.isFinal) {
+                        finalChunk += t
+                    } else {
+                        interimChunk += t
+                    }
+                }
+                if (finalChunk.trim()) {
+                    onInterimText("")
+                    onFinalText(finalChunk.trim())
+                }
+                const cleanInterim = interimChunk.trim()
+                setLivePreview(cleanInterim)
+                onInterimText(cleanInterim)
+            }
+
+            recognition.onerror = (ev: any) => {
+                if (ev?.error === "not-allowed" || ev?.error === "service-not-allowed") {
+                    onError?.(lt(language, "Permiso de micrófono denegado.", "Microphone permission denied."))
+                    stopListening()
+                } else if (ev?.error !== "no-speech" && ev?.error !== "aborted") {
+                    stopListening()
+                }
+            }
+
+            recognition.onend = () => {
+                if (keepListeningRef.current) {
+                    try { recognition.start() } catch { stopListening() }
+                } else {
+                    setIsListening(false)
+                    setLivePreview("")
+                    onInterimText("")
+                }
+            }
+
+            recognitionRef.current = recognition
+            keepListeningRef.current = true
+            recognition.start()
+            setIsListening(true)
+
+            if (animRef.current) clearInterval(animRef.current)
+            animRef.current = setInterval(() => {
+                setBarLevels(
+                    WAVE_BAR_BASE.map((base) => {
+                        const jitter = 0.55 + Math.random() * 0.75
+                        return Math.max(0.22, Math.min(1, base * jitter))
+                    })
+                )
+            }, 130)
+        } catch {
+            onError?.(lt(language, "No se pudo iniciar el dictado.", "Could not start dictation."))
+            stopListening()
+        }
+    }
+
+    if (isListening) {
+        return (
+            <div className="absolute bottom-5 left-1/2 -translate-x-1/2 z-[65] flex flex-col items-center gap-2 max-w-[90%]">
+                {livePreview && (
+                    <div className="px-3.5 py-1.5 rounded-xl bg-black/75 dark:bg-white/90 text-white dark:text-black text-xs font-medium backdrop-blur-md shadow-lg max-w-full truncate">
+                        {livePreview}
+                    </div>
+                )}
+                <button
+                    type="button"
+                    onClick={stopListening}
+                    title={lt(language, "Toca para detener el dictado", "Tap to stop dictation")}
+                    className="relative flex items-center justify-center gap-[5px] h-14 px-7 rounded-full bg-black dark:bg-white shadow-2xl overflow-hidden cursor-pointer active:scale-95 transition-transform border border-black/15 dark:border-white/20"
+                >
+                    {/* Top thin Glassmorphism sheen layer */}
+                    <span
+                        aria-hidden="true"
+                        className="pointer-events-none absolute inset-x-0 top-0 h-[38%] rounded-t-full bg-gradient-to-b from-white/30 via-white/10 to-transparent dark:from-black/15 dark:via-black/5 dark:to-transparent backdrop-blur-[6px] border-t border-white/40 dark:border-black/15"
+                    />
+                    {barLevels.map((lvl, idx) => (
+                        <span
+                            key={idx}
+                            className="relative z-10 w-[3.5px] rounded-full bg-white dark:bg-black transition-[height] duration-150 ease-out"
+                            style={{ height: `${Math.round(8 + lvl * 26)}px` }}
+                        />
+                    ))}
+                </button>
+            </div>
+        )
+    }
+
+    return (
+        <button
+            type="button"
+            onClick={startListening}
+            title={lt(language, "Dictar nota en vivo", "Live voice dictation")}
+            className="absolute bottom-5 right-5 z-[65] w-14 h-14 rounded-full bg-black dark:bg-white text-white dark:text-black shadow-2xl flex items-center justify-center hover:scale-105 active:scale-95 transition-transform cursor-pointer border border-black/10 dark:border-white/15"
+        >
+            <Mic className="w-6 h-6" />
+        </button>
+    )
+}

@@ -16,7 +16,7 @@ import { motion, AnimatePresence } from "framer-motion"
 import { App as CapacitorApp } from "@capacitor/app"
 import { Capacitor } from "@capacitor/core"
 import { X, Type, CheckSquare, Table as TableIcon, Image as ImageIcon, PenTool, Share2, Trash2, StickyNote, Bold, Italic, Underline, AlignLeft, AlignCenter, AlignRight, List, ListOrdered, Eraser, ChevronUp, ChevronDown, Check, Plus, Minus, SeparatorHorizontal, Cloud, CheckCircle2, AlertCircle, Paperclip, FileIcon, FileText, FileSpreadsheet, FileAudio, Presentation, Film, PictureInPicture, Download, Loader2, Move, Maximize2, Undo2, Redo2, Lock, Unlock, Mic, Square } from "lucide-react"
-import { VoiceNotePlayer, VoiceRecorderBlockCard, formatAudioDuration, getSpeechRecognitionLang, pickSupportedAudioMimeType, saveRecordedAudioBlob } from "./voice-note"
+import { VoiceNotePlayer, VoiceRecorderBlockCard, FloatingLiveDictationButton, formatAudioDuration, getSpeechRecognitionLang, pickSupportedAudioMimeType, saveRecordedAudioBlob } from "./voice-note"
 import { ConfirmationDialog } from "@/components/ui/confirmation-dialog"
 import { GlassSurface } from "@/components/ui/glass-surface"
 import { getOrCreateBackupFolderStructure, getTargetSubfolderId } from "@/lib/drive-folder-manager"
@@ -881,6 +881,52 @@ export function NoteEditor({ note, onClose }: NoteEditorProps) {
                     </div>
                 </div>
             </div>
+            {/* Floating Live Dictation Button (bottom-right) / Minimalist Sound Wave Pill */}
+            <FloatingLiveDictationButton
+                language={language}
+                onInterimText={(interim) => {
+                    // Live interim preview inside active contentEditable if focused
+                    const activeEl = document.activeElement as HTMLElement | null
+                    if (activeEl && activeEl.isContentEditable) {
+                        let span = activeEl.querySelector('[data-dictate-interim="1"]') as HTMLSpanElement | null
+                        if (!interim) {
+                            span?.remove()
+                            return
+                        }
+                        if (!span) {
+                            span = document.createElement('span')
+                            span.setAttribute('data-dictate-interim', '1')
+                            span.style.opacity = '0.55'
+                            activeEl.appendChild(span)
+                        }
+                        span.textContent = (span.previousSibling ? ' ' : '') + interim
+                    }
+                }}
+                onFinalText={(finalChunk) => {
+                    // Remove any live interim span first
+                    document.querySelectorAll('[data-dictate-interim="1"]').forEach((el) => el.remove())
+                    const clean = finalChunk.trim()
+                    if (!clean) return
+
+                    // Find target text block (active text block, or last text block)
+                    const activeTextBlock = activeBlockId ? blocks.find((b) => b.id === activeBlockId && b.type === 'text') : null
+                    const targetBlock = activeTextBlock || [...blocks].reverse().find((b) => b.type === 'text')
+
+                    if (targetBlock) {
+                        const prevHtml = typeof targetBlock.content === 'string' ? targetBlock.content : ''
+                        const sep = prevHtml && !prevHtml.endsWith(' ') && !prevHtml.endsWith('>') ? ' ' : ''
+                        updateBlock(targetBlock.id, `${prevHtml}${sep}${clean} `)
+                    } else {
+                        const newBlock: NoteBlock = {
+                            id: Math.random().toString(36).substring(7),
+                            type: 'text',
+                            content: `${clean} `,
+                        }
+                        setBlocks((prev) => [...prev, newBlock])
+                    }
+                }}
+                onError={(msg) => showToast(msg, 'warning')}
+            />
             <ConfirmationDialog
                 isOpen={isDeleting}
                 onClose={() => setIsDeleting(false)}

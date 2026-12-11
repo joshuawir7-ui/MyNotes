@@ -6,7 +6,7 @@ import { LocalImage } from "@/components/ui/local-image"
 import { motion, AnimatePresence, LayoutGroup } from "framer-motion"
 import { TypewriterText } from "@/components/ui/typewriter-text"
 import { useShallow } from "zustand/react/shallow"
-import { useStore, RecurrenceType, Task, getLocalDateString } from "@/lib/store"
+import { useStore, RecurrenceType, Task, SubHabit, getLocalDateString } from "@/lib/store"
 import { useState, useRef, useEffect, useMemo, useCallback, memo } from "react"
 import { createPortal } from "react-dom"
 import { GlassSurface } from "@/components/ui/glass-surface"
@@ -203,6 +203,8 @@ export default function TasksPage() {
     const [timerDurationInput, setTimerDurationInput] = useState<string>("")
     const [disciplineCheckInMinutes, setDisciplineCheckInMinutes] = useState<number | null>(null)
     const [customCheckInMode, setCustomCheckInMode] = useState(false)
+    const [subHabits, setSubHabits] = useState<SubHabit[]>([])
+    const [newSubHabitTitle, setNewSubHabitTitle] = useState("")
     const [isIconPickerOpen, setIsIconPickerOpen] = useState(false)
     const [isFrequencySelectOpen, setIsFrequencySelectOpen] = useState(false)
 
@@ -368,6 +370,8 @@ export default function TasksPage() {
         const existingCheckIn = habit.disciplineCheckInMinutes ?? null
         setDisciplineCheckInMinutes(existingCheckIn)
         setCustomCheckInMode(Boolean(existingCheckIn && existingCheckIn !== 5 && existingCheckIn !== 10))
+        setSubHabits(Array.isArray(habit.subHabits) ? habit.subHabits : [])
+        setNewSubHabitTitle("")
         setShowCreator(true)
     }
 
@@ -617,7 +621,8 @@ export default function TasksPage() {
                 countLostDays,
                 timerMode,
                 timerDurationMinutes: timerMode !== 'none' ? normalizedDuration : undefined,
-                disciplineCheckInMinutes: timerMode === 'discipline' ? normalizedCheckIn : null
+                disciplineCheckInMinutes: timerMode === 'discipline' ? normalizedCheckIn : null,
+                subHabits
             })
             setEditingHabit(null)
             showToast(lt(language, "Hábito/Tarea actualizado", "Habit/Task updated"), "success")
@@ -636,7 +641,8 @@ export default function TasksPage() {
                 countLostDays,
                 timerMode,
                 timerDurationMinutes: timerMode !== 'none' ? normalizedDuration : undefined,
-                disciplineCheckInMinutes: timerMode === 'discipline' ? normalizedCheckIn : null
+                disciplineCheckInMinutes: timerMode === 'discipline' ? normalizedCheckIn : null,
+                subHabits
             } as any)
             showToast(lt(language, "Hábito/Tarea creado", "Habit/Task created"), "success")
         }
@@ -651,6 +657,8 @@ export default function TasksPage() {
         setTimerDurationInput("")
         setDisciplineCheckInMinutes(null)
         setCustomCheckInMode(false)
+        setSubHabits([])
+        setNewSubHabitTitle("")
         setShowCreator(false)
     }
 
@@ -2140,6 +2148,119 @@ export default function TasksPage() {
                                                     </div>
                                                 )}
                                             </div>
+
+                                            {/* Subhábitos / Subhabits Configuration */}
+                                            <div className="mt-4 pt-4 border-t border-zinc-200 dark:border-white/10 space-y-3">
+                                                <div className="flex items-center justify-between">
+                                                    <span className="text-[11px] font-black uppercase tracking-widest text-muted-foreground">
+                                                        {lt(language, "Subhábitos (opcional)", "Subhabits (optional)")}
+                                                    </span>
+                                                    <span className="text-[10px] text-muted-foreground">
+                                                        {lt(language, "50% = Amarillo · 100% = Verde", "50% = Yellow · 100% = Green")}
+                                                    </span>
+                                                </div>
+
+                                                <div className="flex gap-2">
+                                                    <input
+                                                        type="text"
+                                                        value={newSubHabitTitle}
+                                                        onChange={(e) => setNewSubHabitTitle(e.target.value)}
+                                                        onKeyDown={(e) => {
+                                                            if (e.key === 'Enter') {
+                                                                e.preventDefault()
+                                                                const clean = newSubHabitTitle.trim()
+                                                                if (!clean) return
+                                                                setSubHabits((prev) => [...prev, { id: `sh_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`, title: clean, activeDays: [], completedDates: [] }])
+                                                                setNewSubHabitTitle("")
+                                                            }
+                                                        }}
+                                                        placeholder={lt(language, "Ej: Día de pierna, Entrenar brazos...", "e.g., Leg day, Arms...")}
+                                                        className="flex-1 h-10 px-3 rounded-xl bg-background border border-zinc-200 dark:border-white/10 text-xs font-medium text-foreground outline-none focus:border-primary/50"
+                                                    />
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => {
+                                                            const clean = newSubHabitTitle.trim()
+                                                            if (!clean) return
+                                                            setSubHabits((prev) => [...prev, { id: `sh_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`, title: clean, activeDays: [], completedDates: [] }])
+                                                            setNewSubHabitTitle("")
+                                                        }}
+                                                        className="px-3.5 h-10 rounded-xl bg-primary text-primary-foreground text-xs font-bold flex items-center gap-1 hover:opacity-90 active:scale-95 transition-all cursor-pointer"
+                                                    >
+                                                        <Plus className="w-3.5 h-3.5" />
+                                                        {lt(language, "Agregar", "Add")}
+                                                    </button>
+                                                </div>
+
+                                                {subHabits.length > 0 && (
+                                                    <div className="space-y-2 max-h-52 overflow-y-auto pr-1">
+                                                        {subHabits.map((sh) => {
+                                                            const dayLabels = language === 'es'
+                                                                ? [{ d: 1, l: 'L' }, { d: 2, l: 'M' }, { d: 3, l: 'X' }, { d: 4, l: 'J' }, { d: 5, l: 'V' }, { d: 6, l: 'S' }, { d: 0, l: 'D' }]
+                                                                : [{ d: 1, l: 'M' }, { d: 2, l: 'T' }, { d: 3, l: 'W' }, { d: 4, l: 'T' }, { d: 5, l: 'F' }, { d: 6, l: 'S' }, { d: 0, l: 'S' }]
+                                                            const days = sh.activeDays || []
+                                                            const isDaily = days.length === 0 || days.length === 7
+                                                            return (
+                                                                <div key={sh.id} className="p-2.5 rounded-xl border border-zinc-200 dark:border-white/10 bg-background/60 space-y-2">
+                                                                    <div className="flex items-center gap-2">
+                                                                        <input
+                                                                            type="text"
+                                                                            value={sh.title}
+                                                                            onChange={(e) => setSubHabits((prev) => prev.map((x) => x.id === sh.id ? { ...x, title: e.target.value } : x))}
+                                                                            className="flex-1 bg-transparent text-xs font-bold text-foreground outline-none"
+                                                                        />
+                                                                        <button
+                                                                            type="button"
+                                                                            onClick={() => setSubHabits((prev) => prev.filter((x) => x.id !== sh.id))}
+                                                                            className="p-1 rounded-lg text-muted-foreground hover:text-red-500 hover:bg-red-500/10 transition-colors cursor-pointer"
+                                                                            title={lt(language, "Quitar subhábito", "Remove subhabit")}
+                                                                        >
+                                                                            <Trash2 className="w-3.5 h-3.5" />
+                                                                        </button>
+                                                                    </div>
+                                                                    <div className="flex items-center gap-1 flex-wrap">
+                                                                        <button
+                                                                            type="button"
+                                                                            onClick={() => setSubHabits((prev) => prev.map((x) => x.id === sh.id ? { ...x, activeDays: [] } : x))}
+                                                                            className={`px-2 py-0.5 rounded-md text-[10px] font-bold transition-colors cursor-pointer ${
+                                                                                isDaily
+                                                                                    ? 'bg-primary text-primary-foreground'
+                                                                                    : 'bg-zinc-200/70 dark:bg-white/10 text-muted-foreground'
+                                                                            }`}
+                                                                        >
+                                                                            {lt(language, "Diario", "Daily")}
+                                                                        </button>
+                                                                        {dayLabels.map(({ d, l }) => {
+                                                                            const selected = !isDaily && days.includes(d)
+                                                                            return (
+                                                                                <button
+                                                                                    key={d}
+                                                                                    type="button"
+                                                                                    onClick={() => {
+                                                                                        setSubHabits((prev) => prev.map((x) => {
+                                                                                            if (x.id !== sh.id) return x
+                                                                                            const cur = x.activeDays || []
+                                                                                            const next = cur.includes(d) ? cur.filter((v) => v !== d) : [...cur, d]
+                                                                                            return { ...x, activeDays: next }
+                                                                                        }))
+                                                                                    }}
+                                                                                    className={`w-6 h-6 rounded-md text-[10px] font-bold transition-colors cursor-pointer ${
+                                                                                        selected
+                                                                                            ? 'bg-primary text-primary-foreground'
+                                                                                            : 'bg-zinc-200/60 dark:bg-white/10 text-muted-foreground hover:text-foreground'
+                                                                                    }`}
+                                                                                >
+                                                                                    {l}
+                                                                                </button>
+                                                                            )
+                                                                        })}
+                                                                    </div>
+                                                                </div>
+                                                            )
+                                                        })}
+                                                    </div>
+                                                )}
+                                            </div>
                                         </div>
                                     </div>
 
@@ -2391,10 +2512,21 @@ const HabitCard = memo(({
     common: any;
 }) => {
     const todayObj = new Date()
+    const todayStr = getLocalDateString()
     const currentDay = todayObj.getDay() // 0=Sun, 1=Mon, ..., 6=Sat
     const isTodayActive = habit.recurrence === 'None' || habit.recurrence === 'Once' || !habit.activeDays || (habit.recurrence === 'Monthly' ? habit.activeDays.includes(todayObj.getDate()) : habit.activeDays.includes(currentDay))
     const displayCompleted = isCompleted && isTodayActive
-    const isPartialToday = !displayCompleted && isTodayActive && Array.isArray(habit.partialCompletedDates) && habit.partialCompletedDates.includes(getLocalDateString())
+    const isPartialToday = !displayCompleted && isTodayActive && Array.isArray(habit.partialCompletedDates) && habit.partialCompletedDates.includes(todayStr)
+    const toggleSubHabit = useStore((s) => s.toggleSubHabit)
+    const [showSubHabits, setShowSubHabits] = useState(false)
+    const allSubHabits = Array.isArray(habit.subHabits) ? habit.subHabits : []
+    const hasSubHabits = allSubHabits.length > 0
+    const activeSubHabits = allSubHabits.filter((sh) => !sh.activeDays || sh.activeDays.length === 0 || sh.activeDays.includes(currentDay))
+    const visibleSubHabits = activeSubHabits.length > 0 ? activeSubHabits : allSubHabits
+    const completedSubCount = visibleSubHabits.filter((sh) => (sh.completedDates || []).includes(todayStr)).length
+    const dayNames = language === 'es'
+        ? ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado']
+        : ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
 
     const handleCardClick = (e: React.MouseEvent) => {
         const target = e.target as HTMLElement;
@@ -2405,6 +2537,10 @@ const HabitCard = memo(({
             return;
         }
         if (!isTodayActive) return;
+        if (hasSubHabits) {
+            setShowSubHabits((v) => !v);
+            return;
+        }
         handleToggleTask(habit);
     };
 
@@ -2456,7 +2592,11 @@ const HabitCard = memo(({
                                     if (habit.countLostDays && missed > 0 && onOpenLostDaysModal) {
                                         onOpenLostDaysModal(habit);
                                     } else if (isTodayActive) {
-                                        handleToggleTask(habit);
+                                        if (hasSubHabits) {
+                                            setShowSubHabits((v) => !v);
+                                        } else {
+                                            handleToggleTask(habit);
+                                        }
                                     }
                                 }}
                                 className={`relative group/check flex-shrink-0 ${!isTodayActive && (!habit.countLostDays || missed <= 0) ? 'cursor-not-allowed' : ''}`}
@@ -2607,6 +2747,67 @@ const HabitCard = memo(({
                         </div>
                     </div>
                 </div>
+
+                {/* Collapsible Subhábitos Tree (dashed branches) */}
+                <AnimatePresence initial={false}>
+                    {hasSubHabits && showSubHabits && (
+                        <motion.div
+                            initial={{ opacity: 0, height: 0 }}
+                            animate={{ opacity: 1, height: "auto" }}
+                            exit={{ opacity: 0, height: 0 }}
+                            transition={{ duration: 0.2 }}
+                            className="overflow-hidden pl-7 pr-2 pt-2 pb-1"
+                        >
+                            <div className="relative pl-5 space-y-2.5 border-l-2 border-dashed border-zinc-400/70 dark:border-zinc-600">
+                                {visibleSubHabits.map((sh) => {
+                                    const shDone = (sh.completedDates || []).includes(todayStr)
+                                    const dayTag = sh.activeDays && sh.activeDays.length > 0 && sh.activeDays.length < 7
+                                        ? ` (${sh.activeDays.map((d) => dayNames[d]).join(', ')})`
+                                        : ''
+                                    return (
+                                        <div key={sh.id} className="relative flex items-center justify-between gap-3 py-1">
+                                            <span
+                                                aria-hidden="true"
+                                                className="absolute -left-5 top-1/2 -translate-y-1/2 w-4 border-t-2 border-dashed border-zinc-400/70 dark:border-zinc-600"
+                                            />
+                                            <span className={`text-sm font-bold leading-snug transition-colors ${shDone ? 'line-through text-muted-foreground' : 'text-foreground'}`}>
+                                                {sh.title}
+                                                {dayTag && <span className="font-semibold text-muted-foreground text-xs">{dayTag}</span>}
+                                            </span>
+                                            <button
+                                                type="button"
+                                                onClick={(e) => {
+                                                    e.stopPropagation()
+                                                    toggleSubHabit(habit.id, sh.id, todayStr)
+                                                }}
+                                                className={`w-7 h-7 rounded-full border-2 flex items-center justify-center shrink-0 transition-all active:scale-90 cursor-pointer ${
+                                                    shDone
+                                                        ? 'bg-green-500 border-green-500 text-black shadow-sm'
+                                                        : 'bg-transparent border-zinc-500 dark:border-zinc-400 text-zinc-500 hover:border-primary'
+                                                }`}
+                                                title={shDone ? lt(language, "Desmarcar subhábito", "Uncheck subhabit") : lt(language, "Completar subhábito", "Complete subhabit")}
+                                            >
+                                                <Check className={`w-4 h-4 stroke-[2.8] ${shDone ? 'opacity-100' : 'opacity-40'}`} />
+                                            </button>
+                                        </div>
+                                    )
+                                })}
+                                <div className="flex items-center justify-between text-[10px] font-bold text-muted-foreground pt-0.5">
+                                    <span>
+                                        {completedSubCount}/{visibleSubHabits.length} {lt(language, "completados", "completed")}
+                                    </span>
+                                    <span>
+                                        {completedSubCount >= visibleSubHabits.length
+                                            ? lt(language, "100% Completado", "100% Completed")
+                                            : completedSubCount >= visibleSubHabits.length / 2
+                                              ? lt(language, "Progreso parcial", "Partial progress")
+                                              : lt(language, "En curso", "In progress")}
+                                    </span>
+                                </div>
+                            </div>
+                        </motion.div>
+                    )}
+                </AnimatePresence>
             </div>
         </MobileContextMenu>
     )

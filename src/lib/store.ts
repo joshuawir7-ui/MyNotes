@@ -1023,6 +1023,13 @@ const showNativeHabitNotification = async (tasks: any[]) => {
 export type EnergyLevel = 'High' | 'Medium' | 'Low'
 export type RecurrenceType = 'None' | 'Daily' | 'Weekly' | 'Monthly' | 'Once'
 
+export interface SubHabit {
+    id: string
+    title: string
+    activeDays?: number[] // 0=Sun..6=Sat; empty/undefined = every day
+    completedDates: string[] // YYYY-MM-DD
+}
+
 export interface Task {
     id: string
     title: string
@@ -1057,6 +1064,7 @@ export interface Task {
     partialCompletedDates?: string[] // YYYY-MM-DD dates with >=50% discipline progress (yellow, counts as 0.5)
     disciplineUnlockedDates?: string[] // YYYY-MM-DD dates where discipline habit already finished timer (allows manual re-check same day)
     timerProgressByDate?: Record<string, number> // YYYY-MM-DD -> elapsed seconds today
+    subHabits?: SubHabit[]
 }
 
 export type ProjectStatus = 'Active' | 'Someday' | 'Completed'
@@ -1391,6 +1399,7 @@ interface AppState {
     }>) => void
     addTask: (task: Omit<Task, 'id' | 'completed' | 'completedDates' | 'missed' | 'streak'>) => void
     toggleTask: (taskId: string) => void
+    toggleSubHabit: (taskId: string, subHabitId: string, dateStr?: string) => void
     completeHabitFromTimer: (taskId: string) => void
     recordHabitTimerProgress: (taskId: string, elapsedSeconds: number, markPartialIfHalf?: boolean) => void
     activeHabitTimerModalId: string | null
@@ -2944,6 +2953,64 @@ export const useStore = create<AppState>()(
                 activeHabitTimerModalId: null,
                 openHabitTimerModal: (taskId) => set({ activeHabitTimerModalId: taskId }),
                 closeHabitTimerModal: () => set({ activeHabitTimerModalId: null }),
+
+                toggleSubHabit: (taskId, subHabitId, dateStr) => {
+                    const today = dateStr || getLocalDateString();
+                    const dayOfWeek = new Date(today + 'T12:00:00').getDay();
+                    lastLocalTasksUpdate = Date.now();
+                    set((state) => ({
+                        tasks: state.tasks.map((task) => {
+                            if (task.id !== taskId) return task;
+                            const list = Array.isArray(task.subHabits) ? task.subHabits : [];
+                            if (list.length === 0) return task;
+
+                            const updatedSubs = list.map((sh) => {
+                                if (sh.id !== subHabitId) return sh;
+                                const dates = Array.isArray(sh.completedDates) ? sh.completedDates : [];
+                                const exists = dates.includes(today);
+                                return {
+                                    ...sh,
+                                    completedDates: exists ? dates.filter((d) => d !== today) : [...dates, today],
+                                };
+                            });
+
+                            const activeToday = updatedSubs.filter(
+                                (sh) => !sh.activeDays || sh.activeDays.length === 0 || sh.activeDays.includes(dayOfWeek)
+                            );
+                            const pool = activeToday.length > 0 ? activeToday : updatedSubs;
+                            const doneCount = pool.filter((sh) => (sh.completedDates || []).includes(today)).length;
+                            const totalCount = pool.length;
+
+                            const prevCompleted = Array.isArray(task.completedDates) ? task.completedDates : [];
+                            const prevPartial = Array.isArray(task.partialCompletedDates) ? task.partialCompletedDates : [];
+
+                            let nextCompletedDates = prevCompleted.filter((d) => d !== today);
+                            let nextPartialDates = prevPartial.filter((d) => d !== today);
+                            let nextCompleted = task.completed;
+
+                            if (totalCount > 0 && doneCount >= totalCount) {
+                                // 100% completed -> green
+                                nextCompletedDates = [...nextCompletedDates, today];
+                                nextCompleted = true;
+                            } else if (totalCount > 0 && doneCount > 0 && doneCount >= totalCount / 2) {
+                                // >= 50% completed -> yellow partial
+                                nextPartialDates = [...nextPartialDates, today];
+                                nextCompleted = false;
+                            } else {
+                                nextCompleted = false;
+                            }
+
+                            return {
+                                ...task,
+                                subHabits: updatedSubs,
+                                completed: task.recurrence === 'None' ? nextCompleted : task.completed,
+                                completedDates: nextCompletedDates,
+                                partialCompletedDates: nextPartialDates,
+                                lastUpdated: Date.now(),
+                            };
+                        }),
+                    }));
+                },
 
                 toggleTask: (taskId) => {
                     const currentTask = get().tasks.find(t => t.id === taskId);

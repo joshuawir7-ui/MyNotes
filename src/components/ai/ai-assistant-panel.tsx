@@ -12,11 +12,13 @@ import {
     type AIProviderId,
     type ChatTurn,
     type PendingAttachment,
+    type PendingPermissionAction,
     type RemoteModelOption,
     loadAIConfig,
     saveAIConfig,
     fetchAvailableModels,
     runAIAssistantTurn,
+    setCalendarAlwaysAllowed,
 } from "@/lib/ai-assistant"
 
 const QUICK_PROMPTS = [
@@ -140,6 +142,7 @@ export function AiAssistantPanel() {
     const [isShowcasing, setIsShowcasing] = useState(false)
     const [activeGifSrc, setActiveGifSrc] = useState<string | null>(null)
     const [unreadCount, setUnreadCount] = useState(0)
+    const [pendingPermissions, setPendingPermissions] = useState<PendingPermissionAction[]>([])
     const isOpenRef = useRef(isOpen)
     isOpenRef.current = isOpen
     const gifCountRef = useRef(0)
@@ -347,6 +350,20 @@ export function AiAssistantPanel() {
 
         if (!config.apiKey.trim()) {
             setShowSettings(true)
+            setMessages((prev) => [
+                ...prev,
+                {
+                    id: `e_${Date.now()}`,
+                    role: "assistant",
+                    content: lt(
+                        language,
+                        `Falta configurar tu API Key de ${AI_PROVIDER_PRESETS[config.provider].name} en este navegador. Pégala arriba en Configuración y vuelve a enviar tu mensaje.`,
+                        `Your ${AI_PROVIDER_PRESETS[config.provider].name} API Key is not configured in this browser yet. Paste it in Settings above and try again.`
+                    ),
+                    error: true,
+                },
+            ])
+            return
         }
 
         const userTurn: ChatTurn = {
@@ -387,6 +404,10 @@ export function AiAssistantPanel() {
             ])
             if (!isOpenRef.current) {
                 setUnreadCount((c) => c + 1)
+            }
+
+            if (result.pendingPermissions && result.pendingPermissions.length > 0) {
+                setPendingPermissions(result.pendingPermissions)
             }
 
             if (result.pendingCommits.length > 0) {
@@ -822,6 +843,83 @@ export function AiAssistantPanel() {
                     </div>
                 </div>
             )}
+
+            {/* AI Action Permission Confirmation Modal ("hello sir") */}
+            <AnimatePresence>
+                {pendingPermissions.length > 0 && (
+                    <motion.div
+                        initial={{ opacity: 0 }}
+                        animate={{ opacity: 1 }}
+                        exit={{ opacity: 0 }}
+                        onClick={() => setPendingPermissions([])}
+                        className="fixed inset-0 z-[130] flex items-center justify-center p-4 bg-black/45 backdrop-blur-sm"
+                    >
+                        <motion.div
+                            initial={{ opacity: 0, scale: 0.92, y: 18 }}
+                            animate={{ opacity: 1, scale: 1, y: 0 }}
+                            exit={{ opacity: 0, scale: 0.94, y: 12 }}
+                            transition={{ duration: 0.25, ease: [0.22, 1, 0.36, 1] }}
+                            onClick={(e) => e.stopPropagation()}
+                            className="relative w-full max-w-sm mt-10 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-white/10 rounded-[28px] shadow-2xl px-6 pt-14 pb-6 text-center"
+                        >
+                            {/* Protruding circular spiral avatar */}
+                            <div className="absolute -top-12 left-1/2 -translate-x-1/2 w-24 h-24 rounded-full bg-black dark:bg-white shadow-xl border-4 border-white dark:border-zinc-900 overflow-hidden flex items-center justify-center">
+                                <img
+                                    src="/images/ai-avatar.jpg"
+                                    alt="MyNotes IA"
+                                    className="w-full h-full object-cover scale-90 dark:invert"
+                                />
+                            </div>
+
+                            <div
+                                className="text-2xl text-zinc-900 dark:text-white mb-2 select-none"
+                                style={{ fontFamily: "var(--font-dancing), 'Dancing Script', cursive" }}
+                            >
+                                hello sir
+                            </div>
+
+                            <p className="text-sm text-zinc-800 dark:text-zinc-200 leading-snug mb-3">
+                                <strong className="font-bold">{lt(language, "Permitir que su asistente IA", "Allow your AI assistant")}</strong>{" "}
+                                {lt(language, "realice la siguiente acción:", "to perform the following action:")}
+                            </p>
+
+                            <div className="mb-5 px-3.5 py-2.5 rounded-2xl bg-zinc-100/80 dark:bg-white/5 text-xs font-semibold text-zinc-700 dark:text-zinc-300 space-y-1">
+                                {pendingPermissions.map((p) => (
+                                    <div key={p.id}>{p.description}</div>
+                                ))}
+                            </div>
+
+                            <div className="grid grid-cols-2 gap-3">
+                                <button
+                                    type="button"
+                                    onClick={() => {
+                                        const toRun = [...pendingPermissions]
+                                        setPendingPermissions([])
+                                        toRun.forEach((p) => p.execute())
+                                        useStore.getState().showToast(lt(language, "Acción permitida esta vez", "Action allowed once"), "success")
+                                    }}
+                                    className="h-11 rounded-xl bg-zinc-200 dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 text-sm font-bold hover:opacity-90 active:scale-95 transition-all cursor-pointer"
+                                >
+                                    {lt(language, "Una vez", "Once")}
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={() => {
+                                        const toRun = [...pendingPermissions]
+                                        setPendingPermissions([])
+                                        setCalendarAlwaysAllowed(true)
+                                        toRun.forEach((p) => p.execute())
+                                        useStore.getState().showToast(lt(language, "Permitido siempre para el calendario", "Always allowed for calendar"), "success")
+                                    }}
+                                    className="h-11 rounded-xl bg-black dark:bg-white text-white dark:text-black text-sm font-bold hover:opacity-90 active:scale-95 transition-all cursor-pointer"
+                                >
+                                    {lt(language, "Siempre", "Always")}
+                                </button>
+                            </div>
+                        </motion.div>
+                    </motion.div>
+                )}
+            </AnimatePresence>
         </>
     )
 }

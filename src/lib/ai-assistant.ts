@@ -1,4 +1,5 @@
 import { useStore, computeNetBalance, type EnergyLevel, type NoteBlock, type RecurrenceType } from './store';
+import { generateOfficeDocument, type OfficeDocType } from './office-doc-generator';
 
 export type AIProviderId = 'openrouter' | 'groq' | 'gemini' | 'openai' | 'deepseek' | 'custom';
 
@@ -79,7 +80,32 @@ export interface RemoteModelOption {
 }
 
 const AI_CONFIG_KEY = 'mynotes_ai_config_v1';
+const AI_ALLOW_CALENDAR_KEY = 'mynotes_ai_allow_calendar_always';
 const RETIRED_MODELS = new Set(['meta-llama/llama-3.3-70b-instruct:free']);
+
+export function isCalendarAlwaysAllowed(): boolean {
+    if (typeof window === 'undefined') return false;
+    try {
+        return localStorage.getItem(AI_ALLOW_CALENDAR_KEY) === '1';
+    } catch {
+        return false;
+    }
+}
+
+export function setCalendarAlwaysAllowed(allow: boolean): void {
+    if (typeof window === 'undefined') return;
+    try {
+        if (allow) localStorage.setItem(AI_ALLOW_CALENDAR_KEY, '1');
+        else localStorage.removeItem(AI_ALLOW_CALENDAR_KEY);
+    } catch {}
+}
+
+export interface PendingPermissionAction {
+    id: string;
+    description: string;
+    permissionKey: 'calendar';
+    execute: () => void;
+}
 
 export function loadAIConfig(): AIConfig {
     const defaults: AIConfig = {
@@ -217,6 +243,7 @@ export interface AITurnResult {
     reply: string;
     actions: string[];
     pendingCommits: Array<() => void>;
+    pendingPermissions: PendingPermissionAction[];
     choreoMeta: AIChoreoMeta;
 }
 
@@ -528,6 +555,87 @@ const AI_TOOLS = [
     {
         type: 'function',
         function: {
+            name: 'update_event',
+            description: 'Mueve (cambia fecha u hora) o edita un evento/cita existente del calendario.',
+            parameters: {
+                type: 'object',
+                properties: {
+                    id: { type: 'string', description: 'ID o título exacto del evento' },
+                    title: { type: 'string', description: 'Nuevo título opcional' },
+                    date: { type: 'string', description: 'Nueva fecha YYYY-MM-DD opcional' },
+                    time: { type: 'string', description: 'Nueva hora HH:MM opcional' },
+                    description: { type: 'string', description: 'Nueva descripción opcional' },
+                },
+                required: ['id'],
+            },
+        },
+    },
+    {
+        type: 'function',
+        function: {
+            name: 'delete_event',
+            description: 'Elimina un evento/cita del calendario por su ID o título.',
+            parameters: {
+                type: 'object',
+                properties: {
+                    id: { type: 'string', description: 'ID o título exacto del evento a eliminar' },
+                },
+                required: ['id'],
+            },
+        },
+    },
+    {
+        type: 'function',
+        function: {
+            name: 'create_office_document',
+            description: 'Crea un documento Word (.doc), hoja de cálculo Excel (.xls) o presentación PowerPoint (.ppt) y lo adjunta en una nota.',
+            parameters: {
+                type: 'object',
+                properties: {
+                    docType: { type: 'string', enum: ['word', 'excel', 'powerpoint'], description: 'Tipo de documento' },
+                    title: { type: 'string', description: 'Título del documento' },
+                    content: { type: 'string', description: 'Texto completo (para Word o filas separadas por | para Excel)' },
+                    rows: {
+                        type: 'array',
+                        description: 'Para Excel: matriz de filas y celdas (ej. [["Producto","Precio"],["Pan","2.50"]])',
+                        items: { type: 'array', items: { type: 'string' } },
+                    },
+                    slides: {
+                        type: 'array',
+                        description: 'Para PowerPoint: lista de diapositivas con title, body y bullets',
+                        items: {
+                            type: 'object',
+                            properties: {
+                                title: { type: 'string' },
+                                body: { type: 'string' },
+                                bullets: { type: 'array', items: { type: 'string' } },
+                            },
+                        },
+                    },
+                    noteTitle: { type: 'string', description: 'Título de nota existente o nueva donde adjuntar el archivo' },
+                },
+                required: ['docType', 'title'],
+            },
+        },
+    },
+    {
+        type: 'function',
+        function: {
+            name: 'search_and_insert_web_image',
+            description: 'Busca una imagen en internet y la inserta directamente en una nota nueva o existente.',
+            parameters: {
+                type: 'object',
+                properties: {
+                    query: { type: 'string', description: 'Término de búsqueda en inglés o español (ej. "solar system", "eiffel tower")' },
+                    noteTitle: { type: 'string', description: 'Título de la nota existente o nueva donde insertar la imagen' },
+                },
+                required: ['query'],
+            },
+        },
+    },
+    {
+        type: 'function',
+        function: {
             name: 'schedule_reminder',
             description: 'Programa una notificación de recordatorio dentro de la app para una hora específica o en X minutos.',
             parameters: {
@@ -568,14 +676,15 @@ function buildAttachmentBlocks(pendingAttachments: PendingAttachment[]): NoteBlo
     });
 }
 
-function executeTool(
+async function executeTool(
     name: string,
     args: any,
     pendingAttachments: PendingAttachment[],
     actionLog: string[],
     pendingCommits: Array<() => void>,
+    pendingPermissions: PendingPermissionAction[],
     choreoMeta: AIChoreoMeta
-): any {
+): Promise<any> {
     const st = useStore.getState();
 
     switch (name) {
@@ -930,14 +1039,170 @@ function executeTool(
             }));
         }
         case 'create_event': {
-            st.addAppointment({
-                title: String(args?.title || 'Evento'),
-                date: String(args?.date || getTodayStr()),
-                ...(args?.time ? { time: String(args.time) } : {}),
-                ...(args?.description ? { description: String(args.description) } : {}),
+            const evTitle = String(args?.title || 'Evento');
+            const evDate = String(args?.date || getTodayStr());
+            const evTime = args?.time ? String(args.time) : undefined;
+            const evDesc = args?.description ? String(args.description) : undefined;
+            const runCreate = () => {
+                useStore.getState().addAppointment({
+                    title: evTitle,
+                    date: evDate,
+                    ...(evTime ? { time: evTime } : {}),
+                    ...(evDesc ? { description: evDesc } : {}),
+                });
+            };
+            if (isCalendarAlwaysAllowed()) {
+                runCreate();
+                actionLog.push(`Evento creado: "${evTitle}" (${evDate}${evTime ? ` ${evTime}` : ''})`);
+                return { ok: true };
+            }
+            const desc = `Crear evento "${evTitle}" el ${evDate}${evTime ? ` a las ${evTime}` : ''}`;
+            pendingPermissions.push({
+                id: `perm_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+                description: desc,
+                permissionKey: 'calendar',
+                execute: runCreate,
             });
-            actionLog.push(`Evento creado: "${args?.title}" (${args?.date || getTodayStr()})`);
-            return { ok: true };
+            actionLog.push(`Pendiente de permiso: ${desc}`);
+            return { ok: true, awaitingPermission: true, description: desc };
+        }
+        case 'update_event': {
+            const rawId = String(args?.id || '').trim();
+            const target = (st.appointments || []).find(
+                (a) => a.id === rawId || a.title.toLowerCase() === rawId.toLowerCase() || a.title.toLowerCase().includes(rawId.toLowerCase())
+            );
+            if (!target) return { error: 'Evento no encontrado en el calendario' };
+            const updates: any = {};
+            if (args?.title) updates.title = String(args.title);
+            if (args?.date) updates.date = String(args.date);
+            if (args?.time !== undefined) updates.time = String(args.time);
+            if (args?.description !== undefined) updates.description = String(args.description);
+
+            const runUpdate = () => {
+                useStore.getState().updateAppointment(target.id, updates);
+            };
+            const desc = `Modificar/mover evento "${target.title}"${updates.date ? ` al ${updates.date}` : ''}${updates.time ? ` a las ${updates.time}` : ''}${updates.title ? ` (nuevo título: "${updates.title}")` : ''}`;
+            if (isCalendarAlwaysAllowed()) {
+                runUpdate();
+                actionLog.push(desc);
+                return { ok: true };
+            }
+            pendingPermissions.push({
+                id: `perm_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+                description: desc,
+                permissionKey: 'calendar',
+                execute: runUpdate,
+            });
+            actionLog.push(`Pendiente de permiso: ${desc}`);
+            return { ok: true, awaitingPermission: true, description: desc };
+        }
+        case 'delete_event': {
+            const rawId = String(args?.id || '').trim();
+            const target = (st.appointments || []).find(
+                (a) => a.id === rawId || a.title.toLowerCase() === rawId.toLowerCase() || a.title.toLowerCase().includes(rawId.toLowerCase())
+            );
+            if (!target) return { error: 'Evento no encontrado en el calendario' };
+            const runDelete = () => {
+                useStore.getState().deleteAppointment(target.id);
+            };
+            const desc = `Eliminar evento "${target.title}" (${target.date}${target.time ? ` ${target.time}` : ''})`;
+            if (isCalendarAlwaysAllowed()) {
+                runDelete();
+                actionLog.push(desc);
+                return { ok: true };
+            }
+            pendingPermissions.push({
+                id: `perm_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+                description: desc,
+                permissionKey: 'calendar',
+                execute: runDelete,
+            });
+            actionLog.push(`Pendiente de permiso: ${desc}`);
+            return { ok: true, awaitingPermission: true, description: desc };
+        }
+        case 'create_office_document': {
+            const docType = (['word', 'excel', 'powerpoint'].includes(String(args?.docType)) ? String(args.docType) : 'word') as OfficeDocType;
+            const docTitle = String(args?.title || 'Documento');
+            try {
+                const fileObj = await generateOfficeDocument({
+                    docType,
+                    title: docTitle,
+                    content: args?.content ? String(args.content) : undefined,
+                    rows: Array.isArray(args?.rows) ? args.rows : undefined,
+                    slides: Array.isArray(args?.slides) ? args.slides : undefined,
+                });
+                const fileBlock: NoteBlock = {
+                    id: makeBlockId(),
+                    type: 'file',
+                    content: fileObj,
+                    lastUpdated: Date.now(),
+                };
+                const targetNoteTitle = String(args?.noteTitle || docTitle).trim();
+                const existingNote = (st.notes || []).find((n) => (n.title || '').toLowerCase() === targetNoteTitle.toLowerCase());
+                if (existingNote) {
+                    st.updateNote(existingNote.id, existingNote.title || '', [...(existingNote.blocks || []), fileBlock]);
+                    actionLog.push(`Documento ${fileObj.name} adjuntado en nota "${existingNote.title}"`);
+                    return { ok: true, fileName: fileObj.name, noteTitle: existingNote.title };
+                } else {
+                    const created = st.addNote({
+                        title: targetNoteTitle,
+                        blocks: [fileBlock],
+                        tags: [],
+                    });
+                    choreoMeta.createdNoteIds.push(created.id);
+                    actionLog.push(`Documento ${fileObj.name} creado en nota "${targetNoteTitle}"`);
+                    return { ok: true, fileName: fileObj.name, noteTitle: targetNoteTitle };
+                }
+            } catch (err: any) {
+                return { error: `No se pudo generar el documento: ${err?.message || 'error'}` };
+            }
+        }
+        case 'search_and_insert_web_image': {
+            const query = String(args?.query || '').trim();
+            if (!query) return { error: 'Falta el término de búsqueda de imagen' };
+            try {
+                const searchUrl = `https://commons.wikimedia.org/w/api.php?action=query&generator=search&gsrnamespace=6&gsrsearch=${encodeURIComponent(query)}&gsrlimit=8&prop=imageinfo&iiprop=url|mime&iiurlwidth=1000&format=json&origin=*`;
+                const resp = await fetch(searchUrl);
+                if (!resp.ok) return { error: 'No se pudo conectar al buscador de imágenes' };
+                const json = await resp.json();
+                const pages = Object.values(json?.query?.pages || {}) as any[];
+                let pickedUrl = '';
+                for (const p of pages) {
+                    const info = p?.imageinfo?.[0];
+                    const mime = String(info?.mime || '').toLowerCase();
+                    if (mime === 'image/jpeg' || mime === 'image/png' || mime === 'image/webp') {
+                        pickedUrl = info.thumburl || info.url || '';
+                        if (pickedUrl) break;
+                    }
+                }
+                if (!pickedUrl) {
+                    return { error: `No encontré imágenes compatibles para "${query}". Prueba con otra búsqueda.` };
+                }
+                const imgBlock: NoteBlock = {
+                    id: makeBlockId(),
+                    type: 'image',
+                    content: pickedUrl,
+                    lastUpdated: Date.now(),
+                };
+                const targetNoteTitle = String(args?.noteTitle || query).trim();
+                const existingNote = (st.notes || []).find((n) => (n.title || '').toLowerCase() === targetNoteTitle.toLowerCase());
+                if (existingNote) {
+                    st.updateNote(existingNote.id, existingNote.title || '', [...(existingNote.blocks || []), imgBlock]);
+                    actionLog.push(`Imagen de "${query}" insertada en nota "${existingNote.title}"`);
+                    return { ok: true, imageUrl: pickedUrl, noteTitle: existingNote.title };
+                } else {
+                    const created = st.addNote({
+                        title: targetNoteTitle,
+                        blocks: [imgBlock],
+                        tags: [],
+                    });
+                    choreoMeta.createdNoteIds.push(created.id);
+                    actionLog.push(`Imagen de "${query}" insertada en nueva nota "${targetNoteTitle}"`);
+                    return { ok: true, imageUrl: pickedUrl, noteTitle: targetNoteTitle };
+                }
+            } catch (err: any) {
+                return { error: `Error buscando imagen: ${err?.message || 'red'}` };
+            }
         }
         case 'schedule_reminder': {
             const title = String(args?.title || 'Recordatorio');
@@ -1052,16 +1317,16 @@ function extractPromptToolCalls(text: string): { calls: Array<{ name: string; ar
 function selectToolsForPrompt(userText: string, hasAttachments: boolean): any[] {
     const q = (userText || '').toLowerCase();
     const taskToolNames = new Set(['list_tasks', 'create_task', 'update_task', 'reprioritize_tasks', 'toggle_task', 'delete_task']);
-    const noteToolNames = new Set(['list_notes', 'read_note', 'create_note', 'update_note', 'delete_note']);
+    const noteToolNames = new Set(['list_notes', 'read_note', 'create_note', 'update_note', 'delete_note', 'create_office_document', 'search_and_insert_web_image']);
     const balanceToolNames = new Set(['get_balance_summary', 'add_balance_transaction']);
     const goalToolNames = new Set(['list_goals', 'create_goal', 'update_goal_progress']);
-    const calToolNames = new Set(['list_events', 'create_event', 'schedule_reminder']);
+    const calToolNames = new Set(['list_events', 'create_event', 'update_event', 'delete_event', 'schedule_reminder']);
 
     const selected = new Set<string>();
     if (/hábito|habito|tarea|rutina|prioridad|orden|organiza|reordena|marca|completa|elimina|borra|renombra/.test(q)) {
         taskToolNames.forEach((n) => selected.add(n));
     }
-    if (hasAttachments || /nota|apunte|resum|revisa|imagen|foto|archivo|pdf|adjunt|escribe|crea/.test(q)) {
+    if (hasAttachments || /nota|apunte|resum|revisa|imagen|foto|archivo|pdf|adjunt|escribe|crea|word|excel|powerpoint|pptx|docx|xlsx|diapositiva|documento|hoja de c[aá]lculo|internet|buscar imagen/.test(q)) {
         noteToolNames.forEach((n) => selected.add(n));
     }
     if (/balance|dinero|gasto|gasté|ingreso|gané|salario|ahorro|plata|presupuesto/.test(q)) {
@@ -1070,7 +1335,7 @@ function selectToolsForPrompt(userText: string, hasAttachments: boolean): any[] 
     if (/meta|objetivo|progreso/.test(q)) {
         goalToolNames.forEach((n) => selected.add(n));
     }
-    if (/cita|evento|calendario|agenda|reunión|reunion|hora|recuérd|recuerd|recordatorio|notificaci|avísame|avisame|alarma|minuto/.test(q)) {
+    if (/cita|evento|calendario|agenda|reunión|reunion|hora|mueve|mover|reprograma|cambia.*fecha|elimina.*evento|recuérd|recuerd|recordatorio|notificaci|avísame|avisame|alarma|minuto/.test(q)) {
         calToolNames.forEach((n) => selected.add(n));
     }
 
@@ -1096,10 +1361,11 @@ export async function runAIAssistantTurn(params: {
     const endpoint = config.provider === 'custom' ? config.customEndpoint.trim() : preset.endpoint;
     const model = config.model.trim() || preset.defaultModel;
 
+    const cleanApiKey = (config.apiKey || '').replace(/^Bearer\s+/i, '').replace(/['"\r\n]+/g, '').trim();
     if (!endpoint) {
         throw new Error('Falta configurar la URL del proveedor personalizado.');
     }
-    if (!config.apiKey.trim()) {
+    if (!cleanApiKey) {
         throw new Error(`Falta tu API Key de ${preset.name}. Configúrala en el ícono de ajustes del asistente.`);
     }
     if (!model) {
@@ -1186,15 +1452,15 @@ Cuando recibas los resultados de las herramientas, responde al usuario normalmen
 
     const headers: Record<string, string> = {
         'Content-Type': 'application/json',
-        Authorization: `Bearer ${config.apiKey.trim()}`,
+        Authorization: `Bearer ${cleanApiKey}`,
     };
     if (config.provider === 'openrouter') {
-        headers['HTTP-Referer'] = typeof window !== 'undefined' ? window.location.origin : 'https://mynotes.app';
         headers['X-Title'] = 'MyNotes AI';
     }
 
     const actionLog: string[] = [];
     const pendingCommits: Array<() => void> = [];
+    const pendingPermissions: PendingPermissionAction[] = [];
     const choreoMeta: AIChoreoMeta = {
         movedTaskIds: [],
         typewriteTaskIds: [],
@@ -1223,6 +1489,9 @@ Cuando recibas los resultados de las herramientas, responde al usuario normalmen
 
         if (!res.ok) {
             const errText = await res.text().catch(() => '');
+            if (res.status === 401) {
+                throw new Error(`Error 401 (Autenticación en ${preset.name}): verifica que tu API Key esté pegada correctamente sin espacios extra en Configuración del asistente.`);
+            }
             const lower = errText.toLowerCase();
             // If a free/custom model doesn't support native OpenAI tools, automatically switch to prompt-based tools!
             if (
@@ -1258,13 +1527,16 @@ Cuando recibas los resultados de las herramientas, responde al usuario normalmen
                         reply: contentStr || fallbackText,
                         actions: actionLog,
                         pendingCommits,
+                        pendingPermissions,
                         choreoMeta,
                     };
                 }
-                const results = promptParsed.calls.map((c) => ({
-                    tool: c.name,
-                    result: executeTool(c.name, c.arguments, attachments, actionLog, pendingCommits, choreoMeta),
-                }));
+                const results = await Promise.all(
+                    promptParsed.calls.map(async (c) => ({
+                        tool: c.name,
+                        result: await executeTool(c.name, c.arguments, attachments, actionLog, pendingCommits, pendingPermissions, choreoMeta),
+                    }))
+                );
                 apiMessages.push({
                     role: 'user',
                     content: `Resultados de herramientas:\n${JSON.stringify(results)}\nAhora responde al usuario con el resultado final.`,
@@ -1278,7 +1550,7 @@ Cuando recibas los resultados de las herramientas, responde al usuario normalmen
                 try {
                     parsedArgs = tc?.function?.arguments ? JSON.parse(tc.function.arguments) : {};
                 } catch {}
-                const toolResult = executeTool(fnName, parsedArgs, attachments, actionLog, pendingCommits, choreoMeta);
+                const toolResult = await executeTool(fnName, parsedArgs, attachments, actionLog, pendingCommits, pendingPermissions, choreoMeta);
                 apiMessages.push({
                     role: 'tool',
                     tool_call_id: tc.id,
@@ -1294,13 +1566,16 @@ Cuando recibas los resultados de las herramientas, responde al usuario normalmen
                     reply: cleanText || 'Listo.',
                     actions: actionLog,
                     pendingCommits,
+                    pendingPermissions,
                     choreoMeta,
                 };
             }
-            const results = calls.map((c) => ({
-                tool: c.name,
-                result: executeTool(c.name, c.arguments, attachments, actionLog, pendingCommits, choreoMeta),
-            }));
+            const results = await Promise.all(
+                calls.map(async (c) => ({
+                    tool: c.name,
+                    result: await executeTool(c.name, c.arguments, attachments, actionLog, pendingCommits, pendingPermissions, choreoMeta),
+                }))
+            );
             apiMessages.push({
                 role: 'user',
                 content: `Resultados de herramientas:\n${JSON.stringify(results)}\nResponde al usuario confirmando lo realizado (sin etiquetas <tool_call>).`,
@@ -1312,6 +1587,7 @@ Cuando recibas los resultados de las herramientas, responde al usuario normalmen
         reply: 'Completé las acciones solicitadas.',
         actions: actionLog,
         pendingCommits,
+        pendingPermissions,
         choreoMeta,
     };
 }
