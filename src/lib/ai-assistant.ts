@@ -605,7 +605,7 @@ const AI_TOOLS = [
         type: 'function',
         function: {
             name: 'create_office_document',
-            description: 'Crea un documento Word (.doc), hoja de cálculo Excel (.xls) o presentación PowerPoint (.ppt) y lo adjunta en una nota.',
+            description: 'Crea un documento Word (.docx), hoja de cálculo Excel (.xlsx) o presentación PowerPoint (.pptx) real y lo adjunta en una nota.',
             parameters: {
                 type: 'object',
                 properties: {
