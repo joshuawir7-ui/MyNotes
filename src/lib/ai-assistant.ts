@@ -1811,13 +1811,6 @@ export async function runAIAssistantTurn(params: {
     const includeHealth = needsHealthScienceContext(userText);
     const includeHabitMethod = needsHabitMethodContext(userText);
     const isSmallTalk = activeTools.length === 0 && attachments.length === 0 && !includeGuide && !includeHealth && !includeHabitMethod;
-    const isSimpleActionOrQuickQ =
-        !isSmallTalk &&
-        !includeHealth &&
-        !includeGuide &&
-        attachments.length === 0 &&
-        !/crea(r|me)?\s+(una\s+)?nota|documento|word|excel|powerpoint|resumen|analiz|plan\s+detallado|explica\s+a\s+fondo/i.test(userText) &&
-        userText.length < 150;
 
     const baseSystemPrompt = isSmallTalk
         ? `Eres el asistente de MyNotes, una app de notas, hábitos y balance personal. Responde en 1-2 frases breves, cercano y en el idioma del usuario.${AI_CORE_BEHAVIOR_RULES}`
@@ -1916,7 +1909,6 @@ Cuando recibas los resultados de las herramientas, responde al usuario normalmen
             model,
             messages: apiMessages,
             temperature: 0.4,
-            ...(isSmallTalk ? { max_tokens: 220 } : isSimpleActionOrQuickQ ? { max_tokens: 420 } : {}),
         };
         if (!usePromptTools && activeTools.length > 0) {
             payload.tools = activeTools;
