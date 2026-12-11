@@ -655,6 +655,34 @@ const AI_TOOLS = [
     },
 ];
 
+function escapeHtmlBasic(str: string): string {
+    return str
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;');
+}
+
+function markdownTextToNoteHtml(text: string): string {
+    const lines = String(text || '').split(/\r?\n/);
+    const htmlLines = lines.map((rawLine) => {
+        let line = escapeHtmlBasic(rawLine);
+        const h3 = line.match(/^###\s+(.+)$/);
+        const h2 = line.match(/^##\s+(.+)$/);
+        const h1 = line.match(/^#\s+(.+)$/);
+        const formatInline = (s: string) =>
+            s
+                .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
+                .replace(/__([^_]+)__/g, '<strong>$1</strong>')
+                .replace(/\*([^*\n]+)\*/g, '<em>$1</em>');
+
+        if (h3) return `<h3><strong>${formatInline(h3[1])}</strong></h3>`;
+        if (h2) return `<h2><strong>${formatInline(h2[1])}</strong></h2>`;
+        if (h1) return `<h1><strong>${formatInline(h1[1])}</strong></h1>`;
+        return formatInline(line);
+    });
+    return `<p>${htmlLines.join('<br>')}</p>`;
+}
+
 function buildAttachmentBlocks(pendingAttachments: PendingAttachment[]): NoteBlock[] {
     return pendingAttachments.map((att) => {
         if (att.isImage) {
@@ -868,7 +896,7 @@ async function executeTool(
         case 'create_note': {
             const blocks: NoteBlock[] = [];
             if (args?.text) {
-                blocks.push({ id: makeBlockId(), type: 'text', content: `<p>${String(args.text).replace(/\n/g, '<br>')}</p>`, lastUpdated: Date.now() });
+                blocks.push({ id: makeBlockId(), type: 'text', content: markdownTextToNoteHtml(String(args.text)), lastUpdated: Date.now() });
             }
             if (Array.isArray(args?.checklistItems) && args.checklistItems.length > 0) {
                 blocks.push({
@@ -920,7 +948,7 @@ async function executeTool(
                 nextBlocks.push({
                     id: makeBlockId(),
                     type: 'text',
-                    content: `<p>${String(args.appendText).replace(/\n/g, '<br>')}</p>`,
+                    content: markdownTextToNoteHtml(String(args.appendText)),
                     lastUpdated: Date.now(),
                 });
             }
@@ -1485,6 +1513,7 @@ Reglas:
 - Para organizar o priorizar hábitos usa UNA sola llamada a reprioritize_tasks usando los nombres exactos en id.
 - Al crear una nota (ej. lista del supermercado, compras, tareas, resumen o apuntes), SIEMPRE genera el contenido completo dentro de la nota: usa checklistItems con todos los artículos/pasos si es una lista, y/o text completo si es redacción. Nunca crees una nota vacía solo con el título salvo que el usuario lo pida explícitamente.
 - Si el usuario pide revisar una nota existente, usa read_note con titleQuery.
+- Si el mensaje incluye "[Contenido extraído de ...]" o si read_note devuelve "extractedText" en un bloque file, YA TIENES el contenido completo de ese documento Word/Excel/PowerPoint/texto; léelo y úsalo directamente sin decir nunca que no puedes abrir documentos.
 - Si el usuario adjuntó imágenes o archivos para guardar en una nota, usa attachPendingMedia: true.${includeGuide ? `\n${MYNOTES_APP_GUIDE}` : ''}`;
 
     const promptToolFallbackAddendum = `\n\nMODO DE HERRAMIENTAS POR TEXTO:

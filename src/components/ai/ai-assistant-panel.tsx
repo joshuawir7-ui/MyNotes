@@ -5,7 +5,8 @@ import { useTheme } from "next-themes"
 import { motion, AnimatePresence } from "framer-motion"
 import { useStore } from "@/lib/store"
 import { lt } from "@/lib/i18n-inline"
-import { Sparkles, X, Settings2, Send, Paperclip, Trash2, CheckCircle2, Eye, EyeOff, Loader2, FileText, RefreshCw } from "lucide-react"
+import { Sparkles, X, Settings2, Send, Paperclip, Trash2, CheckCircle2, Eye, EyeOff, Loader2, FileText, RefreshCw, Mic } from "lucide-react"
+import { FloatingLiveDictationButton } from "@/components/notes/voice-note"
 import {
     AI_PROVIDER_PRESETS,
     type AIConfig,
@@ -143,6 +144,7 @@ export function AiAssistantPanel() {
     const [isShowcasing, setIsShowcasing] = useState(false)
     const [activeGifSrc, setActiveGifSrc] = useState<string | null>(null)
     const [unreadCount, setUnreadCount] = useState(0)
+    const [isDictatingChat, setIsDictatingChat] = useState(false)
     const [pendingPermissions, setPendingPermissions] = useState<PendingPermissionAction[]>([])
     const isOpenRef = useRef(isOpen)
     isOpenRef.current = isOpen
@@ -801,13 +803,28 @@ export function AiAssistantPanel() {
                             </div>
                         )}
 
+                        {/* Live Voice Dictation Wave Pill for AI Chat */}
+                        <FloatingLiveDictationButton
+                            language={language}
+                            hideIdleButton
+                            externalListening={isDictatingChat}
+                            onListeningChange={setIsDictatingChat}
+                            onFinalText={(chunk) => {
+                                const clean = chunk.trim()
+                                if (!clean) return
+                                setInput((prev) => (prev.trim() ? `${prev.trim()} ${clean}` : clean))
+                            }}
+                            onError={(msg) => useStore.getState().showToast(msg, "warning")}
+                            wrapperClassName="absolute bottom-3 left-1/2 -translate-x-1/2 z-[30] flex flex-col items-center gap-2 w-[88%] max-w-[94%]"
+                        />
+
                         {/* Input Bar */}
                         <div className="shrink-0 p-3 pb-[calc(12px+env(safe-area-inset-bottom,0px))] border-t border-zinc-200/80 dark:border-zinc-800 flex items-end gap-2">
                             <input
                                 ref={fileInputRef}
                                 type="file"
                                 multiple
-                                accept="image/*,.pdf,.doc,.docx,.xls,.xlsx,.txt"
+                                accept="image/*,.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.csv"
                                 className="hidden"
                                 onChange={handleFileSelect}
                             />
@@ -820,19 +837,29 @@ export function AiAssistantPanel() {
                                 <Paperclip className="w-4 h-4" />
                             </button>
 
-                            <textarea
-                                value={input}
-                                onChange={(e) => setInput(e.target.value)}
-                                onKeyDown={(e) => {
-                                    if (e.key === "Enter" && !e.shiftKey) {
-                                        e.preventDefault()
-                                        handleSend()
-                                    }
-                                }}
-                                placeholder="Escribe una instrucción para la IA..."
-                                rows={1}
-                                className="flex-1 resize-none max-h-28 px-3 py-2 rounded-2xl bg-zinc-100 dark:bg-zinc-800/90 text-sm outline-none"
-                            />
+                            <div className="flex-1 flex items-end bg-zinc-100 dark:bg-zinc-800/90 rounded-2xl pr-1.5">
+                                <textarea
+                                    value={input}
+                                    onChange={(e) => setInput(e.target.value)}
+                                    onKeyDown={(e) => {
+                                        if (e.key === "Enter" && !e.shiftKey) {
+                                            e.preventDefault()
+                                            handleSend()
+                                        }
+                                    }}
+                                    placeholder="Escribe una instrucción para la IA..."
+                                    rows={1}
+                                    className="flex-1 resize-none max-h-28 px-3 py-2 bg-transparent text-sm outline-none"
+                                />
+                                <button
+                                    type="button"
+                                    onClick={() => setIsDictatingChat((v) => !v)}
+                                    className="p-1.5 mb-0.5 rounded-full text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-white transition-colors shrink-0 cursor-pointer"
+                                    title={lt(language, "Dictar por voz", "Voice dictation")}
+                                >
+                                    <Mic className="w-4 h-4" />
+                                </button>
+                            </div>
 
                             <button
                                 type="button"

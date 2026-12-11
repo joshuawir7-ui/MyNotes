@@ -1,6 +1,8 @@
 "use client"
 
 import React, { useEffect, useRef, useState } from "react"
+import { useTheme } from "next-themes"
+import { motion, AnimatePresence } from "framer-motion"
 import { Mic, Square, Play, Pause, Trash2, Loader2 } from "lucide-react"
 import { getLocalImageSrc, saveBase64File } from "@/lib/image-utils"
 import { getBlobFromIndexedDB } from "@/lib/blob-storage"
@@ -387,46 +389,96 @@ export function FloatingLiveDictationButton({
     onInterimText,
     onFinalText,
     onError,
+    externalListening,
+    onListeningChange,
+    hideIdleButton = false,
+    wrapperClassName,
 }: {
     language: string
-    onInterimText: (text: string) => void
+    onInterimText?: (text: string) => void
     onFinalText: (text: string) => void
     onError?: (msg: string) => void
+    externalListening?: boolean
+    onListeningChange?: (listening: boolean) => void
+    hideIdleButton?: boolean
+    wrapperClassName?: string
 }) {
-    const [isListening, setIsListening] = useState(false)
+    const { resolvedTheme } = useTheme()
+    const isDarkTheme = resolvedTheme === "dark"
+    const [phase, setPhase] = useState<"idle" | "listening" | "done" | "sucking">("idle")
+    const [sessionText, setSessionText] = useState("")
     const [livePreview, setLivePreview] = useState("")
+    const [showStopTip, setShowStopTip] = useState(false)
     const [barLevels, setBarLevels] = useState<number[]>(WAVE_BAR_BASE)
     const recognitionRef = useRef<any>(null)
     const keepListeningRef = useRef(false)
     const animRef = useRef<ReturnType<typeof setInterval> | null>(null)
+    const tipTimersRef = useRef<Array<ReturnType<typeof setTimeout>>>([])
 
-    const stopListening = () => {
-        keepListeningRef.current = false
-        setIsListening(false)
-        setLivePreview("")
-        onInterimText("")
+    const clearAllTimers = () => {
         if (animRef.current) {
             clearInterval(animRef.current)
             animRef.current = null
         }
+        tipTimersRef.current.forEach((t) => clearTimeout(t))
+        tipTimersRef.current = []
+    }
+
+    const stopListening = (withDoneAnim = true) => {
+        keepListeningRef.current = false
+        clearAllTimers()
+        setShowStopTip(false)
+        setLivePreview("")
+        onInterimText?.("")
+        onListeningChange?.(false)
         try { recognitionRef.current?.stop() } catch {}
         recognitionRef.current = null
+
+        if (withDoneAnim) {
+            setPhase("done")
+            const t1 = setTimeout(() => {
+                setPhase("sucking")
+                const t2 = setTimeout(() => {
+                    setPhase("idle")
+                    setSessionText("")
+                }, 360)
+                tipTimersRef.current.push(t2)
+            }, 950)
+            tipTimersRef.current.push(t1)
+        } else {
+            setPhase("idle")
+            setSessionText("")
+        }
     }
 
     useEffect(() => {
         return () => {
             keepListeningRef.current = false
-            if (animRef.current) clearInterval(animRef.current)
+            clearAllTimers()
             try { recognitionRef.current?.stop() } catch {}
         }
     }, [])
+
+    useEffect(() => {
+        if (externalListening === true && phase === "idle") {
+            startListening()
+        } else if (externalListening === false && phase === "listening") {
+            stopListening(true)
+        }
+    }, [externalListening])
 
     const startListening = () => {
         const SpeechRec = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition
         if (!SpeechRec) {
             onError?.(lt(language, "El dictado en vivo del sistema no está disponible en este navegador.", "Live system dictation is not available in this browser."))
+            onListeningChange?.(false)
             return
         }
+
+        clearAllTimers()
+        setSessionText("")
+        setLivePreview("")
+        setShowStopTip(false)
 
         try {
             const recognition = new SpeechRec()
@@ -446,40 +498,38 @@ export function FloatingLiveDictationButton({
                         interimChunk += t
                     }
                 }
-                if (finalChunk.trim()) {
-                    onInterimText("")
-                    onFinalText(finalChunk.trim())
+                const cleanFinal = finalChunk.trim()
+                if (cleanFinal) {
+                    setSessionText((prev) => (prev ? `${prev} ${cleanFinal}` : cleanFinal))
+                    onInterimText?.("")
+                    onFinalText(cleanFinal)
                 }
                 const cleanInterim = interimChunk.trim()
                 setLivePreview(cleanInterim)
-                onInterimText(cleanInterim)
+                onInterimText?.(cleanInterim)
             }
 
             recognition.onerror = (ev: any) => {
                 if (ev?.error === "not-allowed" || ev?.error === "service-not-allowed") {
                     onError?.(lt(language, "Permiso de micrófono denegado.", "Microphone permission denied."))
-                    stopListening()
+                    stopListening(false)
                 } else if (ev?.error !== "no-speech" && ev?.error !== "aborted") {
-                    stopListening()
+                    stopListening(false)
                 }
             }
 
             recognition.onend = () => {
                 if (keepListeningRef.current) {
-                    try { recognition.start() } catch { stopListening() }
-                } else {
-                    setIsListening(false)
-                    setLivePreview("")
-                    onInterimText("")
+                    try { recognition.start() } catch { stopListening(true) }
                 }
             }
 
             recognitionRef.current = recognition
             keepListeningRef.current = true
             recognition.start()
-            setIsListening(true)
+            setPhase("listening")
+            onListeningChange?.(true)
 
-            if (animRef.current) clearInterval(animRef.current)
             animRef.current = setInterval(() => {
                 setBarLevels(
                     WAVE_BAR_BASE.map((base) => {
@@ -488,37 +538,128 @@ export function FloatingLiveDictationButton({
                     })
                 )
             }, 130)
+
+            // 2.5s first-time tip (only once), PLUS 15s reminder if still recording
+            try {
+                if (localStorage.getItem("mynotes_dictate_stop_tip_seen") !== "1") {
+                    const tShow1 = setTimeout(() => {
+                        if (!keepListeningRef.current) return
+                        setShowStopTip(true)
+                        try { localStorage.setItem("mynotes_dictate_stop_tip_seen", "1") } catch {}
+                        const tHide1 = setTimeout(() => setShowStopTip(false), 4500)
+                        tipTimersRef.current.push(tHide1)
+                    }, 2500)
+                    tipTimersRef.current.push(tShow1)
+                }
+            } catch {}
+
+            const tLong = setTimeout(() => {
+                if (!keepListeningRef.current) return
+                setShowStopTip(true)
+                const tHideLong = setTimeout(() => setShowStopTip(false), 5000)
+                tipTimersRef.current.push(tHideLong)
+            }, 15000)
+            tipTimersRef.current.push(tLong)
         } catch {
             onError?.(lt(language, "No se pudo iniciar el dictado.", "Could not start dictation."))
-            stopListening()
+            stopListening(false)
         }
     }
 
-    if (isListening) {
+    const combinedMessage = [sessionText, livePreview].filter(Boolean).join(" ").trim()
+    const checkGifSrc = isDarkTheme ? "/images/ai-gifs/check-light.gif" : "/images/ai-gifs/check-dark.gif"
+
+    if (phase !== "idle") {
         return (
-            <div className="absolute bottom-11 sm:bottom-6 left-1/2 -translate-x-1/2 z-[65] flex flex-col items-center gap-2 w-[84%] sm:w-auto max-w-[92%]">
-                {livePreview && (
-                    <div className="px-3.5 py-1.5 rounded-xl bg-black/75 dark:bg-white/90 text-white dark:text-black text-xs font-medium backdrop-blur-md shadow-lg max-w-full truncate">
-                        {livePreview}
-                    </div>
-                )}
-                <button
+            <div className={wrapperClassName || "absolute bottom-11 sm:bottom-6 left-1/2 -translate-x-1/2 z-[65] flex flex-col items-center gap-2.5 w-[84%] sm:w-auto max-w-[92%]"}>
+                {/* Growing water-droplet live dictation bubble */}
+                <AnimatePresence>
+                    {phase === "listening" && combinedMessage && (
+                        <motion.div
+                            key="dictate-droplet"
+                            layout
+                            initial={{ opacity: 0, scale: 0.65, y: 12, borderRadius: 28 }}
+                            animate={{ opacity: 1, scale: 1, y: 0, borderRadius: 22 }}
+                            exit={{ opacity: 0, scale: 0.35, y: 14 }}
+                            transition={{
+                                layout: { type: "spring", stiffness: 280, damping: 24 },
+                                duration: 0.25,
+                            }}
+                            style={{ transformOrigin: "bottom center" }}
+                            className="w-full sm:min-w-[240px] sm:max-w-[420px] max-h-36 overflow-y-auto px-4 py-2.5 bg-white/95 dark:bg-zinc-900/95 text-zinc-900 dark:text-zinc-100 text-xs sm:text-sm font-medium leading-relaxed shadow-xl border border-zinc-200/80 dark:border-white/15"
+                        >
+                            <span>{sessionText}</span>
+                            {livePreview && (
+                                <span className="opacity-55">{sessionText ? ` ${livePreview}` : livePreview}</span>
+                            )}
+                        </motion.div>
+                    )}
+                </AnimatePresence>
+
+                {/* 2.5s / 15s Stop Reminder Tooltip */}
+                <AnimatePresence>
+                    {phase === "listening" && showStopTip && (
+                        <motion.div
+                            initial={{ opacity: 0, y: 6, scale: 0.94 }}
+                            animate={{ opacity: 1, y: 0, scale: 1 }}
+                            exit={{ opacity: 0, y: 4, scale: 0.94 }}
+                            transition={{ duration: 0.22 }}
+                            className="relative px-4 py-2 rounded-xl bg-white dark:bg-zinc-900 text-zinc-800 dark:text-zinc-100 text-xs font-medium shadow-xl border border-zinc-200 dark:border-white/15 text-center"
+                        >
+                            {lt(
+                                language,
+                                "Cuando acabe de dictar, toque aquí para detener la grabación",
+                                "When finished dictating, tap here to stop recording"
+                            )}
+                            <span
+                                aria-hidden="true"
+                                className="absolute -bottom-1.5 left-1/2 -translate-x-1/2 w-3 h-3 rotate-45 bg-white dark:bg-zinc-900 border-r border-b border-zinc-200 dark:border-white/15"
+                            />
+                        </motion.div>
+                    )}
+                </AnimatePresence>
+
+                {/* Sound-wave / Checkmark Pill with water-droplet suction exit */}
+                <motion.button
                     type="button"
-                    onClick={stopListening}
+                    onClick={() => {
+                        if (phase === "listening") stopListening(true)
+                    }}
                     title={lt(language, "Toca para detener el dictado", "Tap to stop dictation")}
-                    className="relative w-full sm:w-auto sm:min-w-[230px] flex items-center justify-center gap-[7px] sm:gap-[5px] h-14 px-8 rounded-full bg-black dark:bg-white shadow-2xl border border-black/15 dark:border-white/20 cursor-pointer active:scale-95 transition-transform"
+                    initial={{ opacity: 0, scale: 0.65, y: 14 }}
+                    animate={
+                        phase === "sucking"
+                            ? { opacity: 0, scale: 0.1, y: 20 }
+                            : { opacity: 1, scale: 1, y: 0 }
+                    }
+                    transition={
+                        phase === "sucking"
+                            ? { duration: 0.34, ease: [0.6, -0.28, 0.735, 0.045] }
+                            : { type: "spring", stiffness: 320, damping: 24 }
+                    }
+                    className="relative w-full sm:w-auto sm:min-w-[230px] flex items-center justify-center gap-[7px] sm:gap-[5px] h-14 px-8 rounded-full bg-black dark:bg-white shadow-2xl border border-black/15 dark:border-white/20 cursor-pointer active:scale-95 transition-transform overflow-hidden"
                 >
-                    {barLevels.map((lvl, idx) => (
-                        <span
-                            key={idx}
-                            className="relative z-10 w-[3.5px] rounded-full bg-white dark:bg-black transition-[height] duration-150 ease-out"
-                            style={{ height: `${Math.round(8 + lvl * 26)}px` }}
+                    {phase === "done" || phase === "sucking" ? (
+                        <img
+                            src={checkGifSrc}
+                            alt="Completado"
+                            className="w-11 h-11 object-contain"
                         />
-                    ))}
-                </button>
+                    ) : (
+                        barLevels.map((lvl, idx) => (
+                            <span
+                                key={idx}
+                                className="relative z-10 w-[3.5px] rounded-full bg-white dark:bg-black transition-[height] duration-150 ease-out"
+                                style={{ height: `${Math.round(8 + lvl * 26)}px` }}
+                            />
+                        ))
+                    )}
+                </motion.button>
             </div>
         )
     }
+
+    if (hideIdleButton) return null
 
     return (
         <button

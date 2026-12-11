@@ -262,9 +262,27 @@ export async function extractReadableTextFromUri(uri: string, fileName: string):
             } else if (blob) {
                 bytes = new Uint8Array(await blob.arrayBuffer())
             }
-        } else if (uri.startsWith("data:")) {
+        } else if (uri.startsWith("data:") || uri.startsWith("blob:") || uri.startsWith("http://") || uri.startsWith("https://")) {
             const resp = await fetch(uri)
-            bytes = new Uint8Array(await resp.arrayBuffer())
+            if (resp.ok) bytes = new Uint8Array(await resp.arrayBuffer())
+        } else {
+            const { Capacitor } = await import("@capacitor/core")
+            if (Capacitor.isNativePlatform()) {
+                try {
+                    const { Filesystem } = await import("@capacitor/filesystem")
+                    const res = await Filesystem.readFile({ path: uri })
+                    if (typeof res.data === "string") {
+                        const bin = atob(res.data)
+                        const arr = new Uint8Array(bin.length)
+                        for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i)
+                        bytes = arr
+                    }
+                } catch {
+                    const converted = Capacitor.convertFileSrc(uri.startsWith("/") ? `file://${uri}` : uri)
+                    const resp = await fetch(converted)
+                    if (resp.ok) bytes = new Uint8Array(await resp.arrayBuffer())
+                }
+            }
         }
         if (!bytes) return ""
         return await extractReadableTextFromBytes(bytes, fileName)
