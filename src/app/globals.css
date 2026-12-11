@@ -432,6 +432,83 @@ html.perf-no-motion *::after {
   .dark .tint{ background:rgba(14,14,14,.94); }
 }
 
+/* ---------- VOICE WAVE PILL: Glassmorphism por capas (4 capas de blur progresivo en la franja superior) ---------- */
+.voice-pill-shell {
+  position: relative;
+  overflow: hidden;
+  border-radius: 9999px;
+  box-shadow: 0 16px 38px rgba(0,0,0,.32), 0 4px 12px rgba(0,0,0,.20);
+}
+.voice-pill-glass {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+}
+.voice-pill-glass > i {
+  position: absolute;
+  inset: 0;
+  display: block;
+  border-radius: inherit;
+  box-sizing: border-box;
+}
+/* 4 capas de blur progresivo de arriba (fino) hacia abajo (denso) */
+.voice-pill-glass .vp-bl1 {
+  -webkit-backdrop-filter: blur(2px);
+          backdrop-filter: blur(2px);
+  -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 22%, transparent 46%);
+          mask-image: linear-gradient(to bottom, #000 0%, #000 22%, transparent 46%);
+}
+.voice-pill-glass .vp-bl2 {
+  -webkit-backdrop-filter: blur(5px);
+          backdrop-filter: blur(5px);
+  -webkit-mask-image: linear-gradient(to bottom, transparent 14%, #000 36%, #000 54%, transparent 72%);
+          mask-image: linear-gradient(to bottom, transparent 14%, #000 36%, #000 54%, transparent 72%);
+}
+.voice-pill-glass .vp-bl3 {
+  -webkit-backdrop-filter: blur(10px);
+          backdrop-filter: blur(10px);
+  -webkit-mask-image: linear-gradient(to bottom, transparent 38%, #000 62%, #000 76%, transparent 92%);
+          mask-image: linear-gradient(to bottom, transparent 38%, #000 62%, #000 76%, transparent 92%);
+}
+.voice-pill-glass .vp-bl4 {
+  -webkit-backdrop-filter: blur(18px) saturate(1.4);
+          backdrop-filter: blur(18px) saturate(1.4);
+  -webkit-mask-image: linear-gradient(to bottom, transparent 60%, #000 86%, #000 100%);
+          mask-image: linear-gradient(to bottom, transparent 60%, #000 86%, #000 100%);
+}
+/* Modo Claro: franja superior translúcida/glass -> fondo negro denso abajo */
+.voice-pill-glass .vp-tint {
+  background: linear-gradient(
+    to bottom,
+    rgba(16, 16, 20, 0.34) 0%,
+    rgba(10, 10, 14, 0.72) 42%,
+    rgba(0, 0, 0, 0.96) 100%
+  );
+}
+.voice-pill-glass .vp-rim {
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45);
+  background: linear-gradient(to bottom, rgba(255, 255, 255, 0.22), rgba(255, 255, 255, 0) 38%);
+}
+/* Modo Oscuro: franja superior translúcida/glass -> fondo blanco denso abajo */
+.dark .voice-pill-shell {
+  box-shadow: 0 16px 38px rgba(0,0,0,.55), 0 4px 12px rgba(0,0,0,.35);
+}
+.dark .voice-pill-glass .vp-tint {
+  background: linear-gradient(
+    to bottom,
+    rgba(255, 255, 255, 0.36) 0%,
+    rgba(255, 255, 255, 0.76) 42%,
+    rgba(255, 255, 255, 0.97) 100%
+  );
+}
+.dark .voice-pill-glass .vp-rim {
+  border: 1px solid rgba(255, 255, 255, 0.75);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.95);
+  background: linear-gradient(to bottom, rgba(255, 255, 255, 0.35), rgba(255, 255, 255, 0) 38%);
+}
+
 
 /* ===== GLASS SYSTEM ===== */
 .glass{ box-sizing:border-box; }

@@ -506,13 +506,17 @@ export function FloatingLiveDictationButton({
                     type="button"
                     onClick={stopListening}
                     title={lt(language, "Toca para detener el dictado", "Tap to stop dictation")}
-                    className="relative flex items-center justify-center gap-[5px] h-14 px-7 rounded-full bg-black dark:bg-white shadow-2xl overflow-hidden cursor-pointer active:scale-95 transition-transform border border-black/15 dark:border-white/20"
+                    className="voice-pill-shell relative flex items-center justify-center gap-[5px] h-14 px-7 cursor-pointer active:scale-95 transition-transform"
                 >
-                    {/* Top thin Glassmorphism sheen layer */}
-                    <span
-                        aria-hidden="true"
-                        className="pointer-events-none absolute inset-x-0 top-0 h-[38%] rounded-t-full bg-gradient-to-b from-white/30 via-white/10 to-transparent dark:from-black/15 dark:via-black/5 dark:to-transparent backdrop-blur-[6px] border-t border-white/40 dark:border-black/15"
-                    />
+                    {/* Glassmorphism por capas (4 capas progresivas de blur + tint + rim) */}
+                    <div className="voice-pill-glass" aria-hidden="true">
+                        <i className="vp-bl1" />
+                        <i className="vp-bl2" />
+                        <i className="vp-bl3" />
+                        <i className="vp-bl4" />
+                        <i className="vp-tint" />
+                        <i className="vp-rim" />
+                    </div>
                     {barLevels.map((lvl, idx) => (
                         <span
                             key={idx}
