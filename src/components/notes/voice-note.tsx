@@ -441,9 +441,9 @@ export function FloatingLiveDictationButton({
                 const t2 = setTimeout(() => {
                     setPhase("idle")
                     setSessionText("")
-                }, 360)
+                }, 280)
                 tipTimersRef.current.push(t2)
-            }, 950)
+            }, 680)
             tipTimersRef.current.push(t1)
         } else {
             setPhase("idle")
@@ -619,30 +619,34 @@ export function FloatingLiveDictationButton({
                     )}
                 </AnimatePresence>
 
-                {/* Sound-wave / Checkmark Pill with water-droplet suction exit */}
+                {/* Sound-wave / Checkmark Pill with fluid droplet entrance & suction exit */}
                 <motion.button
                     type="button"
                     onClick={() => {
                         if (phase === "listening") stopListening(true)
                     }}
                     title={lt(language, "Toca para detener el dictado", "Tap to stop dictation")}
-                    initial={{ opacity: 0, scale: 0.65, y: 14 }}
+                    initial={{ opacity: 0, scale: 0.5, scaleX: 0.38, y: 20 }}
                     animate={
                         phase === "sucking"
-                            ? { opacity: 0, scale: 0.1, y: 20 }
-                            : { opacity: 1, scale: 1, y: 0 }
+                            ? { opacity: 0, scale: 0.05, scaleX: 0.2, y: 18 }
+                            : { opacity: 1, scale: 1, scaleX: 1, y: 0 }
                     }
+                    whileTap={phase === "listening" ? { scale: 0.96 } : undefined}
                     transition={
                         phase === "sucking"
-                            ? { duration: 0.34, ease: [0.6, -0.28, 0.735, 0.045] }
-                            : { type: "spring", stiffness: 320, damping: 24 }
+                            ? { duration: 0.28, ease: [0.32, 0, 0.67, 0] }
+                            : { type: "spring", stiffness: 280, damping: 24, mass: 0.8 }
                     }
-                    className="relative w-full sm:w-auto sm:min-w-[230px] flex items-center justify-center gap-[7px] sm:gap-[5px] h-14 px-8 rounded-full bg-black dark:bg-white shadow-2xl border border-black/15 dark:border-white/20 cursor-pointer active:scale-95 transition-transform overflow-hidden"
+                    className="relative w-full sm:w-auto sm:min-w-[230px] flex items-center justify-center gap-[7px] sm:gap-[5px] h-14 px-8 rounded-full bg-black dark:bg-white shadow-2xl border border-black/15 dark:border-white/20 cursor-pointer overflow-hidden will-change-transform"
                 >
                     {phase === "done" || phase === "sucking" ? (
-                        <img
+                        <motion.img
                             src={checkGifSrc}
                             alt="Completado"
+                            initial={{ opacity: 0, scale: 0.6 }}
+                            animate={{ opacity: 1, scale: 1 }}
+                            transition={{ duration: 0.2, ease: "easeOut" }}
                             className="w-11 h-11 object-contain"
                         />
                     ) : (
