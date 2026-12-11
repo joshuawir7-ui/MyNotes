@@ -11,6 +11,7 @@ import { FloatingLiveDictationButton } from "@/components/notes/voice-note"
 import {
     AI_PROVIDER_PRESETS,
     type AIAssistantStatus,
+    type AIChoreoMeta,
     type AIConfig,
     type AIProviderId,
     type ChatTurn,
@@ -151,6 +152,7 @@ export function AiAssistantPanel() {
     const [unreadCount, setUnreadCount] = useState(0)
     const [isDictatingChat, setIsDictatingChat] = useState(false)
     const [pendingPermissions, setPendingPermissions] = useState<PendingPermissionAction[]>([])
+    const pendingPermissionMetaRef = useRef<AIChoreoMeta | null>(null)
     const isOpenRef = useRef(isOpen)
     isOpenRef.current = isOpen
     const gifCountRef = useRef(0)
@@ -355,6 +357,49 @@ export function AiAssistantPanel() {
         e.target.value = ""
     }
 
+    const runShowcaseChoreography = (commits: Array<() => void>, meta: AIChoreoMeta) => {
+        if (commits.length === 0) return
+        const hasNoteChoreo = (meta?.createdNoteIds?.length || 0) > 0
+        const hasTaskChoreo = (meta?.movedTaskIds?.length || 0) > 0 || (meta?.typewriteTaskIds?.length || 0) > 0
+        const hasCalChoreo = (meta?.affectedEventIds?.length || 0) > 0 || Boolean(meta?.eventFocusDate)
+        const hasGoalChoreo = (meta?.affectedGoalIds?.length || 0) > 0
+        const hasBalanceChoreo = (meta?.affectedTransactionIds?.length || 0) > 0
+
+        const targetRoute = hasNoteChoreo
+            ? "/notes"
+            : hasTaskChoreo
+            ? "/tasks"
+            : hasCalChoreo
+            ? "/calendar"
+            : hasGoalChoreo
+            ? "/goals"
+            : hasBalanceChoreo
+            ? "/balance"
+            : null
+
+        const needsNav = Boolean(targetRoute && pathname !== targetRoute)
+
+        setIsShowcasing(true)
+        if (needsNav && targetRoute) {
+            ;(window as any).__mynotesPendingChoreo = { meta, ts: Date.now() }
+            router.push(targetRoute)
+        }
+
+        const commitDelay = needsNav ? 560 : 380
+        const returnDelay = needsNav ? 2850 : 2350
+
+        setTimeout(() => {
+            commits.forEach((commitFn) => commitFn())
+            ;(window as any).__mynotesPendingChoreo = { meta, ts: Date.now() }
+            setTimeout(() => {
+                window.dispatchEvent(new CustomEvent("mynotes:ai-choreography", { detail: meta }))
+            }, 90)
+        }, commitDelay)
+        setTimeout(() => {
+            setIsShowcasing(false)
+        }, returnDelay)
+    }
+
     const handleSend = async (overrideText?: string) => {
         const text = (overrideText ?? input).trim()
         if ((!text && attachments.length === 0) || isLoading) return
@@ -420,36 +465,12 @@ export function AiAssistantPanel() {
             }
 
             if (result.pendingPermissions && result.pendingPermissions.length > 0) {
+                pendingPermissionMetaRef.current = result.choreoMeta
                 setPendingPermissions(result.pendingPermissions)
             }
 
             if (result.pendingCommits.length > 0) {
-                const hasNoteChoreo = (result.choreoMeta?.createdNoteIds?.length || 0) > 0
-                const hasTaskChoreo =
-                    (result.choreoMeta?.movedTaskIds?.length || 0) > 0 ||
-                    (result.choreoMeta?.typewriteTaskIds?.length || 0) > 0
-                const targetRoute = hasNoteChoreo ? "/notes" : hasTaskChoreo ? "/tasks" : null
-                const needsNav = Boolean(targetRoute && pathname !== targetRoute)
-
-                setIsShowcasing(true)
-                if (needsNav && targetRoute) {
-                    ;(window as any).__mynotesPendingChoreo = { meta: result.choreoMeta, ts: Date.now() }
-                    router.push(targetRoute)
-                }
-
-                const commitDelay = needsNav ? 560 : 380
-                const returnDelay = needsNav ? 2850 : 2350
-
-                setTimeout(() => {
-                    result.pendingCommits.forEach((commitFn) => commitFn())
-                    ;(window as any).__mynotesPendingChoreo = { meta: result.choreoMeta, ts: Date.now() }
-                    setTimeout(() => {
-                        window.dispatchEvent(new CustomEvent("mynotes:ai-choreography", { detail: result.choreoMeta }))
-                    }, 80)
-                }, commitDelay)
-                setTimeout(() => {
-                    setIsShowcasing(false)
-                }, returnDelay)
+                runShowcaseChoreography(result.pendingCommits, result.choreoMeta)
             }
         } catch (err: any) {
             setMessages((prev) => [
@@ -990,8 +1011,18 @@ export function AiAssistantPanel() {
                                     type="button"
                                     onClick={() => {
                                         const toRun = [...pendingPermissions]
+                                        const meta = pendingPermissionMetaRef.current || {
+                                            movedTaskIds: [],
+                                            typewriteTaskIds: [],
+                                            createdNoteIds: [],
+                                            affectedEventIds: ["__pending_event__"],
+                                            affectedGoalIds: [],
+                                            affectedTransactionIds: [],
+                                        }
+                                        if (meta.affectedEventIds.length === 0) meta.affectedEventIds.push("__pending_event__")
+                                        pendingPermissionMetaRef.current = null
                                         setPendingPermissions([])
-                                        toRun.forEach((p) => p.execute())
+                                        runShowcaseChoreography(toRun.map((p) => p.execute), meta)
                                         useStore.getState().showToast(lt(language, "Acción permitida esta vez", "Action allowed once"), "success")
                                     }}
                                     className="h-11 rounded-xl bg-zinc-200 dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 text-sm font-bold hover:opacity-90 active:scale-95 transition-all cursor-pointer"
@@ -1002,9 +1033,19 @@ export function AiAssistantPanel() {
                                     type="button"
                                     onClick={() => {
                                         const toRun = [...pendingPermissions]
+                                        const meta = pendingPermissionMetaRef.current || {
+                                            movedTaskIds: [],
+                                            typewriteTaskIds: [],
+                                            createdNoteIds: [],
+                                            affectedEventIds: ["__pending_event__"],
+                                            affectedGoalIds: [],
+                                            affectedTransactionIds: [],
+                                        }
+                                        if (meta.affectedEventIds.length === 0) meta.affectedEventIds.push("__pending_event__")
+                                        pendingPermissionMetaRef.current = null
                                         setPendingPermissions([])
                                         setCalendarAlwaysAllowed(true)
-                                        toRun.forEach((p) => p.execute())
+                                        runShowcaseChoreography(toRun.map((p) => p.execute), meta)
                                         useStore.getState().showToast(lt(language, "Permitido siempre para el calendario", "Always allowed for calendar"), "success")
                                     }}
                                     className="h-11 rounded-xl bg-black dark:bg-white text-white dark:text-black text-sm font-bold hover:opacity-90 active:scale-95 transition-all cursor-pointer"

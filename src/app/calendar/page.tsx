@@ -2,6 +2,7 @@
 
 import { useStore } from "@/lib/store"
 import { useState, useMemo, useCallback, useEffect } from "react"
+import { motion, LayoutGroup } from "framer-motion"
 import { ChevronLeft, ChevronRight, Plus, MapPin, Clock, CheckCircle2, XCircle, Trash2, AlertCircle, UserCheck, UserX, Clock3, Flame, Calendar } from "lucide-react"
 import { Reveal } from "@/components/ui/reveal"
 import { PageDescription } from "@/components/ui/page-description"
@@ -46,6 +47,46 @@ export default function CalendarPage() {
     const [quickNoteText, setQuickNoteText] = useState("")
     const [quickNoteTitle, setQuickNoteTitle] = useState("")
     const [noteSaved, setNoteSaved] = useState(false)
+    const [aiAffectedEventIds, setAiAffectedEventIds] = useState<Set<string>>(new Set())
+
+    useEffect(() => {
+        const triggerCalChoreo = (detail: any) => {
+            const ids = Array.isArray(detail?.affectedEventIds)
+                ? detail.affectedEventIds.filter((id: string) => id && id !== '__pending_event__')
+                : []
+            const focusDate = typeof detail?.eventFocusDate === 'string' ? detail.eventFocusDate : ''
+            if (focusDate && /^\d{4}-\d{2}-\d{2}$/.test(focusDate)) {
+                const [y, m] = focusDate.split('-').map(Number)
+                if (y && m) {
+                    setCurrentDate(new Date(y, m - 1, 1))
+                    setSelectedDate(focusDate)
+                }
+            }
+            if (ids.length > 0) {
+                setAiAffectedEventIds(new Set(ids))
+            }
+            if (ids.length > 0 || focusDate) {
+                setTimeout(() => {
+                    const el =
+                        (ids[0] ? document.querySelector(`[data-event-id="${ids[0]}"]`) : null) ||
+                        (focusDate ? document.querySelector(`[data-calendar-date="${focusDate}"]`) : null)
+                    if (el) {
+                        el.scrollIntoView({ behavior: "smooth", block: "center" })
+                    }
+                }, 160)
+                setTimeout(() => {
+                    setAiAffectedEventIds(new Set())
+                }, 2800)
+            }
+        }
+        const handler = (e: Event) => triggerCalChoreo((e as CustomEvent)?.detail || {})
+        window.addEventListener("mynotes:ai-choreography", handler)
+        const pending = (window as any).__mynotesPendingChoreo
+        if (pending && Date.now() - pending.ts < 4500 && ((pending.meta?.affectedEventIds?.length || 0) > 0 || pending.meta?.eventFocusDate)) {
+            triggerCalChoreo(pending.meta)
+        }
+        return () => window.removeEventListener("mynotes:ai-choreography", handler)
+    }, [])
 
     useEffect(() => {
         loadAllTasks()
@@ -291,6 +332,7 @@ export default function CalendarPage() {
             days.push(
                 <div
                     key={d}
+                    data-calendar-date={dateString}
                     onClick={() => setSelectedDate(dateString)}
                     className={`min-h-[90px] md:min-h-[100px] p-1 md:p-2 border-b border-r border-white/5 relative group cursor-pointer transition-all hover:bg-white/[0.03] flex flex-col items-center overflow-hidden md:overflow-visible
                 ${isSelected ? 'bg-primary/[0.07] ring-1 ring-inset ring-primary/20' : ''}
@@ -340,21 +382,32 @@ export default function CalendarPage() {
                                 )
                             } else if (item.type === 'appointment') {
                                 const config = eventColors.find(c => c.value === item.color) || eventColors[0]
+                                const isAiEvent = aiAffectedEventIds.has(item.id)
                                 return (
-                                    <div
+                                    <motion.div
                                         key={item.id}
+                                        data-event-id={item.id}
+                                        layout
+                                        layoutId={`cal-evt-${item.id}`}
+                                        initial={isAiEvent ? { opacity: 0, scale: 0.85 } : false}
+                                        animate={{ opacity: 1, scale: isAiEvent ? [1, 1.08, 1] : 1 }}
+                                        transition={{
+                                            layout: { type: "spring", stiffness: 210, damping: 24, mass: 0.9 },
+                                            duration: 0.35,
+                                        }}
                                         className={`text-[8px] md:text-[9px] font-bold px-1 md:px-2 py-0.5 md:py-1 rounded-md md:rounded border break-all md:break-words [overflow-wrap:anywhere] leading-tight flex items-center justify-center gap-0.5 md:gap-1 shrink-0 w-full md:w-fit max-w-full text-center shadow-sm overflow-hidden box-border
                                         ${item.status === 'completed' || item.status === 'attendance' ? 'bg-green-500/20 text-green-300 border-green-500/30' :
                                                 item.status === 'failed' || item.status === 'absence' ? 'bg-red-500/20 text-red-300 border-red-500/30' :
                                                     item.status === 'tardiness' ? 'bg-yellow-500/20 text-yellow-300 border-yellow-500/30' :
                                                         `${config.bg} ${config.text} ${config.border}`}
+                                        ${isAiEvent ? 'ring-2 ring-indigo-500 shadow-lg z-20' : ''}
                                      `}
                                     >
                                         {(item.status === 'completed' || item.status === 'attendance') && <CheckCircle2 className="w-2 h-2 md:w-2.5 md:h-2.5 shrink-0" />}
                                         {(item.status === 'failed' || item.status === 'absence') && <XCircle className="w-2 h-2 md:w-2.5 md:h-2.5 shrink-0" />}
                                         {item.status === 'tardiness' && <Clock3 className="w-2 h-2 md:w-2.5 md:h-2.5 shrink-0" />}
                                         <span className="break-all md:break-words [overflow-wrap:anywhere] leading-tight">{item.title}</span>
-                                    </div>
+                                    </motion.div>
                                 )
                             } else {
                                 const isComp = item.status === 'completed'
@@ -434,9 +487,11 @@ export default function CalendarPage() {
                         </div>
 
                         {/* Days Grid */}
-                        <div className="grid grid-cols-7 bg-transparent border-l border-t border-white/5">
-                            {renderCalendarDays()}
-                        </div>
+                        <LayoutGroup id="calendar-events">
+                            <div className="grid grid-cols-7 bg-transparent border-l border-t border-white/5">
+                                {renderCalendarDays()}
+                            </div>
+                        </LayoutGroup>
                     </div>
                 </Reveal>
 

@@ -27,9 +27,33 @@ export default function GoalsPage() {
     const t = (translations[language]?.pages?.goals || translations['en'].pages.goals) as any
     const { resolvedTheme } = useTheme()
     const [mounted, setMounted] = useState(false)
+    const [aiAffectedGoalIds, setAiAffectedGoalIds] = useState<Set<string>>(new Set())
 
     useEffect(() => {
         setMounted(true)
+    }, [])
+
+    useEffect(() => {
+        const triggerGoalChoreo = (detail: any) => {
+            const ids = Array.isArray(detail?.affectedGoalIds) ? detail.affectedGoalIds.filter((id: string) => id && id !== '__pending_goal__') : []
+            if (ids.length > 0) {
+                setAiAffectedGoalIds(new Set(ids))
+                setTimeout(() => {
+                    const el = document.querySelector(`[data-goal-id="${ids[0]}"]`)
+                    if (el) el.scrollIntoView({ behavior: "smooth", block: "center" })
+                }, 160)
+                setTimeout(() => {
+                    setAiAffectedGoalIds(new Set())
+                }, 2800)
+            }
+        }
+        const handler = (e: Event) => triggerGoalChoreo((e as CustomEvent)?.detail || {})
+        window.addEventListener("mynotes:ai-choreography", handler)
+        const pending = (window as any).__mynotesPendingChoreo
+        if (pending && Date.now() - pending.ts < 4500 && (pending.meta?.affectedGoalIds?.length || 0) > 0) {
+            triggerGoalChoreo(pending.meta)
+        }
+        return () => window.removeEventListener("mynotes:ai-choreography", handler)
     }, [])
 
     const [isCreating, setIsCreating] = useState(false)
@@ -459,9 +483,22 @@ export default function GoalsPage() {
             )}
 
             <div className="grid grid-cols-1 gap-6">
-                {goals.map((goal) => (
-                    <GoalCard key={goal.id} goal={goal} />
-                ))}
+                {goals.map((goal) => {
+                    const isAiHit = aiAffectedGoalIds.has(goal.id)
+                    return (
+                        <motion.div
+                            key={goal.id}
+                            data-goal-id={goal.id}
+                            layout
+                            initial={isAiHit ? { opacity: 0, scale: 0.94, y: 18 } : false}
+                            animate={{ opacity: 1, scale: isAiHit ? [1, 1.02, 1] : 1, y: 0 }}
+                            transition={{ type: "spring", stiffness: 250, damping: 22 }}
+                            className={`rounded-3xl transition-shadow duration-500 ${isAiHit ? "ring-2 ring-indigo-500/60 shadow-xl" : ""}`}
+                        >
+                            <GoalCard goal={goal} />
+                        </motion.div>
+                    )
+                })}
             </div>
 
             {goals.length === 0 && (

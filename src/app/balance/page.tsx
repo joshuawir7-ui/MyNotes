@@ -199,7 +199,8 @@ const WalletHistoryList = ({
     onDeleteTx,
     language,
     formatTransactionDate,
-    deleteConfirmText
+    deleteConfirmText,
+    aiAffectedTxIds
 }: {
     transactions: Transaction[];
     onSelectTx: (tx: Transaction) => void;
@@ -207,6 +208,7 @@ const WalletHistoryList = ({
     language: string;
     formatTransactionDate: (d: string) => string;
     deleteConfirmText: string;
+    aiAffectedTxIds?: Set<string>;
 }) => {
     if (transactions.length === 0) {
         return (
@@ -230,16 +232,23 @@ const WalletHistoryList = ({
                 <Virtuoso
                     style={{ height: '100%' }}
                     data={transactions}
-                    itemContent={(index, tx) => (
+                    itemContent={(index, tx) => {
+                        const isAiTx = aiAffectedTxIds?.has(tx.id);
+                        return (
                         <div className="px-3.5 py-1.5 w-full">
-                            <div
+                            <motion.div
                                 key={tx.id}
+                                data-tx-id={tx.id}
+                                initial={isAiTx ? { opacity: 0, scale: 0.9, y: -14 } : false}
+                                animate={{ opacity: 1, scale: isAiTx ? [1, 1.03, 1] : 1, y: 0 }}
+                                transition={{ type: "spring", stiffness: 280, damping: 22 }}
                                 onClick={() => onSelectTx(tx)}
                                 className={`flex items-center justify-between p-4 rounded-3xl text-white border border-transparent relative group overflow-hidden w-full cursor-pointer hover:brightness-105 active:scale-[0.99] transition-all
                                     ${tx.type === 'income'
                                         ? 'bg-[#00b050] dark:bg-[#7030a0] dark:border-purple-400/40 dark:shadow-[0_0_22px_rgba(168,85,247,0.45)] hover:dark:shadow-[0_0_28px_rgba(192,132,252,0.65)]'
                                         : 'bg-[#e60000] dark:bg-[#e60000] dark:border-rose-400/50 dark:shadow-[0_0_22px_rgba(255,40,40,0.45)] hover:dark:shadow-[0_0_28px_rgba(255,80,80,0.65)]'
-                                    }`}
+                                    }
+                                    ${isAiTx ? 'ring-2 ring-white shadow-2xl' : ''}`}
                             >
                                 <div className="flex items-center gap-3 w-full pr-8">
                                     <div className="w-10 h-10 rounded-full bg-white flex items-center justify-center shrink-0 shadow-sm">
@@ -280,9 +289,10 @@ const WalletHistoryList = ({
                                 >
                                     <Trash2 className="w-3.5 h-3.5 text-white" />
                                 </button>
-                            </div>
+                            </motion.div>
                         </div>
-                    )}
+                        );
+                    }}
                 />
             </div>
         </div>
@@ -339,6 +349,32 @@ export default function BalancePage() {
     const setCurrency = useStore(state => state.setCurrency)
     const rawTransactions = useStore(useShallow(state => state.transactions ?? []))
     const transactions = Array.isArray(rawTransactions) ? rawTransactions : []
+    const [aiAffectedTxIds, setAiAffectedTxIds] = useState<Set<string>>(new Set())
+
+    useEffect(() => {
+        const triggerBalanceChoreo = (detail: any) => {
+            const ids = Array.isArray(detail?.affectedTransactionIds)
+                ? detail.affectedTransactionIds.filter((id: string) => id && id !== '__pending_tx__')
+                : [];
+            if (ids.length > 0) {
+                setAiAffectedTxIds(new Set(ids));
+                setTimeout(() => {
+                    const el = document.querySelector(`[data-tx-id="${ids[0]}"]`) || document.getElementById('balance-wallet-history');
+                    if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                }, 160);
+                setTimeout(() => {
+                    setAiAffectedTxIds(new Set());
+                }, 2800);
+            }
+        };
+        const handler = (e: Event) => triggerBalanceChoreo((e as CustomEvent)?.detail || {});
+        window.addEventListener('mynotes:ai-choreography', handler);
+        const pending = (window as any).__mynotesPendingChoreo;
+        if (pending && Date.now() - pending.ts < 4500 && (pending.meta?.affectedTransactionIds?.length || 0) > 0) {
+            triggerBalanceChoreo(pending.meta);
+        }
+        return () => window.removeEventListener('mynotes:ai-choreography', handler);
+    }, []);
     const periodTotals = useMemo(() => {
         const now = new Date();
         const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
@@ -1548,14 +1584,17 @@ export default function BalancePage() {
                             </div>
 
                             {/* Wallet items stack */}
-                            <WalletHistoryList
-                                transactions={sortedTransactions}
-                                onSelectTx={setSelectedTxDetails}
-                                onDeleteTx={handleDeleteTransaction}
-                                language={language}
-                                formatTransactionDate={formatTransactionDate}
-                                deleteConfirmText={t.deleteTransactionConfirm}
-                            />
+                            <div id="balance-wallet-history">
+                                <WalletHistoryList
+                                    transactions={sortedTransactions}
+                                    onSelectTx={setSelectedTxDetails}
+                                    onDeleteTx={handleDeleteTransaction}
+                                    language={language}
+                                    formatTransactionDate={formatTransactionDate}
+                                    deleteConfirmText={t.deleteTransactionConfirm}
+                                    aiAffectedTxIds={aiAffectedTxIds}
+                                />
+                            </div>
                         </div>
                     </Reveal>
 

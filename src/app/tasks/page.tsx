@@ -153,6 +153,13 @@ export default function TasksPage() {
             const typed = Array.isArray(detail?.typewriteTaskIds) ? detail.typewriteTaskIds : []
             if (moved.length > 0) setAiMovedTaskIds(new Set(moved))
             if (typed.length > 0) setAiTypewriteTaskIds(new Set(typed))
+            const focusId = typed[0] || moved[0]
+            if (focusId) {
+                setTimeout(() => {
+                    const el = document.querySelector(`[data-task-id="${focusId}"]`)
+                    if (el) el.scrollIntoView({ behavior: "smooth", block: "center" })
+                }, 140)
+            }
             if (moved.length > 0 || typed.length > 0) {
                 setTimeout(() => {
                     setAiMovedTaskIds(new Set())
@@ -1119,6 +1126,7 @@ export default function TasksPage() {
                                                             return (
                                                                 <motion.div
                                                                     key={habit.id}
+                                                                    data-task-id={habit.id}
                                                                     layout
                                                                     layoutId={`habit-card-${habit.id}`}
                                                                     transition={{ layout: { type: "spring", stiffness: 210, damping: 24, mass: 0.9 } }}

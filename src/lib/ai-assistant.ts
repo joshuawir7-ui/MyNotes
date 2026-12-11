@@ -238,6 +238,10 @@ export interface AIChoreoMeta {
     movedTaskIds: string[];
     typewriteTaskIds: string[];
     createdNoteIds: string[];
+    affectedEventIds: string[];
+    eventFocusDate?: string;
+    affectedGoalIds: string[];
+    affectedTransactionIds: string[];
 }
 
 export interface AITurnResult {
@@ -1175,13 +1179,24 @@ async function executeTool(
         case 'add_balance_transaction': {
             const amount = Number(args?.amount);
             if (!amount || amount <= 0) return { ok: false, error: 'Monto inválido' };
-            st.addTransaction({
-                type: args?.type === 'income' ? 'income' : 'expense',
+            const txPayload = {
+                type: (args?.type === 'income' ? 'income' : 'expense') as 'income' | 'expense',
                 amount,
                 description: String(args?.description || 'Movimiento IA'),
                 date: String(args?.date || getTodayStr()),
                 currency: '$',
+            };
+            pendingCommits.push(() => {
+                const live = useStore.getState();
+                live.addTransaction(txPayload);
+                const newest = useStore.getState().transactions?.[0];
+                if (newest?.id && !choreoMeta.affectedTransactionIds.includes(newest.id)) {
+                    choreoMeta.affectedTransactionIds.push(newest.id);
+                }
             });
+            if (choreoMeta.affectedTransactionIds.length === 0) {
+                choreoMeta.affectedTransactionIds.push('__pending_tx__');
+            }
             actionLog.push(`${args?.type === 'income' ? 'Ingreso' : 'Gasto'} registrado: $${amount}`);
             return { ok: true };
         }
@@ -1206,7 +1221,7 @@ async function executeTool(
                 d.setDate(d.getDate() + totalDays - 1);
                 computedTargetDate = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
             }
-            st.addGoal({
+            const goalPayload: any = {
                 title: String(args?.title || 'Nueva meta'),
                 description: String(args?.description || ''),
                 targetDate: computedTargetDate,
@@ -1216,15 +1231,35 @@ async function executeTool(
                     : args?.targetValue
                     ? { type: 'numeric', targetValue: Number(args.targetValue), currentValue: 0, unit: String(args?.unit || '') }
                     : { type: 'general' }),
+            };
+            pendingCommits.push(() => {
+                const beforeIds = new Set((useStore.getState().goals || []).map((g) => g.id));
+                useStore.getState().addGoal(goalPayload);
+                const created = (useStore.getState().goals || []).find((g) => !beforeIds.has(g.id));
+                if (created?.id && !choreoMeta.affectedGoalIds.includes(created.id)) {
+                    choreoMeta.affectedGoalIds.push(created.id);
+                }
             });
+            if (choreoMeta.affectedGoalIds.length === 0) {
+                choreoMeta.affectedGoalIds.push('__pending_goal__');
+            }
             actionLog.push(`Meta creada: "${args?.title}"`);
             return { ok: true };
         }
         case 'update_goal_progress': {
             if (!args?.id) return { ok: false, error: 'id requerido' };
-            st.updateGoal(String(args.id), {
+            const rawGoalId = String(args.id).trim();
+            const matchedGoal = (st.goals || []).find(
+                (g) => g.id === rawGoalId || g.title.toLowerCase() === rawGoalId.toLowerCase() || g.title.toLowerCase().includes(rawGoalId.toLowerCase())
+            );
+            const targetGoalId = matchedGoal ? matchedGoal.id : rawGoalId;
+            const patchGoal = {
                 ...(args.progress !== undefined ? { progress: Math.max(0, Math.min(100, Number(args.progress))) } : {}),
                 ...(args.currentValue !== undefined ? { currentValue: Number(args.currentValue) } : {}),
+            };
+            choreoMeta.affectedGoalIds.push(targetGoalId);
+            pendingCommits.push(() => {
+                useStore.getState().updateGoal(targetGoalId, patchGoal);
             });
             actionLog.push('Progreso de meta actualizado');
             return { ok: true };
@@ -1244,15 +1279,23 @@ async function executeTool(
             const evTime = args?.time ? String(args.time) : undefined;
             const evDesc = args?.description ? String(args.description) : undefined;
             const runCreate = () => {
+                const beforeIds = new Set((useStore.getState().appointments || []).map((a) => a.id));
                 useStore.getState().addAppointment({
                     title: evTitle,
                     date: evDate,
                     ...(evTime ? { time: evTime } : {}),
                     ...(evDesc ? { description: evDesc } : {}),
                 });
+                const added = (useStore.getState().appointments || []).find((a) => !beforeIds.has(a.id));
+                if (added?.id && !choreoMeta.affectedEventIds.includes(added.id)) {
+                    choreoMeta.affectedEventIds.push(added.id);
+                }
+                choreoMeta.eventFocusDate = evDate;
             };
             if (isCalendarAlwaysAllowed()) {
-                runCreate();
+                choreoMeta.affectedEventIds.push('__pending_event__');
+                choreoMeta.eventFocusDate = evDate;
+                pendingCommits.push(runCreate);
                 actionLog.push(`Evento creado: "${evTitle}" (${evDate}${evTime ? ` ${evTime}` : ''})`);
                 return { ok: true };
             }
@@ -1278,12 +1321,19 @@ async function executeTool(
             if (args?.time !== undefined) updates.time = String(args.time);
             if (args?.description !== undefined) updates.description = String(args.description);
 
+            const focusDate = updates.date || target.date;
             const runUpdate = () => {
                 useStore.getState().updateAppointment(target.id, updates);
+                if (!choreoMeta.affectedEventIds.includes(target.id)) {
+                    choreoMeta.affectedEventIds.push(target.id);
+                }
+                choreoMeta.eventFocusDate = focusDate;
             };
             const desc = `Modificar/mover evento "${target.title}"${updates.date ? ` al ${updates.date}` : ''}${updates.time ? ` a las ${updates.time}` : ''}${updates.title ? ` (nuevo título: "${updates.title}")` : ''}`;
             if (isCalendarAlwaysAllowed()) {
-                runUpdate();
+                choreoMeta.affectedEventIds.push(target.id);
+                choreoMeta.eventFocusDate = focusDate;
+                pendingCommits.push(runUpdate);
                 actionLog.push(desc);
                 return { ok: true };
             }
@@ -1304,10 +1354,13 @@ async function executeTool(
             if (!target) return { error: 'Evento no encontrado en el calendario' };
             const runDelete = () => {
                 useStore.getState().deleteAppointment(target.id);
+                choreoMeta.eventFocusDate = target.date;
             };
             const desc = `Eliminar evento "${target.title}" (${target.date}${target.time ? ` ${target.time}` : ''})`;
             if (isCalendarAlwaysAllowed()) {
-                runDelete();
+                choreoMeta.affectedEventIds.push(target.id);
+                choreoMeta.eventFocusDate = target.date;
+                pendingCommits.push(runDelete);
                 actionLog.push(desc);
                 return { ok: true };
             }
@@ -1899,6 +1952,9 @@ Cuando recibas los resultados de las herramientas, responde al usuario normalmen
         movedTaskIds: [],
         typewriteTaskIds: [],
         createdNoteIds: [],
+        affectedEventIds: [],
+        affectedGoalIds: [],
+        affectedTransactionIds: [],
     };
     let usePromptTools = false;
     let apiMessages = buildInitialMessages(false);
