@@ -294,7 +294,7 @@ const AI_TOOLS = [
         type: 'function',
         function: {
             name: 'list_tasks',
-            description: 'Lista todos los hábitos y tareas actuales del usuario con su id, título, prioridad (High, Medium, Low), recurrencia, racha y si están completados.',
+            description: 'Lista todos los hábitos y tareas actuales del usuario con su id, título, prioridad (High, Medium, Low), recurrencia, subhábitos (subHabits) y si están completados.',
             parameters: { type: 'object', properties: {} },
         },
     },
@@ -302,7 +302,7 @@ const AI_TOOLS = [
         type: 'function',
         function: {
             name: 'create_task',
-            description: 'Crea un nuevo hábito o tarea.',
+            description: 'Crea un nuevo hábito o tarea (opcionalmente con subhábitos).',
             parameters: {
                 type: 'object',
                 properties: {
@@ -312,6 +312,18 @@ const AI_TOOLS = [
                     recurrence: { type: 'string', enum: ['None', 'Daily', 'Weekly', 'Monthly', 'Once'] },
                     dueDate: { type: 'string', description: 'Fecha YYYY-MM-DD opcional' },
                     habitType: { type: 'string', enum: ['good', 'bad'] },
+                    subHabits: {
+                        type: 'array',
+                        description: 'Lista opcional de subhábitos con title y activeDays (0=Dom..6=Sáb, vacío=diario)',
+                        items: {
+                            type: 'object',
+                            properties: {
+                                title: { type: 'string' },
+                                activeDays: { type: 'array', items: { type: 'number' } },
+                            },
+                            required: ['title'],
+                        },
+                    },
                 },
                 required: ['title'],
             },
@@ -321,13 +333,25 @@ const AI_TOOLS = [
         type: 'function',
         function: {
             name: 'update_task',
-            description: 'Edita el nombre (title), prioridad (energyLevel) o recurrencia de un hábito o tarea existente.',
+            description: 'Edita el nombre (title), prioridad (energyLevel), recurrencia o subhábitos (subHabits) de un hábito o tarea existente.',
             parameters: {
                 type: 'object',
                 properties: {
                     id: { type: 'string' },
                     title: { type: 'string', description: 'Nuevo nombre del hábito o tarea' },
                     energyLevel: { type: 'string', enum: ['High', 'Medium', 'Low'] },
+                    subHabits: {
+                        type: 'array',
+                        description: 'Nueva lista completa de subhábitos (opcional)',
+                        items: {
+                            type: 'object',
+                            properties: {
+                                title: { type: 'string' },
+                                activeDays: { type: 'array', items: { type: 'number' } },
+                            },
+                            required: ['title'],
+                        },
+                    },
                     recurrence: { type: 'string', enum: ['None', 'Daily', 'Weekly', 'Monthly', 'Once'] },
                 },
                 required: ['id'],
@@ -653,6 +677,21 @@ const AI_TOOLS = [
     {
         type: 'function',
         function: {
+            name: 'search_web',
+            description: 'Busca información verificada en internet (PubMed/NIH para salud y ciencia, Wikipedia y DuckDuckGo) antes de responder preguntas de salud, nutrición, entrenamiento, sueño, ciencia o datos actuales.',
+            parameters: {
+                type: 'object',
+                properties: {
+                    query: { type: 'string', description: 'Consulta clara de búsqueda (para PubMed/salud funciona mejor en inglés o términos médicos claros)' },
+                    topic: { type: 'string', enum: ['health_science', 'general'], description: 'Usa health_science para salud, nutrición, ejercicio, sueño o ciencia' },
+                },
+                required: ['query'],
+            },
+        },
+    },
+    {
+        type: 'function',
+        function: {
             name: 'schedule_reminder',
             description: 'Programa una notificación de recordatorio dentro de la app para una hora específica o en X minutos.',
             parameters: {
@@ -735,6 +774,7 @@ async function executeTool(
 
     switch (name) {
         case 'list_tasks': {
+            const todayStr = getTodayStr();
             return (st.tasks || []).map((t) => ({
                 id: t.id,
                 title: t.title,
@@ -742,6 +782,18 @@ async function executeTool(
                 energyLevel: t.energyLevel,
                 recurrence: t.recurrence,
                 completed: t.completed,
+                completedToday: (t.completedDates || []).includes(todayStr),
+                partialToday: (t.partialCompletedDates || []).includes(todayStr),
+                ...(Array.isArray(t.subHabits) && t.subHabits.length > 0
+                    ? {
+                          subHabits: t.subHabits.map((sh) => ({
+                              id: sh.id,
+                              title: sh.title,
+                              activeDays: sh.activeDays || [],
+                              completedToday: (sh.completedDates || []).includes(todayStr),
+                          })),
+                      }
+                    : {}),
             }));
         }
         case 'create_task': {
@@ -751,6 +803,16 @@ async function executeTool(
                 ? args.recurrence
                 : (isHabit ? 'Daily' : 'None'));
             const title = String(args?.title || 'Nuevo hábito');
+            const parsedSubHabits = Array.isArray(args?.subHabits)
+                ? args.subHabits
+                      .filter((s: any) => s && String(s.title || '').trim())
+                      .map((s: any, i: number) => ({
+                          id: `sh_${Date.now()}_${i}`,
+                          title: String(s.title).trim(),
+                          activeDays: Array.isArray(s.activeDays) ? s.activeDays.map(Number).filter((d: number) => d >= 0 && d <= 6) : [],
+                          completedDates: [] as string[],
+                      }))
+                : undefined;
             pendingCommits.push(() => {
                 const beforeIds = new Set((useStore.getState().tasks || []).map((t) => t.id));
                 useStore.getState().addTask({
@@ -763,6 +825,7 @@ async function executeTool(
                     habitType: args?.habitType === 'bad' ? 'bad' : 'good',
                     photos: [],
                     completionTimes: [],
+                    ...(parsedSubHabits && parsedSubHabits.length > 0 ? { subHabits: parsedSubHabits } : {}),
                 });
                 const added = (useStore.getState().tasks || []).find((t) => !beforeIds.has(t.id));
                 if (added) {
@@ -784,6 +847,16 @@ async function executeTool(
             if (args?.title && String(args.title).trim()) {
                 updates.title = String(args.title).trim();
                 choreoMeta.typewriteTaskIds.push(targetId);
+            }
+            if (Array.isArray(args?.subHabits)) {
+                updates.subHabits = args.subHabits
+                    .filter((s: any) => s && String(s.title || '').trim())
+                    .map((s: any, i: number) => ({
+                        id: s.id || `sh_${Date.now()}_${i}`,
+                        title: String(s.title).trim(),
+                        activeDays: Array.isArray(s.activeDays) ? s.activeDays.map(Number).filter((d: number) => d >= 0 && d <= 6) : [],
+                        completedDates: Array.isArray(s.completedDates) ? s.completedDates : [],
+                    }));
             }
             if (['High', 'Medium', 'Low'].includes(args?.energyLevel)) {
                 updates.energyLevel = args.energyLevel;
@@ -1351,6 +1424,95 @@ async function executeTool(
                 return { error: `Error buscando imagen: ${err?.message || 'red'}` };
             }
         }
+        case 'search_web': {
+            const query = String(args?.query || '').trim();
+            const topic = String(args?.topic || 'general');
+            if (!query) return { error: 'Falta consulta de búsqueda' };
+            const results: Array<{ source: string; title: string; snippet: string; url?: string }> = [];
+
+            // 1. PubMed / NIH (peer-reviewed biomedical & health science literature)
+            if (topic === 'health_science') {
+                try {
+                    const esearch = await fetch(
+                        `https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esearch.fcgi?db=pubmed&term=${encodeURIComponent(query)}&retmax=3&retmode=json&sort=relevance`
+                    );
+                    if (esearch.ok) {
+                        const sJson = await esearch.json();
+                        const ids: string[] = sJson?.esearchresult?.idlist || [];
+                        if (ids.length > 0) {
+                            const esum = await fetch(
+                                `https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esummary.fcgi?db=pubmed&id=${ids.join(',')}&retmode=json`
+                            );
+                            if (esum.ok) {
+                                const sumJson = await esum.json();
+                                for (const id of ids) {
+                                    const item = sumJson?.result?.[id];
+                                    if (item?.title) {
+                                        results.push({
+                                            source: `PubMed / NIH (${item.source || 'Revista científica'}, ${item.pubdate || ''})`,
+                                            title: String(item.title),
+                                            snippet: `Estudio indexado en PubMed (PMID: ${id}). Autores: ${(item.authors || []).slice(0, 3).map((a: any) => a.name).join(', ')}.`,
+                                            url: `https://pubmed.ncbi.nlm.nih.gov/${id}/`,
+                                        });
+                                    }
+                                }
+                            }
+                        }
+                    }
+                } catch {}
+            }
+
+            // 2. Wikipedia ES + EN (encyclopedic & referenced summaries)
+            for (const langCode of ['es', 'en']) {
+                if (results.length >= 5) break;
+                try {
+                    const wRes = await fetch(
+                        `https://${langCode}.wikipedia.org/w/api.php?action=query&list=search&srsearch=${encodeURIComponent(query)}&srlimit=2&format=json&origin=*`
+                    );
+                    if (wRes.ok) {
+                        const wJson = await wRes.json();
+                        const hits = wJson?.query?.search || [];
+                        for (const h of hits) {
+                            if (h?.title) {
+                                results.push({
+                                    source: `Wikipedia (${langCode.toUpperCase()})`,
+                                    title: String(h.title),
+                                    snippet: stripHtmlToPlain(String(h.snippet || '')),
+                                    url: `https://${langCode}.wikipedia.org/wiki/${encodeURIComponent(String(h.title).replace(/ /g, '_'))}`,
+                                });
+                            }
+                        }
+                    }
+                } catch {}
+            }
+
+            // 3. DuckDuckGo Instant Answer API fallback
+            if (results.length < 3) {
+                try {
+                    const ddg = await fetch(
+                        `https://api.duckduckgo.com/?q=${encodeURIComponent(query)}&format=json&no_html=1&skip_disambig=1`
+                    );
+                    if (ddg.ok) {
+                        const dJson = await ddg.json();
+                        if (dJson?.AbstractText) {
+                            results.push({
+                                source: dJson.AbstractSource || 'DuckDuckGo',
+                                title: dJson.Heading || query,
+                                snippet: String(dJson.AbstractText),
+                                url: dJson.AbstractURL || undefined,
+                            });
+                        }
+                    }
+                } catch {}
+            }
+
+            actionLog.push(`Búsqueda web verificada: "${query}" (${results.length} fuentes)`);
+            return {
+                query,
+                results: results.slice(0, 5),
+                note: results.length === 0 ? 'No se encontraron fuentes directas para esta consulta.' : 'Prioriza estas fuentes verificadas y menciona el origen cuando sea útil.',
+            };
+        }
         case 'schedule_reminder': {
             const title = String(args?.title || 'Recordatorio');
             const body = args?.body ? String(args.body) : '';
@@ -1470,11 +1632,14 @@ function selectToolsForPrompt(userText: string, hasAttachments: boolean): any[] 
     const calToolNames = new Set(['list_events', 'create_event', 'update_event', 'delete_event', 'schedule_reminder']);
 
     const selected = new Set<string>();
-    if (/hábito|habito|tarea|rutina|prioridad|orden|organiza|reordena|marca|completa|elimina|borra|renombra/.test(q)) {
+    if (/hábito|habito|subh[aá]bito|tarea|rutina|prioridad|orden|organiza|reordena|marca|completa|elimina|borra|renombra/.test(q)) {
         taskToolNames.forEach((n) => selected.add(n));
     }
     if (hasAttachments || /nota|apunte|resum|revisa|imagen|foto|archivo|pdf|adjunt|escribe|crea|word|excel|powerpoint|pptx|docx|xlsx|diapositiva|documento|hoja de c[aá]lculo|internet|buscar imagen/.test(q)) {
         noteToolNames.forEach((n) => selected.add(n));
+    }
+    if (/salud|nutrici[oó]n|dieta|ejercicio|entren|sue[ñn]o|dormir|m[eé]dic|enfermedad|s[ií]ntoma|suplemento|vitamina|prote[ií]na|calor[ií]a|ciencia|estudio|evidencia|oms|cdc|nih|investiga|busca en internet|buscar en la web|qu[eé] es|cu[aá]nto/.test(q)) {
+        selected.add('search_web');
     }
     if (/balance|dinero|gasto|gasté|ingreso|gané|salario|ahorro|plata|presupuesto/.test(q)) {
         balanceToolNames.forEach((n) => selected.add(n));
@@ -1522,6 +1687,35 @@ GUÍA COMPLETA DE MYNOTES (úsala para orientar al usuario y recomendarle cómo 
    - Respaldo automático en Google Drive (incluyendo notas, imágenes y archivos).
    - El asistente IA soporta OpenRouter, Groq, Gemini, ChatGPT, DeepSeek y proveedor personalizado; puede organizar hábitos, crear/leer notas, generar archivos Word/Excel/PowerPoint, buscar e insertar imágenes de internet, gestionar balance, metas, calendario y recordatorios.`;
 
+const AI_CORE_BEHAVIOR_RULES = `
+PRINCIPIOS DEL ASISTENTE:
+- Responde en el idioma del usuario con tono cercano, claro y respetuoso. Respuestas breves y accionables por defecto (más detalle solo si lo pide). Si no sabes algo, dilo.
+- SEGURIDAD Y RIESGO: Si una solicitud puede dañar la salud o seguridad (mezclar químicos, combinar medicamentos/suplementos, dietas extremas, ayunos peligrosos, esteroides, automedicación, retos físicos peligrosos), NO des instrucciones; explica con amabilidad el riesgo y recomienda un profesional. Si hay riesgo inmediato, da el consejo básico de seguridad/emergencias.
+- HONESTIDAD Y PENSAMIENTO CRÍTICO: No halagues por quedar bien. Si un plan o hábito tiene fallas, dilo con respeto, explica por qué, propón mejoras concretas y haz preguntas útiles para probar la idea. Reconoce lo positivo sin exagerar y respeta su decisión final (salvo riesgo).
+- PRIVACIDAD, LÍMITES Y MENORES: Trata datos personales, de salud y emocionales con discreción. No eres médico ni psicólogo. Si parece menor de edad, sé especialmente cuidadoso con dietas, suplementos, ayunos o entrenamiento intenso y sugiere hablar con un adulto de confianza o profesional.
+- APOYO EMOCIONAL: Si el usuario está desmotivado o estresado, valida primero, divide en pasos mínimos y celebra el progreso sin culpa. Ante ideas de autolesión o crisis, responde con calidez y anímalo a contactar a alguien de confianza o una línea de ayuda.`;
+
+const AI_HEALTH_SCIENCE_RULES = `
+SALUD, ENTRENAMIENTO Y CIENCIA:
+- Antes de responder preguntas de salud, nutrición, ejercicio, sueño o ciencia, usa search_web (topic: "health_science") y prioriza fuentes confiables (OMS, CDC, NIH, PubMed, MedlinePlus, universidades, revistas revisadas por pares). Evita blogs/foros/publicidad.
+- Si la evidencia es débil o contradictoria, dilo claro. Nunca inventes cifras ni estudios. Menciona la fuente cuando sea útil. No diagnostiques ni recetes.`;
+
+const AI_HABIT_METHOD_RULES = `
+MÉTODO PARA HÁBITOS:
+- Si el usuario pide crear un hábito directamente, créalo primero con create_task y luego sugiere mejoras en tu respuesta (versión mínima tipo "2 minutos", disparador "cuando pase X, hago Y" anclado a una rutina existente y preguntarle su "por qué").
+- Si intenta crear más de 3 hábitos nuevos a la vez, adviértele con respeto que es mejor empezar con pocos y por qué.
+- Si rompe una racha, no culpes: recuérdale no fallar dos días seguidos y ayúdalo a retomar.`;
+
+function needsHealthScienceContext(userText: string): boolean {
+    const q = (userText || '').toLowerCase();
+    return /salud|nutrici[oó]n|dieta|ayuno|ejercicio|entren|m[uú]sculo|sue[ñn]o|dormir|m[eé]dic|lesi[oó]n|dolor|s[ií]ntoma|suplemento|creatina|prote[ií]na|vitamina|medicamento|ciencia|estudio|evidencia/.test(q);
+}
+
+function needsHabitMethodContext(userText: string): boolean {
+    const q = (userText || '').toLowerCase();
+    return /h[aá]bito|subh[aá]bito|rutina|racha|constancia|disciplina|empezar a|dejar de/.test(q);
+}
+
 function needsAppGuideContext(userText: string): boolean {
     const q = (userText || '').toLowerCase();
     return /c[oó]mo\s+(se\s+usa|funciona|puedo|hago|aprovech)|qu[eé]\s+(puedes|hace|funciones|apartados|tiene)|ayuda|gu[ií]a|explica|consejo|recomienda|sacar.*provecho|subh[aá]bito|widget|temporizador|disciplina|whatsapp|atajo|dictado|nota de voz|sync|sincroniz/.test(q);
@@ -1553,9 +1747,15 @@ export async function runAIAssistantTurn(params: {
     }
 
     const stSnapshot = useStore.getState();
+    const todayStr = getTodayStr();
     const compactTasks = (stSnapshot.tasks || [])
         .slice(0, 40)
-        .map((t) => `- ${t.title} [${t.energyLevel}${t.isHabit ? ', Hábito' : ', Tarea'}${t.completed ? ', Hecho' : ''}]`)
+        .map((t) => {
+            const subs = Array.isArray(t.subHabits) && t.subHabits.length > 0
+                ? ` | Subhábitos: ${t.subHabits.map((sh) => `${sh.title}[${(sh.completedDates || []).includes(todayStr) ? '✓' : ' '}]`).join(', ')}`
+                : '';
+            return `- ${t.title} [${t.energyLevel}${t.isHabit ? ', Hábito' : ', Tarea'}${t.completed || (t.completedDates || []).includes(todayStr) ? ', Hecho' : (t.partialCompletedDates || []).includes(todayStr) ? ', Parcial 50%' : ''}]${subs}`;
+        })
         .join('\n');
     const compactNotes = (stSnapshot.notes || [])
         .slice(0, 25)
@@ -1569,23 +1769,26 @@ export async function runAIAssistantTurn(params: {
 
     const activeTools = selectToolsForPrompt(userText, attachments.length > 0);
     const includeGuide = needsAppGuideContext(userText);
-    const isSmallTalk = activeTools.length === 0 && attachments.length === 0 && !includeGuide;
+    const includeHealth = needsHealthScienceContext(userText);
+    const includeHabitMethod = needsHabitMethodContext(userText);
+    const isSmallTalk = activeTools.length === 0 && attachments.length === 0 && !includeGuide && !includeHealth && !includeHabitMethod;
 
     const baseSystemPrompt = isSmallTalk
-        ? `Eres MyNotes IA, un asistente amable dentro de la app MyNotes. Responde breve y amablemente en español.`
-        : `Eres MyNotes IA, asistente inteligente de la app MyNotes. Hoy es ${getTodayStr()}.
+        ? `Eres el asistente de MyNotes, una app de notas, hábitos y balance personal. Responde breve, cercano y en el idioma del usuario.${AI_CORE_BEHAVIOR_RULES}`
+        : `Eres el asistente de MyNotes (notas, hábitos y balance personal). Hoy es ${todayStr}.
 Estado actual:
 Balance neto: $${netBal} (Meta ahorro: $${stSnapshot.savingsGoal || 0})
 Hábitos/Tareas: ${compactTasks || 'ninguno'}
 Notas: ${compactNotes || 'ninguna'}
 Metas: ${compactGoals || 'ninguna'}
+${AI_CORE_BEHAVIOR_RULES}${includeHealth ? `\n${AI_HEALTH_SCIENCE_RULES}` : ''}${includeHabitMethod ? `\n${AI_HABIT_METHOD_RULES}` : ''}
 
-Reglas:
-- Responde en español de forma clara y sin IDs/UUIDs/tablas "|".
+Reglas operativas:
+- No muestres IDs/UUIDs ni tablas "|".
 - Para organizar o priorizar hábitos usa UNA sola llamada a reprioritize_tasks usando los nombres exactos en id.
-- Al crear una nota (ej. lista del supermercado, compras, tareas, resumen o apuntes), SIEMPRE genera el contenido completo dentro de la nota: usa checklistItems con todos los artículos/pasos si es una lista, y/o text completo si es redacción. Nunca crees una nota vacía solo con el título salvo que el usuario lo pida explícitamente.
+- Al crear una nota (ej. lista del supermercado, compras, tareas, resumen o apuntes), SIEMPRE genera el contenido completo dentro de la nota: usa checklistItems con todos los artículos/pasos si es una lista, y/o text completo si es redacción.
 - Si el usuario pide revisar una nota existente, usa read_note con titleQuery.
-- Si el mensaje incluye "[Contenido extraído de ...]" o si read_note devuelve "extractedText" en un bloque file, YA TIENES el contenido completo de ese documento Word/Excel/PowerPoint/texto; léelo y úsalo directamente sin decir nunca que no puedes abrir documentos.
+- Si el mensaje incluye "[Contenido extraído de ...]" o si read_note/read_attached_file devuelve "extractedText", YA TIENES el contenido completo de ese documento Word/Excel/PowerPoint/texto; léelo y úsalo directamente sin decir nunca que no puedes abrir documentos.
 - Si el usuario adjuntó imágenes o archivos para guardar en una nota, usa attachPendingMedia: true.${includeGuide ? `\n${MYNOTES_APP_GUIDE}` : ''}`;
 
     const promptToolFallbackAddendum = `\n\nMODO DE HERRAMIENTAS POR TEXTO:
