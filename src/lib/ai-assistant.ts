@@ -1350,6 +1350,36 @@ function selectToolsForPrompt(userText: string, hasAttachments: boolean): any[] 
     return AI_TOOLS.filter((t) => selected.has(t.function.name));
 }
 
+const MYNOTES_APP_GUIDE = `
+GUÍA COMPLETA DE MYNOTES (úsala para orientar al usuario y recomendarle cómo aprovechar cada apartado):
+1. HÁBITOS / TAREAS (/tasks):
+   - Prioridades: Alta, Media y Baja; se pueden crear hábitos buenos o malos (tarjeta roja), elegir días activos de la semana/mes, frecuencia y foto de progreso.
+   - Subhábitos (Subhabits): lista desplegable dentro de un hábito con frecuencia propia por subhábito (diario o días específicos). Al completar >=50% se marca en amarillo (progreso parcial 0.5) y al 100% en verde.
+   - Temporizador: modo "Medido" (cronómetro libre) y modo "Disciplina" (requiere completar el tiempo o check-ins periódicos para poder marcarse; si se desmarca luego, queda desbloqueado solo por ese día).
+   - Grupos de tareas y Rutinas: tarjetas agrupadas con checklists rápidas y sección "Mis Rutinas".
+   - Atajos (1-9): en el menú lateral puedes asignar hábitos del 1 al 9 (en escritorio o móvil) para acceso rápido.
+2. NOTAS (/notes):
+   - Editor por bloques: Texto enriquecido (negrita, resaltado, listas, encabezados, ajuste de texto alrededor de imágenes, previsualización automática de enlaces tipo WhatsApp), Listas de tareas (checklists interactivos), Tablas, Imágenes (redimensionables, bloqueables con candado doble clic), Videos, Dibujos a mano, Archivos adjuntos (PDF, Word, Excel, PowerPoint), Separadores y Notas de voz.
+   - Notas de voz y Dictado en vivo: puedes grabar bloques de audio o audios dentro de bloques de texto, y usar el botón flotante de micrófono inferior derecho para dictar texto en vivo gratis con el sistema.
+   - Widgets y Fijado: fijar una nota la mantiene arriba y permite mostrarla en el widget de pantalla de inicio Android.
+   - Compartir por WhatsApp: botón directo junto a Guardar para enviar la nota como imágenes JPG paginadas (Full HD) o como archivo .mynotes (configurable en Ajustes).
+3. METAS (/goals):
+   - Dos tipos: Metas de ahorro/progreso numérico (con barra/anillo, presupuesto, añadir/restar monto e informes de progreso) y Metas de calendario diario (check-in estricto solo del día actual para construir rachas). También se pueden compartir por WhatsApp.
+4. BALANCE GENERAL (/balance):
+   - Registro de ingresos y gastos con categorías, cálculo de balance neto, meta de ahorro mensual con porcentaje de progreso, ingreso salarial recurrente y widget rápido en Android.
+5. CALENDARIO (/calendar):
+   - Eventos y citas con fecha y hora exacta (notificaciones con sonido propio de la app) + recordatorios programables. El asistente IA puede crear, mover/editar y eliminar eventos (con confirmación "Una vez" o "Siempre").
+6. HOY (/):
+   - Vista resumen del día con frase motivacional, promedio semanal, enfoque de hoy y progreso diario.
+7. SINCRONIZACIÓN Y ASISTENTE IA:
+   - Respaldo automático en Google Drive (incluyendo notas, imágenes y archivos).
+   - El asistente IA soporta OpenRouter, Groq, Gemini, ChatGPT, DeepSeek y proveedor personalizado; puede organizar hábitos, crear/leer notas, generar archivos Word/Excel/PowerPoint, buscar e insertar imágenes de internet, gestionar balance, metas, calendario y recordatorios.`;
+
+function needsAppGuideContext(userText: string): boolean {
+    const q = (userText || '').toLowerCase();
+    return /c[oó]mo\s+(se\s+usa|funciona|puedo|hago|aprovech)|qu[eé]\s+(puedes|hace|funciones|apartados|tiene)|ayuda|gu[ií]a|explica|consejo|recomienda|sacar.*provecho|subh[aá]bito|widget|temporizador|disciplina|whatsapp|atajo|dictado|nota de voz|sync|sincroniz/.test(q);
+}
+
 export async function runAIAssistantTurn(params: {
     config: AIConfig;
     history: ChatTurn[];
@@ -1361,7 +1391,10 @@ export async function runAIAssistantTurn(params: {
     const endpoint = config.provider === 'custom' ? config.customEndpoint.trim() : preset.endpoint;
     const model = config.model.trim() || preset.defaultModel;
 
-    const cleanApiKey = (config.apiKey || '').replace(/^Bearer\s+/i, '').replace(/['"\r\n]+/g, '').trim();
+    let cleanApiKey = (config.apiKey || '').replace(/^Bearer\s+/i, '').replace(/['"\r\n]+/g, '').trim();
+    if (config.provider === 'openrouter' && /^c+sk-or-/i.test(cleanApiKey)) {
+        cleanApiKey = cleanApiKey.replace(/^c+(?=sk-or-)/i, '');
+    }
     if (!endpoint) {
         throw new Error('Falta configurar la URL del proveedor personalizado.');
     }
@@ -1388,7 +1421,8 @@ export async function runAIAssistantTurn(params: {
     const netBal = computeNetBalance(stSnapshot.transactions || []);
 
     const activeTools = selectToolsForPrompt(userText, attachments.length > 0);
-    const isSmallTalk = activeTools.length === 0 && attachments.length === 0;
+    const includeGuide = needsAppGuideContext(userText);
+    const isSmallTalk = activeTools.length === 0 && attachments.length === 0 && !includeGuide;
 
     const baseSystemPrompt = isSmallTalk
         ? `Eres MyNotes IA, un asistente amable dentro de la app MyNotes. Responde breve y amablemente en español.`
@@ -1404,7 +1438,7 @@ Reglas:
 - Para organizar o priorizar hábitos usa UNA sola llamada a reprioritize_tasks usando los nombres exactos en id.
 - Al crear una nota (ej. lista del supermercado, compras, tareas, resumen o apuntes), SIEMPRE genera el contenido completo dentro de la nota: usa checklistItems con todos los artículos/pasos si es una lista, y/o text completo si es redacción. Nunca crees una nota vacía solo con el título salvo que el usuario lo pida explícitamente.
 - Si el usuario pide revisar una nota existente, usa read_note con titleQuery.
-- Si el usuario adjuntó imágenes o archivos para guardar en una nota, usa attachPendingMedia: true.`;
+- Si el usuario adjuntó imágenes o archivos para guardar en una nota, usa attachPendingMedia: true.${includeGuide ? `\n${MYNOTES_APP_GUIDE}` : ''}`;
 
     const promptToolFallbackAddendum = `\n\nMODO DE HERRAMIENTAS POR TEXTO:
 Cuando necesites ejecutar una herramienta de la app, escribe bloques exactos con este formato JSON (puedes emitir varios seguidos y esperar el resultado):
@@ -1490,7 +1524,10 @@ Cuando recibas los resultados de las herramientas, responde al usuario normalmen
         if (!res.ok) {
             const errText = await res.text().catch(() => '');
             if (res.status === 401) {
-                throw new Error(`Error 401 (Autenticación en ${preset.name}): verifica que tu API Key esté pegada correctamente sin espacios extra en Configuración del asistente.`);
+                const extraHint = config.provider === 'openrouter'
+                    ? ' (las claves de OpenRouter empiezan con "sk-or-v1-", no "csk-or-v1-"; si sigue fallando, genera una clave nueva en openrouter.ai/keys).'
+                    : '';
+                throw new Error(`Error 401 (Autenticación en ${preset.name}): verifica que tu API Key esté activa y bien pegada en Configuración del asistente${extraHint}`);
             }
             const lower = errText.toLowerCase();
             // If a free/custom model doesn't support native OpenAI tools, automatically switch to prompt-based tools!
