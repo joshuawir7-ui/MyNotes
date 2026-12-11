@@ -1,5 +1,6 @@
 import { useStore, computeNetBalance, type EnergyLevel, type NoteBlock, type RecurrenceType } from './store';
 import { generateOfficeDocument, type OfficeDocType } from './office-doc-generator';
+import { extractReadableTextFromUri } from './office-doc-reader';
 
 export type AIProviderId = 'openrouter' | 'groq' | 'gemini' | 'openai' | 'deepseek' | 'custom';
 
@@ -252,6 +253,7 @@ export interface PendingAttachment {
     mimeType: string;
     dataUrl: string;
     isImage: boolean;
+    extractedText?: string;
 }
 
 export interface ChatTurn {
@@ -683,6 +685,7 @@ async function executeTool(
     actionLog: string[],
     pendingCommits: Array<() => void>,
     pendingPermissions: PendingPermissionAction[],
+    pendingCreatedNotes: Array<{ id: string; title: string; blocks: NoteBlock[] }>,
     choreoMeta: AIChoreoMeta
 ): Promise<any> {
     const st = useStore.getState();
@@ -844,12 +847,22 @@ async function executeTool(
                 title: found.title,
                 isPinned: !!found.isPinned,
                 tags: found.tags || [],
-                blocks: (found.blocks || []).map((b) => {
+                blocks: await Promise.all((found.blocks || []).map(async (b) => {
                     if (b.type === 'text') return { id: b.id, type: 'text', text: stripHtmlToPlain(String(b.content || '')) };
                     if (b.type === 'task-list') return { id: b.id, type: 'task-list', content: b.content };
-                    if (b.type === 'file') return { id: b.id, type: 'file', name: b.content?.name || 'archivo' };
+                    if (b.type === 'file') {
+                        const fileName = b.content?.name || 'archivo';
+                        const fileUrl = b.content?.url || '';
+                        const extracted = await extractReadableTextFromUri(fileUrl, fileName);
+                        return {
+                            id: b.id,
+                            type: 'file',
+                            name: fileName,
+                            ...(extracted ? { extractedText: extracted } : {}),
+                        };
+                    }
                     return { id: b.id, type: b.type };
-                }),
+                })),
             };
         }
         case 'create_note': {
@@ -890,6 +903,7 @@ async function executeTool(
                 lastUpdated: Date.now(),
             };
             choreoMeta.createdNoteIds.push(noteId);
+            pendingCreatedNotes.push(createdNote);
             pendingCommits.push(() => {
                 useStore.setState((s) => ({
                     notes: [createdNote, ...(s.notes || [])],
@@ -1138,6 +1152,13 @@ async function executeTool(
                     lastUpdated: Date.now(),
                 };
                 const targetNoteTitle = String(args?.noteTitle || docTitle).trim();
+                const pendingTarget = pendingCreatedNotes.find((n) => n.title.toLowerCase() === targetNoteTitle.toLowerCase())
+                    || (pendingCreatedNotes.length === 1 ? pendingCreatedNotes[0] : undefined);
+                if (pendingTarget) {
+                    pendingTarget.blocks.push(fileBlock);
+                    actionLog.push(`Documento ${fileObj.name} adjuntado en nota "${pendingTarget.title}"`);
+                    return { ok: true, fileName: fileObj.name, noteTitle: pendingTarget.title };
+                }
                 const existingNote = (st.notes || []).find((n) => (n.title || '').toLowerCase() === targetNoteTitle.toLowerCase());
                 if (existingNote) {
                     st.updateNote(existingNote.id, existingNote.title || '', [...(existingNote.blocks || []), fileBlock]);
@@ -1178,22 +1199,48 @@ async function executeTool(
                 if (!pickedUrl) {
                     return { error: `No encontré imágenes compatibles para "${query}". Prueba con otra búsqueda.` };
                 }
-                const imgBlock: NoteBlock = {
-                    id: makeBlockId(),
-                    type: 'image',
-                    content: pickedUrl,
-                    lastUpdated: Date.now(),
-                };
                 const targetNoteTitle = String(args?.noteTitle || query).trim();
+                const inlineImgHtml = `<p><img src="${pickedUrl}" alt="${query.replace(/"/g, '&quot;')}" style="max-width:100%;border-radius:12px;margin:10px 0;display:block;" /></p>`;
+                const insertIntoBlocks = (blocks: NoteBlock[]) => {
+                    const textBlk = blocks.find((b) => b.type === 'text');
+                    if (textBlk) {
+                        textBlk.content = `${String(textBlk.content || '')}${inlineImgHtml}`;
+                        textBlk.lastUpdated = Date.now();
+                    } else {
+                        blocks.push({
+                            id: makeBlockId(),
+                            type: 'image',
+                            content: pickedUrl,
+                            lastUpdated: Date.now(),
+                        });
+                    }
+                };
+
+                const pendingTarget = pendingCreatedNotes.find((n) => n.title.toLowerCase() === targetNoteTitle.toLowerCase())
+                    || pendingCreatedNotes.find((n) => n.title.toLowerCase().includes(targetNoteTitle.toLowerCase()) || targetNoteTitle.toLowerCase().includes(n.title.toLowerCase()))
+                    || (pendingCreatedNotes.length === 1 ? pendingCreatedNotes[0] : undefined);
+                if (pendingTarget) {
+                    insertIntoBlocks(pendingTarget.blocks);
+                    actionLog.push(`Imagen de "${query}" insertada dentro de la nota "${pendingTarget.title}"`);
+                    return { ok: true, imageUrl: pickedUrl, noteTitle: pendingTarget.title };
+                }
+
                 const existingNote = (st.notes || []).find((n) => (n.title || '').toLowerCase() === targetNoteTitle.toLowerCase());
                 if (existingNote) {
-                    st.updateNote(existingNote.id, existingNote.title || '', [...(existingNote.blocks || []), imgBlock]);
-                    actionLog.push(`Imagen de "${query}" insertada en nota "${existingNote.title}"`);
+                    const nextBlocks = (existingNote.blocks || []).map((b) => ({ ...b }));
+                    insertIntoBlocks(nextBlocks);
+                    st.updateNote(existingNote.id, existingNote.title || '', nextBlocks);
+                    actionLog.push(`Imagen de "${query}" insertada dentro de la nota "${existingNote.title}"`);
                     return { ok: true, imageUrl: pickedUrl, noteTitle: existingNote.title };
                 } else {
                     const created = st.addNote({
                         title: targetNoteTitle,
-                        blocks: [imgBlock],
+                        blocks: [{
+                            id: makeBlockId(),
+                            type: 'text',
+                            content: inlineImgHtml,
+                            lastUpdated: Date.now(),
+                        }],
                         tags: [],
                     });
                     choreoMeta.createdNoteIds.push(created.id);
@@ -1461,7 +1508,12 @@ Cuando recibas los resultados de las herramientas, responde al usuario normalmen
         }
         const imageAttachments = attachments.filter((a) => a.isImage);
         const nonImageNote = attachments.length > 0
-            ? `\n[Archivos adjuntos del usuario disponibles para guardar en notas: ${attachments.map((a) => a.name).join(', ')}]`
+            ? '\n' + attachments.map((a) => {
+                if (a.extractedText) {
+                    return `[Contenido extraído de "${a.name}"]\n${a.extractedText}`;
+                }
+                return `[Archivo adjunto disponible para guardar en notas: ${a.name}]`;
+            }).join('\n\n')
             : '';
 
         if (!usePromptTools && imageAttachments.length > 0 && (config.provider === 'openai' || config.provider === 'openrouter' || config.provider === 'gemini' || config.provider === 'custom')) {
@@ -1495,6 +1547,7 @@ Cuando recibas los resultados de las herramientas, responde al usuario normalmen
     const actionLog: string[] = [];
     const pendingCommits: Array<() => void> = [];
     const pendingPermissions: PendingPermissionAction[] = [];
+    const pendingCreatedNotes: Array<{ id: string; title: string; blocks: NoteBlock[] }> = [];
     const choreoMeta: AIChoreoMeta = {
         movedTaskIds: [],
         typewriteTaskIds: [],
@@ -1571,7 +1624,7 @@ Cuando recibas los resultados de las herramientas, responde al usuario normalmen
                 const results = await Promise.all(
                     promptParsed.calls.map(async (c) => ({
                         tool: c.name,
-                        result: await executeTool(c.name, c.arguments, attachments, actionLog, pendingCommits, pendingPermissions, choreoMeta),
+                        result: await executeTool(c.name, c.arguments, attachments, actionLog, pendingCommits, pendingPermissions, pendingCreatedNotes, choreoMeta),
                     }))
                 );
                 apiMessages.push({
@@ -1587,7 +1640,7 @@ Cuando recibas los resultados de las herramientas, responde al usuario normalmen
                 try {
                     parsedArgs = tc?.function?.arguments ? JSON.parse(tc.function.arguments) : {};
                 } catch {}
-                const toolResult = await executeTool(fnName, parsedArgs, attachments, actionLog, pendingCommits, pendingPermissions, choreoMeta);
+                const toolResult = await executeTool(fnName, parsedArgs, attachments, actionLog, pendingCommits, pendingPermissions, pendingCreatedNotes, choreoMeta);
                 apiMessages.push({
                     role: 'tool',
                     tool_call_id: tc.id,
@@ -1610,7 +1663,7 @@ Cuando recibas los resultados de las herramientas, responde al usuario normalmen
             const results = await Promise.all(
                 calls.map(async (c) => ({
                     tool: c.name,
-                    result: await executeTool(c.name, c.arguments, attachments, actionLog, pendingCommits, pendingPermissions, choreoMeta),
+                    result: await executeTool(c.name, c.arguments, attachments, actionLog, pendingCommits, pendingPermissions, pendingCreatedNotes, choreoMeta),
                 }))
             );
             apiMessages.push({

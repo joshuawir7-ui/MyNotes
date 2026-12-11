@@ -20,6 +20,7 @@ import {
     runAIAssistantTurn,
     setCalendarAlwaysAllowed,
 } from "@/lib/ai-assistant"
+import { extractReadableTextFromFile } from "@/lib/office-doc-reader"
 
 const QUICK_PROMPTS = [
     "Revisa mis hábitos y ordénalos por prioridad (alta, media, baja)",
@@ -325,18 +326,21 @@ export function AiAssistantPanel() {
 
         const loaded: PendingAttachment[] = []
         for (const file of files.slice(0, 4)) {
+            const isImage = file.type.startsWith("image/")
             const dataUrl = await new Promise<string>((resolve) => {
                 const reader = new FileReader()
                 reader.onload = () => resolve(String(reader.result || ""))
                 reader.onerror = () => resolve("")
                 reader.readAsDataURL(file)
             })
+            const extractedText = !isImage ? await extractReadableTextFromFile(file) : ""
             if (dataUrl) {
                 loaded.push({
                     name: file.name,
                     mimeType: file.type || "application/octet-stream",
                     dataUrl,
-                    isImage: file.type.startsWith("image/"),
+                    isImage,
+                    ...(extractedText ? { extractedText } : {}),
                 })
             }
         }
