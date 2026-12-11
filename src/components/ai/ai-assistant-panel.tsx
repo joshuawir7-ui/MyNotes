@@ -9,6 +9,7 @@ import { Sparkles, X, Settings2, Send, Paperclip, Trash2, CheckCircle2, Eye, Eye
 import { FloatingLiveDictationButton } from "@/components/notes/voice-note"
 import {
     AI_PROVIDER_PRESETS,
+    type AIAssistantStatus,
     type AIConfig,
     type AIProviderId,
     type ChatTurn,
@@ -139,6 +140,7 @@ export function AiAssistantPanel() {
     const [input, setInput] = useState("")
     const [attachments, setAttachments] = useState<PendingAttachment[]>([])
     const [isLoading, setIsLoading] = useState(false)
+    const [aiStatus, setAiStatus] = useState<AIAssistantStatus>("thinking")
     const [remoteModels, setRemoteModels] = useState<RemoteModelOption[]>([])
     const [loadingModels, setLoadingModels] = useState(false)
     const [isShowcasing, setIsShowcasing] = useState(false)
@@ -389,6 +391,7 @@ export function AiAssistantPanel() {
         setMessages((prev) => [...prev, userTurn])
         if (!overrideText) setInput("")
         setAttachments([])
+        setAiStatus("thinking")
         setIsLoading(true)
 
         try {
@@ -397,6 +400,7 @@ export function AiAssistantPanel() {
                 history: prevHistory,
                 userText: userTurn.content,
                 attachments: currentAttachments,
+                onStatusChange: (status) => setAiStatus(status),
             })
 
             setMessages((prev) => [
@@ -777,12 +781,48 @@ export function AiAssistantPanel() {
                                 ))
                             )}
 
-                            {isLoading && (
-                                <div className="flex items-center gap-2 text-xs text-zinc-500 dark:text-zinc-400 px-1">
-                                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                                    Pensando y ejecutando acciones...
-                                </div>
-                            )}
+                            {isLoading && (() => {
+                                const statusMap: Record<AIAssistantStatus, { label: string; lightGif: string; darkGif: string }> = {
+                                    thinking: {
+                                        label: lt(language, "Razonando respuesta...", "Reasoning response..."),
+                                        lightGif: "/images/ai-gifs/status-thinking-light.gif",
+                                        darkGif: "/images/ai-gifs/status-thinking-dark.gif",
+                                    },
+                                    searching: {
+                                        label: lt(language, "Buscando información válida en la web...", "Searching verified web info..."),
+                                        lightGif: "/images/ai-gifs/status-search-light.gif",
+                                        darkGif: "/images/ai-gifs/status-search-dark.gif",
+                                    },
+                                    action: {
+                                        label: lt(language, "Ejecutando acción...", "Executing action..."),
+                                        lightGif: "/images/ai-gifs/status-action-light.gif",
+                                        darkGif: "/images/ai-gifs/status-action-dark.gif",
+                                    },
+                                }
+                                const current = statusMap[aiStatus] || statusMap.thinking
+                                return (
+                                    <AnimatePresence mode="wait">
+                                        <motion.div
+                                            key={aiStatus}
+                                            initial={{ opacity: 0, y: 4 }}
+                                            animate={{ opacity: 1, y: 0 }}
+                                            exit={{ opacity: 0, y: -4 }}
+                                            transition={{ duration: 0.18, ease: "easeOut" }}
+                                            className="flex items-center gap-2 text-xs text-zinc-500 dark:text-zinc-400 px-1 py-0.5"
+                                        >
+                                            <img
+                                                src={isDarkTheme ? current.darkGif : current.lightGif}
+                                                alt=""
+                                                aria-hidden="true"
+                                                className={`w-5 h-5 object-contain shrink-0 pointer-events-none select-none ${
+                                                    isDarkTheme ? "mix-blend-screen" : "mix-blend-multiply"
+                                                }`}
+                                            />
+                                            <span>{current.label}</span>
+                                        </motion.div>
+                                    </AnimatePresence>
+                                )
+                            })()}
                         </div>
 
                         {/* Attachment Preview Strip */}

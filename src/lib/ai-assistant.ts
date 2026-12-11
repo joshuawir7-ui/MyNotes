@@ -1721,13 +1721,17 @@ function needsAppGuideContext(userText: string): boolean {
     return /c[oó]mo\s+(se\s+usa|funciona|puedo|hago|aprovech)|qu[eé]\s+(puedes|hace|funciones|apartados|tiene)|ayuda|gu[ií]a|explica|consejo|recomienda|sacar.*provecho|subh[aá]bito|widget|temporizador|disciplina|whatsapp|atajo|dictado|nota de voz|sync|sincroniz/.test(q);
 }
 
+export type AIAssistantStatus = 'thinking' | 'searching' | 'action';
+
 export async function runAIAssistantTurn(params: {
     config: AIConfig;
     history: ChatTurn[];
     userText: string;
     attachments: PendingAttachment[];
+    onStatusChange?: (status: AIAssistantStatus) => void;
 }): Promise<AITurnResult> {
-    const { config, history, userText, attachments } = params;
+    const { config, history, userText, attachments, onStatusChange } = params;
+    const isWebSearchTool = (name: string) => name === 'search_web' || name === 'search_and_insert_web_image';
     const preset = AI_PROVIDER_PRESETS[config.provider];
     const endpoint = config.provider === 'custom' ? config.customEndpoint.trim() : preset.endpoint;
     const model = config.model.trim() || preset.defaultModel;
@@ -1861,6 +1865,7 @@ Cuando recibas los resultados de las herramientas, responde al usuario normalmen
     let apiMessages = buildInitialMessages(false);
 
     for (let step = 0; step < 6; step++) {
+        onStatusChange?.('thinking');
         const payload: any = {
             model,
             messages: apiMessages,
@@ -1925,12 +1930,18 @@ Cuando recibas los resultados de las herramientas, responde al usuario normalmen
                         choreoMeta,
                     };
                 }
+                const hasSearch = promptParsed.calls.some((c) => isWebSearchTool(c.name));
+                onStatusChange?.(hasSearch ? 'searching' : 'action');
+                const t0 = Date.now();
                 const results = await Promise.all(
                     promptParsed.calls.map(async (c) => ({
                         tool: c.name,
                         result: await executeTool(c.name, c.arguments, attachments, actionLog, pendingCommits, pendingPermissions, pendingCreatedNotes, choreoMeta),
                     }))
                 );
+                if (!hasSearch && Date.now() - t0 < 280) {
+                    await new Promise((r) => setTimeout(r, 280 - (Date.now() - t0)));
+                }
                 apiMessages.push({
                     role: 'user',
                     content: `Resultados de herramientas:\n${JSON.stringify(results)}\nAhora responde al usuario con el resultado final.`,
@@ -1940,11 +1951,17 @@ Cuando recibas los resultados de las herramientas, responde al usuario normalmen
 
             for (const tc of toolCalls) {
                 const fnName = tc?.function?.name || '';
+                const isSearch = isWebSearchTool(fnName);
+                onStatusChange?.(isSearch ? 'searching' : 'action');
                 let parsedArgs: any = {};
                 try {
                     parsedArgs = tc?.function?.arguments ? JSON.parse(tc.function.arguments) : {};
                 } catch {}
+                const t0 = Date.now();
                 const toolResult = await executeTool(fnName, parsedArgs, attachments, actionLog, pendingCommits, pendingPermissions, pendingCreatedNotes, choreoMeta);
+                if (!isSearch && Date.now() - t0 < 280) {
+                    await new Promise((r) => setTimeout(r, 280 - (Date.now() - t0)));
+                }
                 apiMessages.push({
                     role: 'tool',
                     tool_call_id: tc.id,
@@ -1964,12 +1981,18 @@ Cuando recibas los resultados de las herramientas, responde al usuario normalmen
                     choreoMeta,
                 };
             }
+            const hasSearch = calls.some((c) => isWebSearchTool(c.name));
+            onStatusChange?.(hasSearch ? 'searching' : 'action');
+            const t0 = Date.now();
             const results = await Promise.all(
                 calls.map(async (c) => ({
                     tool: c.name,
                     result: await executeTool(c.name, c.arguments, attachments, actionLog, pendingCommits, pendingPermissions, pendingCreatedNotes, choreoMeta),
                 }))
             );
+            if (!hasSearch && Date.now() - t0 < 280) {
+                await new Promise((r) => setTimeout(r, 280 - (Date.now() - t0)));
+            }
             apiMessages.push({
                 role: 'user',
                 content: `Resultados de herramientas:\n${JSON.stringify(results)}\nResponde al usuario confirmando lo realizado (sin etiquetas <tool_call>).`,
