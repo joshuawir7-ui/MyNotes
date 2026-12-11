@@ -1,4 +1,5 @@
 import { getBlobFromIndexedDB } from "@/lib/blob-storage"
+import { getCachedUri, ensureAttachment } from "@/lib/attachment-store"
 
 const MAX_EXTRACTED_CHARS = 8000
 
@@ -18,9 +19,10 @@ async function inflateRawBytes(compressed: Uint8Array): Promise<Uint8Array> {
     const writer = ds.writable.getWriter()
     const copy = new Uint8Array(compressed.byteLength)
     copy.set(compressed)
-    writer.write(copy)
-    writer.close()
-    const outBuf = await new Response(ds.readable).arrayBuffer()
+    const [, outBuf] = await Promise.all([
+        writer.write(copy).then(() => writer.close()),
+        new Response(ds.readable).arrayBuffer(),
+    ])
     return new Uint8Array(outBuf)
 }
 
@@ -250,9 +252,24 @@ export async function extractReadableTextFromFile(file: File): Promise<string> {
     }
 }
 
-export async function extractReadableTextFromUri(uri: string, fileName: string): Promise<string> {
-    if (!uri) return ""
+export async function extractReadableTextFromUri(uri: string, fileName: string, driveFileId?: string): Promise<string> {
+    if (!uri && !driveFileId) return ""
     try {
+        if ((uri && uri.startsWith("drive://")) || (!uri && driveFileId)) {
+            const id = driveFileId || uri.slice("drive://".length).trim()
+            if (id) {
+                const cached = await getCachedUri(id).catch(() => null)
+                if (cached && !cached.startsWith("drive://")) {
+                    return await extractReadableTextFromUri(cached, fileName)
+                }
+                const ensured = await ensureAttachment({ driveFileId: id, type: "file", fileName }).catch(() => null)
+                if (ensured?.ok && ensured.uri && !ensured.uri.startsWith("drive://")) {
+                    return await extractReadableTextFromUri(ensured.uri, fileName)
+                }
+            }
+            return ""
+        }
+
         let bytes: Uint8Array | null = null
         if (uri.startsWith("indexeddb://")) {
             const key = uri.slice("indexeddb://".length)

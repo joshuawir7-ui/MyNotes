@@ -399,13 +399,28 @@ const AI_TOOLS = [
         type: 'function',
         function: {
             name: 'read_note',
-            description: 'Lee el contenido completo de una nota por su id o título.',
+            description: 'Lee el contenido completo de una nota (texto, checklists y contenido extraído de archivos adjuntos Word/Excel/PowerPoint/texto).',
             parameters: {
                 type: 'object',
                 properties: {
                     id: { type: 'string' },
                     titleQuery: { type: 'string' },
                 },
+            },
+        },
+    },
+    {
+        type: 'function',
+        function: {
+            name: 'read_attached_file',
+            description: 'Abre y lee el contenido de un documento adjunto (Word .docx/.doc, Excel .xlsx/.xls/.csv, PowerPoint .pptx/.ppt o texto) que esté en una nota o adjunto en el chat.',
+            parameters: {
+                type: 'object',
+                properties: {
+                    fileName: { type: 'string', description: 'Nombre o parte del nombre del archivo (ej. Taller_Tema_4.docx)' },
+                    noteTitle: { type: 'string', description: 'Título de la nota donde está adjunto el archivo (opcional)' },
+                },
+                required: ['fileName'],
             },
         },
     },
@@ -876,12 +891,37 @@ async function executeTool(
                 isPinned: !!found.isPinned,
                 tags: found.tags || [],
                 blocks: await Promise.all((found.blocks || []).map(async (b) => {
-                    if (b.type === 'text') return { id: b.id, type: 'text', text: stripHtmlToPlain(String(b.content || '')) };
+                    if (b.type === 'text') {
+                        const html = String(b.content || '');
+                        const inlineFiles: Array<{ name: string; extractedText?: string }> = [];
+                        if (typeof DOMParser !== 'undefined' && (html.includes('data-inline-file') || html.includes('data-file-card'))) {
+                            try {
+                                const doc = new DOMParser().parseFromString(`<div>${html}</div>`, 'text/html');
+                                const cards = Array.from(doc.querySelectorAll('[data-inline-file], [data-file-card]'));
+                                for (const card of cards) {
+                                    const fName = card.getAttribute('data-file-name') || card.querySelector('[data-file-title]')?.textContent || 'archivo';
+                                    const fUrl = card.getAttribute('data-file-url') || '';
+                                    const fDrive = card.getAttribute('data-drive-id') || '';
+                                    const extText = await extractReadableTextFromUri(fUrl, fName, fDrive || undefined);
+                                    inlineFiles.push({
+                                        name: fName,
+                                        ...(extText ? { extractedText: extText } : {}),
+                                    });
+                                }
+                            } catch {}
+                        }
+                        return {
+                            id: b.id,
+                            type: 'text',
+                            text: stripHtmlToPlain(html),
+                            ...(inlineFiles.length > 0 ? { inlineFiles } : {}),
+                        };
+                    }
                     if (b.type === 'task-list') return { id: b.id, type: 'task-list', content: b.content };
                     if (b.type === 'file') {
                         const fileName = b.content?.name || 'archivo';
                         const fileUrl = b.content?.url || '';
-                        const extracted = await extractReadableTextFromUri(fileUrl, fileName);
+                        const extracted = await extractReadableTextFromUri(fileUrl, fileName, b.driveFileId);
                         return {
                             id: b.id,
                             type: 'file',
@@ -892,6 +932,38 @@ async function executeTool(
                     return { id: b.id, type: b.type };
                 })),
             };
+        }
+        case 'read_attached_file': {
+            const qName = String(args?.fileName || '').toLowerCase().trim();
+            const qNote = String(args?.noteTitle || '').toLowerCase().trim();
+            const pendingHit = pendingAttachments.find((a) => !qName || a.name.toLowerCase().includes(qName));
+            if (pendingHit?.extractedText) {
+                return { fileName: pendingHit.name, extractedText: pendingHit.extractedText };
+            }
+            const candidateNotes = (st.notes || []).filter((n) => !qNote || (n.title || '').toLowerCase().includes(qNote));
+            for (const n of candidateNotes) {
+                for (const b of n.blocks || []) {
+                    if (b.type === 'file') {
+                        const fName = String(b.content?.name || '');
+                        if (!qName || fName.toLowerCase().includes(qName)) {
+                            const text = await extractReadableTextFromUri(b.content?.url || '', fName, b.driveFileId);
+                            if (text) return { noteTitle: n.title, fileName: fName, extractedText: text };
+                        }
+                    } else if (b.type === 'text' && typeof b.content === 'string' && (b.content.includes('data-inline-file') || b.content.includes('data-file-card')) && typeof DOMParser !== 'undefined') {
+                        const doc = new DOMParser().parseFromString(`<div>${b.content}</div>`, 'text/html');
+                        for (const card of Array.from(doc.querySelectorAll('[data-inline-file], [data-file-card]'))) {
+                            const fName = card.getAttribute('data-file-name') || card.querySelector('[data-file-title]')?.textContent || '';
+                            if (!qName || fName.toLowerCase().includes(qName)) {
+                                const fUrl = card.getAttribute('data-file-url') || '';
+                                const fDrive = card.getAttribute('data-drive-id') || '';
+                                const text = await extractReadableTextFromUri(fUrl, fName, fDrive || undefined);
+                                if (text) return { noteTitle: n.title, fileName: fName, extractedText: text };
+                            }
+                        }
+                    }
+                }
+            }
+            return { error: `No se pudo extraer texto de "${args?.fileName || 'archivo'}". Verifica que el archivo esté descargado en el dispositivo o sea .docx/.xlsx/.pptx/.txt/.csv.` };
         }
         case 'create_note': {
             const blocks: NoteBlock[] = [];
@@ -1392,7 +1464,7 @@ function extractPromptToolCalls(text: string): { calls: Array<{ name: string; ar
 function selectToolsForPrompt(userText: string, hasAttachments: boolean): any[] {
     const q = (userText || '').toLowerCase();
     const taskToolNames = new Set(['list_tasks', 'create_task', 'update_task', 'reprioritize_tasks', 'toggle_task', 'delete_task']);
-    const noteToolNames = new Set(['list_notes', 'read_note', 'create_note', 'update_note', 'delete_note', 'create_office_document', 'search_and_insert_web_image']);
+    const noteToolNames = new Set(['list_notes', 'read_note', 'read_attached_file', 'create_note', 'update_note', 'delete_note', 'create_office_document', 'search_and_insert_web_image']);
     const balanceToolNames = new Set(['get_balance_summary', 'add_balance_transaction']);
     const goalToolNames = new Set(['list_goals', 'create_goal', 'update_goal_progress']);
     const calToolNames = new Set(['list_events', 'create_event', 'update_event', 'delete_event', 'schedule_reminder']);
