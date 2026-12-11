@@ -410,6 +410,7 @@ export function FloatingLiveDictationButton({
     const [livePreview, setLivePreview] = useState("")
     const [showStopTip, setShowStopTip] = useState(false)
     const [showMicIntro, setShowMicIntro] = useState(!hideIdleButton)
+    const [shrinkMicIntro, setShrinkMicIntro] = useState(false)
     const [introAnimKey, setIntroAnimKey] = useState(1)
     const [barLevels, setBarLevels] = useState<number[]>(WAVE_BAR_BASE)
     const recognitionRef = useRef<any>(null)
@@ -428,14 +429,23 @@ export function FloatingLiveDictationButton({
 
     useEffect(() => {
         if (hideIdleButton || !showMicIntro) return
-        const t = setTimeout(() => {
+        setShrinkMicIntro(false)
+        const tShrink = setTimeout(() => {
+            setShrinkMicIntro(true)
+        }, 2400)
+        const tEnd = setTimeout(() => {
             setShowMicIntro(false)
+            setShrinkMicIntro(false)
         }, 2900)
-        return () => clearTimeout(t)
+        return () => {
+            clearTimeout(tShrink)
+            clearTimeout(tEnd)
+        }
     }, [hideIdleButton, showMicIntro, introAnimKey])
 
     const triggerMicIntro = () => {
         if (hideIdleButton) return
+        setShrinkMicIntro(false)
         setIntroAnimKey((k) => k + 1)
         setShowMicIntro(true)
     }
@@ -696,10 +706,13 @@ export function FloatingLiveDictationButton({
             className="absolute bottom-5 right-5 z-[65] w-14 h-14 rounded-full bg-black dark:bg-white text-white dark:text-black shadow-2xl flex items-center justify-center hover:scale-105 active:scale-95 transition-transform cursor-pointer border border-black/10 dark:border-white/15 overflow-hidden p-0"
         >
             {showMicIntro ? (
-                <img
+                <motion.img
                     key={`mic-intro-${introAnimKey}-${isDarkTheme ? "dark" : "light"}`}
                     src={`${micIntroSrc}?t=${introAnimKey}`}
                     alt="Dictar nota en vivo"
+                    initial={{ scale: 1 }}
+                    animate={{ scale: shrinkMicIntro ? 0.76 : 1 }}
+                    transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
                     className="w-full h-full object-cover"
                 />
             ) : (
