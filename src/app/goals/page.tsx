@@ -6,7 +6,7 @@ import { Reveal } from "@/components/ui/reveal"
 import { useStore, GoalType, GoalObjective } from "@/lib/store"
 import { translations } from "@/lib/translations"
 import { useState, useEffect } from "react"
-import { Plus, Target, X, Camera } from "lucide-react"
+import { Plus, Target, X, Camera, TrendingUp, ListChecks, CalendarDays, CalendarCheck2 } from "lucide-react"
 import { GoalCard } from "@/components/dashboard/goal-card"
 import { motion, AnimatePresence } from "framer-motion"
 import { PageDescription } from "@/components/ui/page-description"
@@ -94,12 +94,13 @@ export default function GoalsPage() {
             }))
             : []
 
-        const finalTargetValue = type !== 'calendar' && hasBudget ? parseFloat(targetBudget) : undefined
-        const finalCurrentValue = type !== 'calendar' && hasBudget ? 0 : undefined
-        const parsedDays = type === 'calendar' ? Math.max(1, Math.min(365, parseInt(totalDays, 10) || 30)) : undefined
+        const isCalType = type === 'calendar' || type === 'checklist_calendar'
+        const finalTargetValue = !isCalType && hasBudget ? parseFloat(targetBudget) : undefined
+        const finalCurrentValue = !isCalType && hasBudget ? 0 : undefined
+        const parsedDays = isCalType ? Math.max(1, Math.min(365, parseInt(totalDays, 10) || 30)) : undefined
 
         let finalDate = date
-        if (type === 'calendar' && !finalDate && parsedDays) {
+        if (isCalType && !finalDate && parsedDays) {
             const d = new Date()
             d.setDate(d.getDate() + parsedDays - 1)
             finalDate = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
@@ -114,9 +115,9 @@ export default function GoalsPage() {
             objectives: goalObjectives,
             targetValue: finalTargetValue,
             currentValue: finalCurrentValue,
-            unit: type !== 'calendar' && hasBudget ? currency : undefined,
-            syncWithBalance: type !== 'calendar' && hasBudget ? syncWithBalance : false,
-            ...(type === 'calendar' ? { totalDays: parsedDays, completedDates: [] } : {})
+            unit: !isCalType && hasBudget ? currency : undefined,
+            syncWithBalance: !isCalType && hasBudget ? syncWithBalance : false,
+            ...(isCalType ? { totalDays: parsedDays, completedDates: [] } : {})
         })
 
         showToast(lt(language, "Meta creada correctamente", "Goal created successfully"), "success")
@@ -244,16 +245,33 @@ export default function GoalsPage() {
                                                 <label className="block text-xs font-black uppercase tracking-widest text-muted-foreground mb-2">{t.goalType}</label>
                                                 <CustomSelect
                                                     options={[
-                                                        { label: t.typeManual || (lt(language, "Progreso Manual", "Manual Progress")), value: "general" },
-                                                        { label: t.typeChecklist || (lt(language, "Cumplimiento de objetivos (Mini tareas)", "By Objectives")), value: "checklist" },
-                                                        { label: lt(language, "Calendario diario (Check por día)", "Daily Calendar (Check per day)"), value: "calendar" }
+                                                        {
+                                                            label: t.typeManual || (lt(language, "Progreso Manual", "Manual Progress")),
+                                                            value: "general",
+                                                            icon: <TrendingUp className="w-4 h-4 text-foreground/75" />,
+                                                        },
+                                                        {
+                                                            label: t.typeChecklist || (lt(language, "Cumplimiento de objetivos (Mini tareas)", "By Objectives")),
+                                                            value: "checklist",
+                                                            icon: <ListChecks className="w-4 h-4 text-foreground/75" />,
+                                                        },
+                                                        {
+                                                            label: lt(language, "Calendario diario (Check por día)", "Daily Calendar (Check per day)"),
+                                                            value: "calendar",
+                                                            icon: <CalendarDays className="w-4 h-4 text-foreground/75" />,
+                                                        },
+                                                        {
+                                                            label: lt(language, "Objetivos + Calendario diario", "Objectives + Daily Calendar"),
+                                                            value: "checklist_calendar",
+                                                            icon: <CalendarCheck2 className="w-4 h-4 text-foreground/75" />,
+                                                        },
                                                     ]}
                                                     value={type}
                                                     onChange={(val) => setType(val as GoalType)}
                                                 />
                                             </div>
 
-                                            {type === 'calendar' && (
+                                            {(type === 'calendar' || type === 'checklist_calendar') && (
                                                 <div className="space-y-2 glass-card p-4 rounded-2xl">
                                                     <label className="block text-xs font-black uppercase tracking-widest text-muted-foreground/60">
                                                         {lt(language, "Duración (Días)", "Duration (Days)")}
@@ -270,7 +288,7 @@ export default function GoalsPage() {
                                                 </div>
                                             )}
 
-                                            {type !== 'calendar' && (
+                                            {type !== 'calendar' && type !== 'checklist_calendar' && (
                                             <div className="flex items-center gap-3 glass-card p-4 rounded-2xl">
                                                 <input
                                                     type="checkbox"
@@ -285,7 +303,7 @@ export default function GoalsPage() {
                                             </div>
                                             )}
 
-                                            {type !== 'calendar' && hasBudget && (
+                                            {type !== 'calendar' && type !== 'checklist_calendar' && hasBudget && (
                                                 <div className="space-y-4 glass-card p-4 rounded-2xl animate-in fade-in slide-in-from-top-1 duration-250">
                                                     <div>
                                                         <label className="block text-xs font-black uppercase tracking-widest text-muted-foreground/60 mb-2">
@@ -344,7 +362,7 @@ export default function GoalsPage() {
                                                 </div>
                                             )}
 
-                                            {type === 'checklist' && (
+                                            {(type === 'checklist' || type === 'checklist_calendar') && (
                                                 <div className="space-y-3 glass-card p-4 rounded-2xl">
                                                     <label className="block text-xs font-black uppercase tracking-widest text-muted-foreground/60 text-left">{t.stepsToComplete || "Pasos para completar"}</label>
                                                     

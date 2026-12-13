@@ -190,6 +190,30 @@ export function NoteEditor({ note, onClose }: NoteEditorProps) {
     const [isSharing, setIsSharing] = useState(false)
     const [isKeyboardToolbarVisible, setIsKeyboardToolbarVisible] = useState(false)
     const [activeBlockId, setActiveBlockId] = useState<string | null>(null)
+    const savedCaretRangeRef = useRef<Range | null>(null)
+    const savedCaretBlockIdRef = useRef<string | null>(null)
+
+    useEffect(() => {
+        const handleSelectionSave = () => {
+            const sel = window.getSelection()
+            if (!sel || sel.rangeCount === 0) return
+            const range = sel.getRangeAt(0)
+            const container = range.commonAncestorContainer
+            const el = container.nodeType === Node.ELEMENT_NODE
+                ? (container as HTMLElement)
+                : container.parentElement
+            if (!el) return
+            const editable = el.closest('[contenteditable="true"]') as HTMLElement | null
+            if (!editable || (contentContainerRef.current && !contentContainerRef.current.contains(editable))) return
+            const blockWrapper = editable.closest('[id^="block-"]') as HTMLElement | null
+            if (blockWrapper) {
+                savedCaretBlockIdRef.current = blockWrapper.id.replace(/^block-/, '')
+            }
+            savedCaretRangeRef.current = range.cloneRange()
+        }
+        document.addEventListener('selectionchange', handleSelectionSave)
+        return () => document.removeEventListener('selectionchange', handleSelectionSave)
+    }, [])
     const [viewportOffset, setViewportOffset] = useState(0)
     const [fullscreenImageUrl, setFullscreenImageUrl] = useState<string | null>(null)
     const fullscreenResolvedSrc = useLocalUrl(fullscreenImageUrl)
@@ -885,34 +909,132 @@ export function NoteEditor({ note, onClose }: NoteEditorProps) {
             <FloatingLiveDictationButton
                 language={language}
                 onInterimText={(interim) => {
-                    // Live interim preview inside active contentEditable if focused
-                    const activeEl = document.activeElement as HTMLElement | null
-                    if (activeEl && activeEl.isContentEditable) {
-                        let span = activeEl.querySelector('[data-dictate-interim="1"]') as HTMLSpanElement | null
-                        if (!interim) {
-                            span?.remove()
-                            return
+                    const resolveTargetEditable = (): { editable: HTMLElement; blockId: string | null } | null => {
+                        const existingSpan = contentContainerRef.current?.querySelector('[data-dictate-interim="1"]') as HTMLSpanElement | null
+                        if (existingSpan) {
+                            const ed = existingSpan.closest('[contenteditable="true"]') as HTMLElement | null
+                            const wrap = ed?.closest('[id^="block-"]') as HTMLElement | null
+                            if (ed) return { editable: ed, blockId: wrap ? wrap.id.replace(/^block-/, '') : null }
                         }
-                        if (!span) {
-                            span = document.createElement('span')
-                            span.setAttribute('data-dictate-interim', '1')
-                            span.style.opacity = '0.55'
-                            activeEl.appendChild(span)
+                        if (savedCaretRangeRef.current) {
+                            const node = savedCaretRangeRef.current.commonAncestorContainer
+                            const el = node.nodeType === Node.ELEMENT_NODE ? (node as HTMLElement) : node.parentElement
+                            const ed = el?.closest('[contenteditable="true"]') as HTMLElement | null
+                            if (ed && ed.isConnected && (!contentContainerRef.current || contentContainerRef.current.contains(ed))) {
+                                const wrap = ed.closest('[id^="block-"]') as HTMLElement | null
+                                return { editable: ed, blockId: wrap ? wrap.id.replace(/^block-/, '') : savedCaretBlockIdRef.current }
+                            }
                         }
-                        span.textContent = (span.previousSibling ? ' ' : '') + interim
+                        const preferredBlockId = savedCaretBlockIdRef.current || activeBlockId
+                        const preferredTextBlock = preferredBlockId ? blocks.find((b) => b.id === preferredBlockId && b.type === 'text') : null
+                        const fallbackTextBlock = preferredTextBlock || [...blocks].reverse().find((b) => b.type === 'text')
+                        if (fallbackTextBlock) {
+                            const wrap = document.getElementById(`block-${fallbackTextBlock.id}`)
+                            const ed = wrap?.querySelector('[contenteditable="true"]') as HTMLElement | null
+                            if (ed) return { editable: ed, blockId: fallbackTextBlock.id }
+                        }
+                        return null
                     }
+
+                    let span = contentContainerRef.current?.querySelector('[data-dictate-interim="1"]') as HTMLSpanElement | null
+                    if (!interim) {
+                        span?.remove()
+                        return
+                    }
+                    const target = resolveTargetEditable()
+                    if (!target) return
+                    const { editable } = target
+
+                    if (!span) {
+                        span = document.createElement('span')
+                        span.setAttribute('data-dictate-interim', '1')
+                        span.style.opacity = '0.55'
+                        const range = savedCaretRangeRef.current
+                        if (range && editable.contains(range.startContainer)) {
+                            range.deleteContents()
+                            range.insertNode(span)
+                        } else {
+                            editable.appendChild(span)
+                        }
+                    }
+                    const prevText = span.previousSibling?.textContent || ''
+                    const needsSpace = prevText.length > 0 && !/\s$/.test(prevText)
+                    span.textContent = (needsSpace ? ' ' : '') + interim
                 }}
                 onFinalText={(finalChunk) => {
-                    // Remove any live interim span first
-                    document.querySelectorAll('[data-dictate-interim="1"]').forEach((el) => el.remove())
                     const clean = finalChunk.trim()
-                    if (!clean) return
+                    const existingSpan = contentContainerRef.current?.querySelector('[data-dictate-interim="1"]') as HTMLSpanElement | null
+                    if (!clean) {
+                        existingSpan?.remove()
+                        return
+                    }
 
-                    // Find target text block (active text block, or last text block)
-                    const activeTextBlock = activeBlockId ? blocks.find((b) => b.id === activeBlockId && b.type === 'text') : null
+                    const finalizeInEditable = (editable: HTMLElement, blockId: string | null) => {
+                        const textNode = document.createTextNode(`${clean} `)
+                        if (existingSpan && editable.contains(existingSpan)) {
+                            const prevText = existingSpan.previousSibling?.textContent || ''
+                            if (prevText.length > 0 && !/\s$/.test(prevText)) {
+                                textNode.nodeValue = ` ${clean} `
+                            }
+                            existingSpan.replaceWith(textNode)
+                        } else if (savedCaretRangeRef.current && editable.contains(savedCaretRangeRef.current.startContainer)) {
+                            const range = savedCaretRangeRef.current
+                            const prevText = range.startContainer.textContent?.slice(0, range.startOffset) || ''
+                            if (prevText.length > 0 && !/\s$/.test(prevText)) {
+                                textNode.nodeValue = ` ${clean} `
+                            }
+                            range.deleteContents()
+                            range.insertNode(textNode)
+                        } else {
+                            const prevText = editable.textContent || ''
+                            if (prevText.length > 0 && !/\s$/.test(prevText)) {
+                                textNode.nodeValue = ` ${clean} `
+                            }
+                            editable.appendChild(textNode)
+                        }
+                        const nextRange = document.createRange()
+                        nextRange.setStartAfter(textNode)
+                        nextRange.collapse(true)
+                        savedCaretRangeRef.current = nextRange.cloneRange()
+                        savedCaretBlockIdRef.current = blockId
+                        if (blockId) {
+                            updateBlock(blockId, editable.innerHTML)
+                        }
+                    }
+
+                    if (existingSpan) {
+                        const ed = existingSpan.closest('[contenteditable="true"]') as HTMLElement | null
+                        const wrap = ed?.closest('[id^="block-"]') as HTMLElement | null
+                        if (ed) {
+                            finalizeInEditable(ed, wrap ? wrap.id.replace(/^block-/, '') : savedCaretBlockIdRef.current)
+                            return
+                        }
+                        existingSpan.remove()
+                    }
+
+                    if (savedCaretRangeRef.current) {
+                        const node = savedCaretRangeRef.current.commonAncestorContainer
+                        const el = node.nodeType === Node.ELEMENT_NODE ? (node as HTMLElement) : node.parentElement
+                        const ed = el?.closest('[contenteditable="true"]') as HTMLElement | null
+                        if (ed && ed.isConnected && (!contentContainerRef.current || contentContainerRef.current.contains(ed))) {
+                            const wrap = ed.closest('[id^="block-"]') as HTMLElement | null
+                            finalizeInEditable(ed, wrap ? wrap.id.replace(/^block-/, '') : savedCaretBlockIdRef.current)
+                            return
+                        }
+                    }
+
+                    // Fallback to preferred active text block or last text block
+                    const preferredBlockId = savedCaretBlockIdRef.current || activeBlockId
+                    const activeTextBlock = preferredBlockId ? blocks.find((b) => b.id === preferredBlockId && b.type === 'text') : null
                     const targetBlock = activeTextBlock || [...blocks].reverse().find((b) => b.type === 'text')
 
                     if (targetBlock) {
+                        const wrap = document.getElementById(`block-${targetBlock.id}`)
+                        const ed = wrap?.querySelector('[contenteditable="true"]') as HTMLElement | null
+                        if (ed) {
+                            finalizeInEditable(ed, targetBlock.id)
+                            return
+                        }
                         const prevHtml = typeof targetBlock.content === 'string' ? targetBlock.content : ''
                         const sep = prevHtml && !prevHtml.endsWith(' ') && !prevHtml.endsWith('>') ? ' ' : ''
                         updateBlock(targetBlock.id, `${prevHtml}${sep}${clean} `)

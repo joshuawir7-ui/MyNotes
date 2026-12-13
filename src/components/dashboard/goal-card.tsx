@@ -99,7 +99,9 @@ export const GoalCard = memo(function GoalCard({ goal }: { goal: Goal }) {
     const [editTitle, setEditTitle] = useState(goal.title)
     const [editDescription, setEditDescription] = useState(goal.description || "")
     const [editDate, setEditDate] = useState(goal.targetDate || "")
-    const [editType, setEditType] = useState<'general' | 'checklist'>(goal.type === 'checklist' ? 'checklist' : 'general')
+    const [editType, setEditType] = useState<'general' | 'checklist' | 'calendar' | 'checklist_calendar'>(
+        goal.type === 'checklist_calendar' ? 'checklist_calendar' : goal.type === 'calendar' ? 'calendar' : goal.type === 'checklist' ? 'checklist' : 'general'
+    )
     const [editHasBudget, setEditHasBudget] = useState(Boolean(goal.targetValue && goal.targetValue > 0))
     const [editTargetBudget, setEditTargetBudget] = useState(goal.targetValue ? String(goal.targetValue) : "")
     const [editSyncWithBalance, setEditSyncWithBalance] = useState(Boolean(goal.syncWithBalance))
@@ -133,7 +135,7 @@ export const GoalCard = memo(function GoalCard({ goal }: { goal: Goal }) {
         setEditTitle(goal.title)
         setEditDescription(goal.description || "")
         setEditDate(goal.targetDate || "")
-        setEditType(goal.type === 'checklist' ? 'checklist' : 'general')
+        setEditType(goal.type === 'checklist_calendar' ? 'checklist_calendar' : goal.type === 'calendar' ? 'calendar' : goal.type === 'checklist' ? 'checklist' : 'general')
         setEditHasBudget(Boolean(goal.targetValue && goal.targetValue > 0))
         setEditTargetBudget(goal.targetValue ? String(goal.targetValue) : "")
         setEditSyncWithBalance(Boolean(goal.syncWithBalance))
@@ -551,8 +553,8 @@ export const GoalCard = memo(function GoalCard({ goal }: { goal: Goal }) {
             />
 
             {(() => {
-                const hasChecklist = goal.type === 'checklist'
-                const isCalendarGoal = goal.type === 'calendar' || Boolean(goal.unit && /d[ií]as|days|天/i.test(goal.unit))
+                const hasChecklist = goal.type === 'checklist' || goal.type === 'checklist_calendar'
+                const isCalendarGoal = goal.type === 'calendar' || goal.type === 'checklist_calendar' || Boolean(goal.unit && /d[ií]as|days|天/i.test(goal.unit))
                 const hasBudgetSection = !isCalendarGoal && goal.targetValue !== undefined && goal.targetValue > 0
                 const landscapeRowsClass = hasChecklist
                     ? ((hasBudgetSection || isCalendarGoal) ? "sm:landscape:grid-rows-[auto_1fr_auto]" : "sm:landscape:grid-rows-[auto_1fr]")

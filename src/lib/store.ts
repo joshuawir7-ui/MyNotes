@@ -1106,7 +1106,7 @@ export interface Note {
     isPinned?: boolean
 }
 
-export type GoalType = 'general' | 'checklist' | 'numeric' | 'weight' | 'budget' | 'calendar';
+export type GoalType = 'general' | 'checklist' | 'numeric' | 'weight' | 'budget' | 'calendar' | 'checklist_calendar';
 
 export interface GoalObjective {
     id: string;
@@ -1162,6 +1162,17 @@ export function computeGoalProgress(params: {
         const total = Math.max(1, params.totalDays || params.targetValue || 30);
         const done = Array.isArray(params.completedDates) ? params.completedDates.length : 0;
         return Math.min(100, Math.round((done / total) * 100));
+    }
+    if (params.type === 'checklist_calendar') {
+        const total = Math.max(1, params.totalDays || params.targetValue || 30);
+        const done = Array.isArray(params.completedDates) ? params.completedDates.length : 0;
+        const calRatio = Math.min(1, done / total);
+        const objectives = params.objectives || [];
+        if (objectives.length > 0) {
+            const stepsRatio = objectives.filter(o => o.completed).length / objectives.length;
+            return Math.min(100, Math.round(stepsRatio * 50 + calRatio * 50));
+        }
+        return Math.min(100, Math.round(calRatio * 100));
     }
     const hasSteps = params.type === 'checklist';
     const hasBudget = params.targetValue !== undefined && params.targetValue > 0;

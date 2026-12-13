@@ -7,6 +7,7 @@ import { ChevronDown, Check } from "lucide-react"
 interface Option {
     label: string
     value: string
+    icon?: React.ReactNode
 }
 
 interface CustomSelectProps {
@@ -47,8 +48,9 @@ export function CustomSelect({ options, value, onChange, placeholder, className,
                 onClick={() => toggleOpen(!isOpen)}
                 className="w-full flex items-center justify-between gap-2 px-4 py-2 bg-black/[0.03] dark:bg-white/5 border border-black/5 dark:border-white/10 rounded-xl hover:border-primary/50 transition-all text-[13px] font-medium shadow-sm"
             >
-                <span className={selectedOption ? "text-foreground" : "text-zinc-500 dark:text-zinc-400"}>
-                    {selectedOption ? selectedOption.label : (placeholder || "Select option")}
+                <span className={`flex items-center gap-2 ${selectedOption ? "text-foreground" : "text-zinc-500 dark:text-zinc-400"}`}>
+                    {selectedOption?.icon && <span className="shrink-0 flex items-center">{selectedOption.icon}</span>}
+                    <span className="truncate">{selectedOption ? selectedOption.label : (placeholder || "Select option")}</span>
                 </span>
                 <ChevronDown className={`w-4 h-4 text-zinc-400 transition-transform duration-300 ${isOpen ? "rotate-180" : ""}`} />
             </button>
@@ -74,8 +76,11 @@ export function CustomSelect({ options, value, onChange, placeholder, className,
                                 ${value === option.value ? "text-primary font-bold" : "text-zinc-700 dark:text-zinc-300"}
                                 `}
                             >
-                                {option.label}
-                                {value === option.value && <Check className="w-3.5 h-3.5" />}
+                                <span className="flex items-center gap-2.5 min-w-0">
+                                    {option.icon && <span className="shrink-0 flex items-center">{option.icon}</span>}
+                                    <span className="truncate">{option.label}</span>
+                                </span>
+                                {value === option.value && <Check className="w-3.5 h-3.5 shrink-0" />}
                             </button>
                         ))}
                     </motion.div>

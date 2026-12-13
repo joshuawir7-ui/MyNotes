@@ -540,14 +540,19 @@ const AI_TOOLS = [
         type: 'function',
         function: {
             name: 'create_goal',
-            description: 'Crea una nueva meta. Para retos de constancia diaria de X días (ej. "durante 30 días"), usa type: "calendar" y totalDays: 30 en lugar de targetValue monetario.',
+            description: 'Crea una nueva meta. Para retos de constancia diaria de X días usa type: "calendar" y totalDays. Si además tiene mini tareas/objetivos, usa type: "checklist_calendar" con objectives y totalDays.',
             parameters: {
                 type: 'object',
                 properties: {
                     title: { type: 'string' },
                     description: { type: 'string' },
-                    type: { type: 'string', enum: ['general', 'calendar'], description: 'Usa "calendar" para metas diarias de X días con check por día' },
-                    totalDays: { type: 'number', description: 'Cantidad de días para meta tipo calendar (ej. 30)' },
+                    type: { type: 'string', enum: ['general', 'checklist', 'calendar', 'checklist_calendar'], description: 'Tipo de meta' },
+                    totalDays: { type: 'number', description: 'Cantidad de días para calendar o checklist_calendar (ej. 30)' },
+                    objectives: {
+                        type: 'array',
+                        items: { type: 'string' },
+                        description: 'Lista de mini tareas/objetivos para checklist o checklist_calendar',
+                    },
                     targetDate: { type: 'string', description: 'YYYY-MM-DD' },
                     targetValue: { type: 'number', description: 'Solo si es meta monetaria/presupuesto' },
                     unit: { type: 'string' },
@@ -567,6 +572,22 @@ const AI_TOOLS = [
                     id: { type: 'string' },
                     progress: { type: 'number', description: '0 a 100' },
                     currentValue: { type: 'number' },
+                },
+                required: ['id'],
+            },
+        },
+    },
+    {
+        type: 'function',
+        function: {
+            name: 'add_goal_image',
+            description: 'Añade una imagen a una meta existente (buscando una imagen en internet con query o adjuntando las imágenes que subió el usuario con attachPendingMedia: true).',
+            parameters: {
+                type: 'object',
+                properties: {
+                    id: { type: 'string', description: 'ID o título exacto de la meta' },
+                    query: { type: 'string', description: 'Término en inglés o español para buscar una foto en internet (Wikimedia Commons)' },
+                    attachPendingMedia: { type: 'boolean', description: 'true para añadir las imágenes adjuntadas por el usuario en este mensaje' },
                 },
                 required: ['id'],
             },
@@ -1214,24 +1235,47 @@ async function executeTool(
             }));
         }
         case 'create_goal': {
-            const isCalendar = args?.type === 'calendar' || (typeof args?.totalDays === 'number' && args.totalDays > 0) || (typeof args?.unit === 'string' && /d[ií]as|days/i.test(args.unit));
+            const rawType = String(args?.type || '').trim();
+            const isChecklistCal = rawType === 'checklist_calendar';
+            const isCalendar = isChecklistCal || rawType === 'calendar' || (typeof args?.totalDays === 'number' && args.totalDays > 0) || (typeof args?.unit === 'string' && /d[ií]as|days/i.test(args.unit));
+            const isChecklist = isChecklistCal || rawType === 'checklist' || (Array.isArray(args?.objectives) && args.objectives.length > 0 && !isCalendar);
             const totalDays = isCalendar ? Math.max(1, Number(args?.totalDays || args?.targetValue || 30)) : undefined;
+            const parsedObjectives = Array.isArray(args?.objectives)
+                ? args.objectives
+                      .map((o: any, i: number) => ({
+                          id: `obj_${Date.now()}_${i}`,
+                          title: String(typeof o === 'string' ? o : o?.title || '').trim(),
+                          completed: false,
+                      }))
+                      .filter((o: any) => o.title)
+                : [];
             let computedTargetDate = args?.targetDate ? String(args.targetDate) : getTodayStr();
             if (isCalendar && totalDays && !args?.targetDate) {
                 const d = new Date();
                 d.setDate(d.getDate() + totalDays - 1);
                 computedTargetDate = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
             }
+            const resolvedType = isChecklistCal
+                ? 'checklist_calendar'
+                : isCalendar
+                ? 'calendar'
+                : isChecklist
+                ? 'checklist'
+                : args?.targetValue
+                ? 'numeric'
+                : 'general';
             const goalPayload: any = {
                 title: String(args?.title || 'Nueva meta'),
                 description: String(args?.description || ''),
                 targetDate: computedTargetDate,
                 photos: [],
+                type: resolvedType,
+                ...(parsedObjectives.length > 0 ? { objectives: parsedObjectives } : {}),
                 ...(isCalendar
-                    ? { type: 'calendar', totalDays, completedDates: [] }
+                    ? { totalDays, completedDates: [] }
                     : args?.targetValue
-                    ? { type: 'numeric', targetValue: Number(args.targetValue), currentValue: 0, unit: String(args?.unit || '') }
-                    : { type: 'general' }),
+                    ? { targetValue: Number(args.targetValue), currentValue: 0, unit: String(args?.unit || '') }
+                    : {}),
             };
             pendingCommits.push(() => {
                 const beforeIds = new Set((useStore.getState().goals || []).map((g) => g.id));
@@ -1246,6 +1290,50 @@ async function executeTool(
             }
             actionLog.push(`Meta creada: "${args?.title}"`);
             return { ok: true };
+        }
+        case 'add_goal_image': {
+            const rawGoalId = String(args?.id || '').trim();
+            const matchedGoal = (st.goals || []).find(
+                (g) => g.id === rawGoalId || g.title.toLowerCase() === rawGoalId.toLowerCase() || g.title.toLowerCase().includes(rawGoalId.toLowerCase())
+            );
+            if (!matchedGoal) return { ok: false, error: 'Meta no encontrada' };
+            const photosToAdd: string[] = [];
+            if (args?.attachPendingMedia && pendingAttachments.length > 0) {
+                pendingAttachments.filter((a) => a.isImage && a.dataUrl).forEach((a) => photosToAdd.push(a.dataUrl));
+            }
+            const query = String(args?.query || '').trim();
+            if (photosToAdd.length === 0 && query) {
+                try {
+                    const searchUrl = `https://commons.wikimedia.org/w/api.php?action=query&generator=search&gsrnamespace=6&gsrsearch=${encodeURIComponent(query)}&gsrlimit=8&prop=imageinfo&iiprop=url|mime&iiurlwidth=1000&format=json&origin=*`;
+                    const resp = await fetch(searchUrl);
+                    if (resp.ok) {
+                        const json = await resp.json();
+                        const pages = Object.values(json?.query?.pages || {}) as any[];
+                        for (const p of pages) {
+                            const info = p?.imageinfo?.[0];
+                            const mime = String(info?.mime || '').toLowerCase();
+                            if (mime === 'image/jpeg' || mime === 'image/png' || mime === 'image/webp') {
+                                const url = info.thumburl || info.url || '';
+                                if (url) {
+                                    photosToAdd.push(url);
+                                    break;
+                                }
+                            }
+                        }
+                    }
+                } catch {}
+            }
+            if (photosToAdd.length === 0) {
+                return { ok: false, error: 'No encontré una imagen para añadir a la meta. Prueba con otro término de búsqueda o adjunta una foto.' };
+            }
+            const targetGoalId = matchedGoal.id;
+            choreoMeta.affectedGoalIds.push(targetGoalId);
+            pendingCommits.push(() => {
+                const live = useStore.getState();
+                photosToAdd.forEach((photo) => live.addGoalPhoto(targetGoalId, photo));
+            });
+            actionLog.push(`Imagen añadida a la meta "${matchedGoal.title}"`);
+            return { ok: true, goalTitle: matchedGoal.title, count: photosToAdd.length };
         }
         case 'update_goal_progress': {
             if (!args?.id) return { ok: false, error: 'id requerido' };
@@ -1699,7 +1787,7 @@ function selectToolsForPrompt(
     const taskToolNames = new Set(['list_tasks', 'create_task', 'update_task', 'reprioritize_tasks', 'toggle_task', 'delete_task']);
     const noteToolNames = new Set(['list_notes', 'read_note', 'read_attached_file', 'create_note', 'update_note', 'delete_note', 'create_office_document', 'search_and_insert_web_image']);
     const balanceToolNames = new Set(['get_balance_summary', 'add_balance_transaction']);
-    const goalToolNames = new Set(['list_goals', 'create_goal', 'update_goal_progress']);
+    const goalToolNames = new Set(['list_goals', 'create_goal', 'update_goal_progress', 'add_goal_image']);
     const calToolNames = new Set(['list_events', 'create_event', 'update_event', 'delete_event', 'schedule_reminder']);
 
     const selected = new Set<string>();
@@ -1761,7 +1849,7 @@ GUÍA COMPLETA DE MYNOTES (úsala para orientar al usuario y recomendarle cómo 
    - Widgets y Fijado: fijar una nota la mantiene arriba y permite mostrarla en el widget de pantalla de inicio Android.
    - Compartir por WhatsApp: botón directo junto a Guardar para enviar la nota como imágenes JPG paginadas (Full HD) o como archivo .mynotes (configurable en Ajustes).
 3. METAS (/goals):
-   - Dos tipos: Metas de ahorro/progreso numérico (con barra/anillo, presupuesto, añadir/restar monto e informes de progreso) y Metas de calendario diario (check-in estricto solo del día actual para construir rachas). También se pueden compartir por WhatsApp.
+   - Tipos: Progreso manual, Objetivos/mini tareas (checklist), Calendario diario (check-in estricto del día actual), y la combinación Objetivos + Calendario diario (checklist_calendar). También permiten presupuesto/ahorro, galería de imágenes (el asistente IA puede añadir fotos con add_goal_image buscando en internet o usando adjuntos del usuario) y compartir por WhatsApp.
 4. BALANCE GENERAL (/balance):
    - Registro de ingresos y gastos con categorías, cálculo de balance neto, meta de ahorro mensual con porcentaje de progreso, ingreso salarial recurrente y widget rápido en Android.
 5. CALENDARIO (/calendar):

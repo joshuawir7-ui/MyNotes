@@ -253,6 +253,20 @@ export function AiAssistantPanel() {
 
     const fileInputRef = useRef<HTMLInputElement>(null)
     const scrollRef = useRef<HTMLDivElement>(null)
+    const chatTextareaRef = useRef<HTMLTextAreaElement>(null)
+    const [composerHeight, setComposerHeight] = useState(40)
+    const [composerOverflow, setComposerOverflow] = useState(false)
+
+    useEffect(() => {
+        const el = chatTextareaRef.current
+        if (!el) return
+        el.style.height = "auto"
+        const measured = el.scrollHeight
+        const clamped = Math.max(40, Math.min(156, measured))
+        el.style.height = `${clamped}px`
+        setComposerHeight(clamped)
+        setComposerOverflow(measured > 156)
+    }, [input, isOpen])
 
     useEffect(() => {
         setMounted(true)
@@ -923,8 +937,13 @@ export function AiAssistantPanel() {
                                 <Paperclip className="w-4 h-4" />
                             </button>
 
-                            <div className="flex-1 flex items-end bg-zinc-100 dark:bg-zinc-800/90 rounded-2xl pr-1.5">
+                            <motion.div
+                                animate={{ height: composerHeight }}
+                                transition={{ type: "spring", stiffness: 310, damping: 19, mass: 0.72 }}
+                                className="flex-1 flex items-end bg-zinc-100 dark:bg-zinc-800/90 rounded-[22px] pr-1.5 origin-bottom will-change-[height]"
+                            >
                                 <textarea
+                                    ref={chatTextareaRef}
                                     value={input}
                                     onChange={(e) => setInput(e.target.value)}
                                     onKeyDown={(e) => {
@@ -935,17 +954,17 @@ export function AiAssistantPanel() {
                                     }}
                                     placeholder="Escribe una instrucción para la IA..."
                                     rows={1}
-                                    className="flex-1 resize-none max-h-28 px-3 py-2 bg-transparent text-sm outline-none"
+                                    className={`flex-1 resize-none min-h-[40px] max-h-[156px] px-3.5 py-2.5 bg-transparent text-sm leading-[20px] outline-none ${composerOverflow ? "overflow-y-auto" : "overflow-hidden"}`}
                                 />
                                 <button
                                     type="button"
                                     onClick={() => setIsDictatingChat((v) => !v)}
-                                    className="p-1.5 mb-0.5 rounded-full text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-white transition-colors shrink-0 cursor-pointer"
+                                    className="p-1.5 mb-1.5 rounded-full text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-white transition-colors shrink-0 cursor-pointer"
                                     title={lt(language, "Dictar por voz", "Voice dictation")}
                                 >
                                     <Mic className="w-4 h-4" />
                                 </button>
-                            </div>
+                            </motion.div>
 
                             <button
                                 type="button"
