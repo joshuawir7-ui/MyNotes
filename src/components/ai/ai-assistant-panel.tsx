@@ -6,7 +6,8 @@ import { useTheme } from "next-themes"
 import { motion, AnimatePresence } from "framer-motion"
 import { useStore } from "@/lib/store"
 import { lt } from "@/lib/i18n-inline"
-import { Sparkles, X, Settings2, Send, Paperclip, Trash2, CheckCircle2, Eye, EyeOff, Loader2, FileText, RefreshCw, Mic } from "lucide-react"
+import { Sparkles, X, Settings2, Send, Trash2, CheckCircle2, Eye, EyeOff, Loader2, FileText, Images, RefreshCw, Mic } from "lucide-react"
+import { getFileIcon } from "@/lib/file-icons"
 import { FloatingLiveDictationButton } from "@/components/notes/voice-note"
 import {
     AI_PROVIDER_PRESETS,
@@ -251,7 +252,8 @@ export function AiAssistantPanel() {
         }
     }, [isOpen, isDarkTheme, activeGifList])
 
-    const fileInputRef = useRef<HTMLInputElement>(null)
+    const docInputRef = useRef<HTMLInputElement>(null)
+    const imageInputRef = useRef<HTMLInputElement>(null)
     const scrollRef = useRef<HTMLDivElement>(null)
     const chatTextareaRef = useRef<HTMLTextAreaElement>(null)
     const [composerHeight, setComposerHeight] = useState(40)
@@ -349,14 +351,15 @@ export function AiAssistantPanel() {
 
         const loaded: PendingAttachment[] = []
         for (const file of files.slice(0, 4)) {
-            const isImage = file.type.startsWith("image/")
+            const isImage = file.type.startsWith("image/") || /\.(png|jpe?g|webp|gif|bmp|heic|svg)$/i.test(file.name)
+            const isAudio = file.type.startsWith("audio/") || /\.(mp3|wav|m4a|ogg|aac|flac)$/i.test(file.name)
             const dataUrl = await new Promise<string>((resolve) => {
                 const reader = new FileReader()
                 reader.onload = () => resolve(String(reader.result || ""))
                 reader.onerror = () => resolve("")
                 reader.readAsDataURL(file)
             })
-            const extractedText = !isImage ? await extractReadableTextFromFile(file) : ""
+            const extractedText = !isImage && !isAudio ? await extractReadableTextFromFile(file) : ""
             if (dataUrl) {
                 loaded.push({
                     name: file.name,
@@ -799,16 +802,39 @@ export function AiAssistantPanel() {
                                         className={`flex flex-col ${m.role === "user" ? "items-end" : "items-start"}`}
                                     >
                                         {m.attachments && m.attachments.length > 0 && (
-                                            <div className="flex flex-wrap gap-1.5 mb-1 max-w-[85%]">
-                                                {m.attachments.map((att, idx) =>
-                                                    att.isImage && att.previewUrl ? (
-                                                        <img key={idx} src={att.previewUrl} alt={att.name} className="w-16 h-16 object-cover rounded-xl border border-zinc-200 dark:border-zinc-700" />
-                                                    ) : (
-                                                        <span key={idx} className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-zinc-100 dark:bg-zinc-800 text-[11px]">
-                                                            <FileText className="w-3 h-3" /> {att.name}
+                                            <div className="flex flex-wrap gap-1.5 mb-1.5 max-w-[85%]">
+                                                {m.attachments.map((att, idx) => {
+                                                    if (att.isImage && att.previewUrl) {
+                                                        return (
+                                                            <img
+                                                                key={idx}
+                                                                src={att.previewUrl}
+                                                                alt={att.name}
+                                                                className="w-16 h-16 object-cover rounded-xl border border-zinc-200 dark:border-zinc-700 shadow-sm"
+                                                            />
+                                                        )
+                                                    }
+                                                    const { Icon, imageSrc } = getFileIcon("", att.name)
+                                                    const ext = (att.name.split(".").pop() || "FILE").toUpperCase()
+                                                    const isAudioExt = ["MP3", "WAV", "OGG", "M4A", "AUDIO", "MPEG", "AAC"].includes(ext)
+                                                    return (
+                                                        <span
+                                                            key={idx}
+                                                            className="inline-flex items-center gap-2 px-2.5 py-1.5 rounded-xl bg-zinc-100 dark:bg-zinc-800/95 border border-black/5 dark:border-white/10 text-[11px]"
+                                                        >
+                                                            {imageSrc ? (
+                                                                <img
+                                                                    src={imageSrc}
+                                                                    alt={ext}
+                                                                    className={`w-5 h-5 object-contain shrink-0 ${isAudioExt ? "dark:invert" : ""}`}
+                                                                />
+                                                            ) : (
+                                                                <Icon className="w-4 h-4 text-zinc-500 shrink-0" />
+                                                            )}
+                                                            <span className="font-semibold truncate max-w-[150px]">{att.name}</span>
                                                         </span>
                                                     )
-                                                )}
+                                                })}
                                             </div>
                                         )}
 
@@ -887,19 +913,62 @@ export function AiAssistantPanel() {
 
                         {/* Attachment Preview Strip */}
                         {attachments.length > 0 && (
-                            <div className="px-3 pt-2 flex flex-wrap gap-1.5 border-t border-zinc-200/70 dark:border-zinc-800">
-                                {attachments.map((att, idx) => (
-                                    <div key={idx} className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-zinc-100 dark:bg-zinc-800 text-xs">
-                                        <span className="truncate max-w-[140px]">{att.name}</span>
-                                        <button
-                                            type="button"
-                                            onClick={() => setAttachments((prev) => prev.filter((_, i) => i !== idx))}
-                                            className="text-zinc-400 hover:text-red-500 cursor-pointer"
+                            <div className="px-3 pt-1.5 pb-0.5 flex flex-wrap items-center gap-2">
+                                {attachments.map((att, idx) => {
+                                    if (att.isImage && att.dataUrl) {
+                                        return (
+                                            <div
+                                                key={idx}
+                                                className="relative w-14 h-14 rounded-xl overflow-hidden border border-zinc-200 dark:border-zinc-700 shadow-sm shrink-0 group"
+                                            >
+                                                <img
+                                                    src={att.dataUrl}
+                                                    alt={att.name}
+                                                    className="w-full h-full object-cover"
+                                                />
+                                                <button
+                                                    type="button"
+                                                    onClick={() => setAttachments((prev) => prev.filter((_, i) => i !== idx))}
+                                                    className="absolute top-1 right-1 w-5 h-5 rounded-full bg-black/65 hover:bg-red-500 text-white text-xs leading-none flex items-center justify-center cursor-pointer transition-colors"
+                                                    aria-label="Quitar imagen"
+                                                >
+                                                    ×
+                                                </button>
+                                            </div>
+                                        )
+                                    }
+                                    const { Icon, imageSrc } = getFileIcon(att.mimeType, att.name)
+                                    const ext = (att.name.split(".").pop() || "FILE").toUpperCase()
+                                    const isAudioExt = ["MP3", "WAV", "OGG", "M4A", "AUDIO", "MPEG", "AAC"].includes(ext)
+                                    return (
+                                        <div
+                                            key={idx}
+                                            className="inline-flex items-center gap-2 px-2.5 py-1.5 rounded-xl bg-zinc-100 dark:bg-zinc-800/95 border border-black/5 dark:border-white/10 text-xs max-w-[220px]"
                                         >
-                                            ×
-                                        </button>
-                                    </div>
-                                ))}
+                                            {imageSrc ? (
+                                                <img
+                                                    src={imageSrc}
+                                                    alt={ext}
+                                                    className={`w-6 h-6 object-contain shrink-0 ${isAudioExt ? "dark:invert" : ""}`}
+                                                />
+                                            ) : (
+                                                <Icon className="w-4 h-4 text-zinc-500 shrink-0" />
+                                            )}
+                                            <div className="flex flex-col min-w-0 flex-1 leading-tight">
+                                                <span className="font-semibold truncate text-[11px] text-zinc-900 dark:text-zinc-100">{att.name}</span>
+                                                <span className="text-[9px] font-bold uppercase tracking-wider text-zinc-400">{ext}</span>
+                                            </div>
+                                            <button
+                                                type="button"
+                                                onClick={() => setAttachments((prev) => prev.filter((_, i) => i !== idx))}
+                                                className="text-zinc-400 hover:text-red-500 text-sm leading-none px-0.5 cursor-pointer shrink-0"
+                                                aria-label="Quitar archivo"
+                                            >
+                                                ×
+                                            </button>
+                                        </div>
+                                    )
+                                })}
                             </div>
                         )}
 
@@ -918,23 +987,41 @@ export function AiAssistantPanel() {
                             wrapperClassName="absolute bottom-3 left-1/2 -translate-x-1/2 z-[30] flex flex-col items-center gap-2 w-[88%] max-w-[94%]"
                         />
 
-                        {/* Input Bar */}
-                        <div className="shrink-0 p-3 pb-[calc(12px+env(safe-area-inset-bottom,0px))] border-t border-zinc-200/80 dark:border-zinc-800 flex items-end gap-2">
+                        {/* Input Bar (sin línea divisoria gris) */}
+                        <div className="shrink-0 p-3 pb-[calc(12px+env(safe-area-inset-bottom,0px))] flex items-end gap-1.5">
                             <input
-                                ref={fileInputRef}
+                                ref={docInputRef}
                                 type="file"
                                 multiple
-                                accept="image/*,.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.csv"
+                                accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.csv,.mp3,.wav,.m4a,.ogg,audio/*,application/pdf"
+                                className="hidden"
+                                onChange={handleFileSelect}
+                            />
+                            <input
+                                ref={imageInputRef}
+                                type="file"
+                                multiple
+                                accept="image/*"
                                 className="hidden"
                                 onChange={handleFileSelect}
                             />
                             <button
                                 type="button"
-                                onClick={() => fileInputRef.current?.click()}
-                                className="p-2.5 rounded-full hover:bg-zinc-100 dark:hover:bg-zinc-800 text-zinc-500 dark:text-zinc-400 shrink-0 cursor-pointer"
-                                title="Adjuntar imagen o archivo"
+                                onClick={() => docInputRef.current?.click()}
+                                className="p-2 rounded-full hover:bg-zinc-100 dark:hover:bg-zinc-800 text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white shrink-0 cursor-pointer transition-colors"
+                                title={lt(language, "Adjuntar documento o audio", "Attach document or audio")}
+                                aria-label={lt(language, "Adjuntar documento o audio", "Attach document or audio")}
                             >
-                                <Paperclip className="w-4 h-4" />
+                                <FileText className="w-[19px] h-[19px]" strokeWidth={1.8} />
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => imageInputRef.current?.click()}
+                                className="p-2 rounded-full hover:bg-zinc-100 dark:hover:bg-zinc-800 text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white shrink-0 cursor-pointer transition-colors"
+                                title={lt(language, "Seleccionar imágenes", "Select images")}
+                                aria-label={lt(language, "Seleccionar imágenes", "Select images")}
+                            >
+                                <Images className="w-[19px] h-[19px]" strokeWidth={1.8} />
                             </button>
 
                             <motion.div

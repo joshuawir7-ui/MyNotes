@@ -507,7 +507,15 @@ const AI_TOOLS = [
         type: 'function',
         function: {
             name: 'get_balance_summary',
-            description: 'Obtiene el balance actual, meta de ahorro, ingresos totales, gastos totales y últimas transacciones.',
+            description: 'Obtiene el balance actual, meta de ahorro, ingresos totales, gastos totales, últimas transacciones y todas las Notas de Gastos (productos/compras anotadas en Balance).',
+            parameters: { type: 'object', properties: {} },
+        },
+    },
+    {
+        type: 'function',
+        function: {
+            name: 'list_expense_notes',
+            description: 'Lista todas las Notas de Gastos registradas en la sección Balance (productos, monto, descripción y fecha). Úsala cuando pregunten por productos o apuntes en Notas de Gastos.',
             parameters: { type: 'object', properties: {} },
         },
     },
@@ -1182,6 +1190,7 @@ async function executeTool(
         }
         case 'get_balance_summary': {
             const txs = st.transactions || [];
+            const expNotes = st.expenseNotes || [];
             const balance = computeNetBalance(txs);
             const income = txs.filter((t) => t.type === 'income').reduce((s, t) => s + (Number(t.amount) || 0), 0);
             const expenses = txs.filter((t) => t.type === 'expense').reduce((s, t) => s + (Number(t.amount) || 0), 0);
@@ -1195,6 +1204,26 @@ async function executeTool(
                     type: t.type,
                     amount: t.amount,
                     description: t.description,
+                })),
+                expenseNotes: expNotes.map((en) => ({
+                    id: en.id,
+                    productOrTitle: en.title,
+                    description: en.description || '',
+                    amount: en.amount,
+                    date: en.createdAt ? new Date(en.createdAt).toISOString().split('T')[0] : '',
+                })),
+            };
+        }
+        case 'list_expense_notes': {
+            const expNotes = st.expenseNotes || [];
+            return {
+                count: expNotes.length,
+                expenseNotes: expNotes.map((en) => ({
+                    id: en.id,
+                    productOrTitle: en.title,
+                    description: en.description || '',
+                    amount: en.amount,
+                    date: en.createdAt ? new Date(en.createdAt).toISOString().split('T')[0] : '',
                 })),
             };
         }
@@ -1781,12 +1810,17 @@ function extractPromptToolCalls(text: string): { calls: Array<{ name: string; ar
 function selectToolsForPrompt(
     userText: string,
     hasAttachments: boolean,
-    snapshot?: { tasks?: Array<{ title?: string }>; notes?: Array<{ title?: string }>; goals?: Array<{ title?: string }> }
+    snapshot?: {
+        tasks?: Array<{ title?: string }>;
+        notes?: Array<{ title?: string }>;
+        goals?: Array<{ title?: string }>;
+        expenseNotes?: Array<{ title?: string; description?: string }>;
+    }
 ): any[] {
     const q = (userText || '').toLowerCase();
     const taskToolNames = new Set(['list_tasks', 'create_task', 'update_task', 'reprioritize_tasks', 'toggle_task', 'delete_task']);
     const noteToolNames = new Set(['list_notes', 'read_note', 'read_attached_file', 'create_note', 'update_note', 'delete_note', 'create_office_document', 'search_and_insert_web_image']);
-    const balanceToolNames = new Set(['get_balance_summary', 'add_balance_transaction']);
+    const balanceToolNames = new Set(['get_balance_summary', 'list_expense_notes', 'add_balance_transaction']);
     const goalToolNames = new Set(['list_goals', 'create_goal', 'update_goal_progress', 'add_goal_image']);
     const calToolNames = new Set(['list_events', 'create_event', 'update_event', 'delete_event', 'schedule_reminder']);
 
@@ -1803,6 +1837,10 @@ function selectToolsForPrompt(
         const title = (g.title || '').trim().toLowerCase();
         return title.length >= 3 && q.includes(title);
     });
+    const mentionsExistingExpenseNote = (snapshot?.expenseNotes || []).some((en) => {
+        const title = (en.title || '').trim().toLowerCase();
+        return title.length >= 3 && q.includes(title);
+    });
 
     if (mentionsExistingTask || /hábito|habito|subh[aá]bito|tarea|rutina|prioridad|orden|organiza|reordena|marca|completa|elimina|borra|renombra|cambia|c[aá]mbia|nombre|t[ií]tulo|edita|modifica|actualiza/.test(q)) {
         taskToolNames.forEach((n) => selected.add(n));
@@ -1814,7 +1852,7 @@ function selectToolsForPrompt(
     if (!isSimpleRenameOrEdit && /salud|nutrici[oó]n|dieta|ayuno|sue[ñn]o|dormir|m[eé]dic|enfermedad|s[ií]ntoma|suplemento|creatina|vitamina|prote[ií]na|calor[ií]a|ciencia|estudio|evidencia|oms|cdc|nih|investiga|busca en internet|buscar en la web|es seguro|es bueno|es malo|da[ñn]a|cu[aá]nt[oa]s?\s+(horas|gramos|mg|ml|calor|agua|creatina|prote)/.test(q)) {
         selected.add('search_web');
     }
-    if (/balance|dinero|gasto|gasté|ingreso|gané|salario|ahorro|plata|presupuesto/.test(q)) {
+    if (mentionsExistingExpenseNote || /balance|dinero|gasto|gasté|notas?\s+de\s+gas?tos?|producto|compra|precio|costo|ingreso|gané|salario|ahorro|plata|presupuesto/.test(q)) {
         balanceToolNames.forEach((n) => selected.add(n));
     }
     if (mentionsExistingGoal || /meta|objetivo|progreso/.test(q)) {
@@ -1851,7 +1889,7 @@ GUÍA COMPLETA DE MYNOTES (úsala para orientar al usuario y recomendarle cómo 
 3. METAS (/goals):
    - Tipos: Progreso manual, Objetivos/mini tareas (checklist), Calendario diario (check-in estricto del día actual), y la combinación Objetivos + Calendario diario (checklist_calendar). También permiten presupuesto/ahorro, galería de imágenes (el asistente IA puede añadir fotos con add_goal_image buscando en internet o usando adjuntos del usuario) y compartir por WhatsApp.
 4. BALANCE GENERAL (/balance):
-   - Registro de ingresos y gastos con categorías, cálculo de balance neto, meta de ahorro mensual con porcentaje de progreso, ingreso salarial recurrente y widget rápido en Android.
+   - Registro de ingresos y gastos, sección "Notas de Gastos" (tarjetas de productos/compras con título, descripción, monto y foto, consultables con list_expense_notes o get_balance_summary), cálculo de balance neto, meta de ahorro mensual con porcentaje de progreso, ingreso salarial recurrente y widget rápido en Android.
 5. CALENDARIO (/calendar):
    - Eventos y citas con fecha y hora exacta (notificaciones con sonido propio de la app) + recordatorios programables. El asistente IA puede crear, mover/editar y eliminar eventos (con confirmación "Una vez" o "Siempre").
 6. HOY (/):
@@ -1943,12 +1981,17 @@ export async function runAIAssistantTurn(params: {
         .slice(0, 15)
         .map((g) => `- ${g.title} (${g.progress}%)`)
         .join('\n');
+    const compactExpenseNotes = (stSnapshot.expenseNotes || [])
+        .slice(0, 25)
+        .map((en) => `- ${en.title} ($${en.amount}${en.description ? ` — ${en.description}` : ''})`)
+        .join('\n');
     const netBal = computeNetBalance(stSnapshot.transactions || []);
 
     const activeTools = selectToolsForPrompt(userText, attachments.length > 0, {
         tasks: stSnapshot.tasks,
         notes: stSnapshot.notes,
         goals: stSnapshot.goals,
+        expenseNotes: stSnapshot.expenseNotes,
     });
     const includeGuide = needsAppGuideContext(userText);
     const includeHealth = needsHealthScienceContext(userText);
@@ -1960,8 +2003,9 @@ export async function runAIAssistantTurn(params: {
         : `Eres el asistente de MyNotes (notas, hábitos y balance personal). Hoy es ${todayStr}.
 Estado actual:
 Balance neto: $${netBal} (Meta ahorro: $${stSnapshot.savingsGoal || 0})
+Notas de gastos (productos en Balance): ${compactExpenseNotes || 'ninguna'}
 Hábitos/Tareas: ${compactTasks || 'ninguno'}
-Notas: ${compactNotes || 'ninguna'}
+Notas generales (/notes): ${compactNotes || 'ninguna'}
 Metas: ${compactGoals || 'ninguna'}
 ${AI_CORE_BEHAVIOR_RULES}${includeHealth ? `\n${AI_HEALTH_SCIENCE_RULES}` : ''}${includeHabitMethod ? `\n${AI_HABIT_METHOD_RULES}` : ''}
 
@@ -2061,15 +2105,31 @@ Cuando recibas los resultados de las herramientas, responde al usuario normalmen
             payload.tool_choice = 'auto';
         }
 
-        let res!: Response;
+        let res: Response | undefined;
+        let lastNetErr: any = null;
         for (let attempt = 0; attempt < 3; attempt++) {
-            res = await fetch(endpoint, {
-                method: 'POST',
-                headers,
-                body: JSON.stringify(payload),
-            });
+            try {
+                res = await fetch(endpoint, {
+                    method: 'POST',
+                    headers,
+                    body: JSON.stringify(payload),
+                });
+                lastNetErr = null;
+            } catch (netErr: any) {
+                lastNetErr = netErr;
+                if (attempt < 1) {
+                    await new Promise((r) => setTimeout(r, 1200));
+                    continue;
+                }
+                break;
+            }
             if (res.status !== 429 || attempt === 2) break;
             await new Promise((r) => setTimeout(r, (attempt + 1) * 2200));
+        }
+        if (!res) {
+            throw new Error(
+                `No se pudo conectar con ${preset.name} (${lastNetErr?.message || 'error de red'}). Verifique su conexión a internet o intente de nuevo en unos segundos.`
+            );
         }
 
         if (!res.ok) {
