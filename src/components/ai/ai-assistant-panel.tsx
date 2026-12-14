@@ -263,7 +263,13 @@ export function AiAssistantPanel() {
     useEffect(() => {
         const el = chatTextareaRef.current
         if (!el) return
-        el.style.height = "auto"
+        if (!input) {
+            el.style.height = "40px"
+            setComposerHeight(40)
+            setComposerOverflow(false)
+            return
+        }
+        el.style.height = "40px"
         const measured = el.scrollHeight
         const clamped = Math.max(40, Math.min(156, measured))
         el.style.height = `${clamped}px`
