@@ -239,16 +239,8 @@ export function NoteEditor({ note, onClose }: NoteEditorProps) {
             const headerBottom = headerGlassRef.current.getBoundingClientRect().bottom - 6;
             const currentActive = document.activeElement as HTMLElement | null;
             if (!currentActive || !contentContainerRef.current.contains(currentActive)) return;
-            const sel = window.getSelection();
-            if (sel && sel.rangeCount > 0) {
-                const rangeRect = sel.getRangeAt(0).getBoundingClientRect();
-                if (rangeRect && rangeRect.height > 0 && rangeRect.bottom < headerBottom) {
-                    currentActive.blur();
-                    return;
-                }
-            }
             const elRect = currentActive.getBoundingClientRect();
-            if (elRect.bottom < headerBottom) {
+            if (elRect.bottom < headerBottom && elRect.top < 0) {
                 currentActive.blur();
             }
         });
@@ -261,7 +253,7 @@ export function NoteEditor({ note, onClose }: NoteEditorProps) {
         }
         checkOrientation()
         window.addEventListener('resize', checkOrientation)
-    return () => window.removeEventListener('resize', checkOrientation)
+        return () => window.removeEventListener('resize', checkOrientation)
     }, [])
 
     useEffect(() => {
@@ -328,10 +320,10 @@ export function NoteEditor({ note, onClose }: NoteEditorProps) {
                 Keyboard.addListener('keyboardDidHide', () => {
                     setTimeout(updateViewportOffset, 50)
                 }).then((l: any) => { kHideListener = l })
-            } catch (e) {}
+            } catch (e) { }
         }
 
-    return () => {
+        return () => {
             window.removeEventListener('keydown', handleEscape)
             window.visualViewport?.removeEventListener('resize', updateViewportOffset)
             window.removeEventListener('resize', updateViewportOffset)
@@ -450,7 +442,7 @@ export function NoteEditor({ note, onClose }: NoteEditorProps) {
             });
         }
         document.addEventListener('selectionchange', handler)
-    return () => {
+        return () => {
             cancelAnimationFrame(frameId);
             document.removeEventListener('selectionchange', handler);
         }
@@ -526,7 +518,7 @@ export function NoteEditor({ note, onClose }: NoteEditorProps) {
         window.addEventListener('beforeunload', handleUnload)
         window.addEventListener('pagehide', handleUnload)
 
-    return () => {
+        return () => {
             handleUnload()
             window.removeEventListener('beforeunload', handleUnload)
             window.removeEventListener('pagehide', handleUnload)
@@ -538,7 +530,7 @@ export function NoteEditor({ note, onClose }: NoteEditorProps) {
         const timeout = setTimeout(() => {
             handleSave(true)
         }, 5000)
-    return () => clearTimeout(timeout)
+        return () => clearTimeout(timeout)
     }, [blocks, title, note.id])
 
     const handleSave = async (isAuto = false) => {
@@ -663,7 +655,7 @@ export function NoteEditor({ note, onClose }: NoteEditorProps) {
                 WebkitBackdropFilter: 'blur(20px) saturate(1.2)'
             } : undefined}
         >
-            <div className="w-full max-w-4xl h-[90vh] bg-white dark:bg-[#0c0c0e] border border-zinc-200 dark:border-white/10 rounded-2xl flex flex-col relative overflow-hidden shadow-2xl animate-note-expand-in transform-gpu will-change-transform">
+            <div className="w-full max-w-4xl h-[90vh] bg-white dark:bg-[#0c0c0e] border border-zinc-200 dark:border-white/10 rounded-2xl flex flex-col relative overflow-hidden shadow-2xl animate-note-expand-in">
 
                 {/* PREMIUM GLASS HEADER - Floating above content with bar-top progressive blur & dead zone */}
                 <GlassSurface
@@ -679,140 +671,80 @@ export function NoteEditor({ note, onClose }: NoteEditorProps) {
                             : 'max-h-0 opacity-0 py-0 border-none pointer-events-none'
                         }`}>
                         {isLandscape ? (
-                        /* Landscape Combined Header */
-                        <div className="flex items-center justify-between gap-3 h-10">
-                            <div className="flex items-center gap-2 overflow-hidden flex-1">
-                                <StickyNote className="w-5 h-5 text-primary shrink-0" />
-                                <span className="hidden sm:inline text-[10px] md:text-xs font-bold uppercase tracking-widest text-muted-foreground shrink-0">{lt(language, 'Nota:', 'Note:')}</span>
-                                <input
-                                    ref={titleInputRef}
-                                    className="text-base md:text-lg font-bold bg-transparent border-none outline-none placeholder:text-muted-foreground/30 dark:placeholder:text-white/40 flex-1 min-w-[85px] tracking-tight text-foreground"
-                                    value={title}
-                                    onChange={(e) => setTitle(e.target.value)}
-                                    placeholder={noteTranslations.untitled || "Untitled Note"}
-                                />
-                            </div>
-
-                            {/* Toolbar Buttons Embedded in Landscape Header */}
-                            <div className="flex items-center gap-1 px-2 bg-white/5 rounded-full border border-white/5 py-0.5">
-                                <button
-                                    onMouseDown={(e) => e.preventDefault()}
-                                    onClick={handleUndo}
-                                    disabled={!canUndo}
-                                    className="p-1 text-muted-foreground hover:text-foreground hover:bg-white/5 active:scale-75 active:-rotate-45 active:bg-primary/20 disabled:opacity-30 disabled:pointer-events-none rounded-full transition-all duration-200"
-                                    title={lt(language, "Deshacer", "Undo")}
-                                >
-                                    <Undo2 className="w-3.5 h-3.5" />
-                                </button>
-                                <button
-                                    onMouseDown={(e) => e.preventDefault()}
-                                    onClick={handleRedo}
-                                    disabled={!canRedo}
-                                    className="p-1 text-muted-foreground hover:text-foreground hover:bg-white/5 active:scale-75 active:rotate-45 active:bg-primary/20 disabled:opacity-30 disabled:pointer-events-none rounded-full transition-all duration-200"
-                                    title={lt(language, "Rehacer", "Redo")}
-                                >
-                                    <Redo2 className="w-3.5 h-3.5" />
-                                </button>
-                                <div className="w-[1px] h-3.5 bg-zinc-300 dark:bg-white/10 mx-0.5" />
-                                <button onClick={() => addBlock('text')} className="p-1 text-muted-foreground hover:text-foreground hover:bg-white/5 rounded-full transition-all" title={lt(language, "Texto", "Text")}>
-                                    <Type className="w-3.5 h-3.5" />
-                                </button>
-                                <button onClick={() => addBlock('task-list')} className="p-1 text-muted-foreground hover:text-foreground hover:bg-white/5 rounded-full transition-all" title={lt(language, "Lista", "Task List")}>
-                                    <CheckSquare className="w-3.5 h-3.5" />
-                                </button>
-                                <button onClick={() => addBlock('table')} className="p-1 text-muted-foreground hover:text-foreground hover:bg-white/5 rounded-full transition-all" title={lt(language, "Tabla", "Table")}>
-                                    <TableIcon className="w-3.5 h-3.5" />
-                                </button>
-                                <button onClick={() => addBlock('image')} className="p-1 text-muted-foreground hover:text-foreground hover:bg-white/5 rounded-full transition-all" title={lt(language, "Imagen", "Image")}>
-                                    <ImageIcon className="w-3.5 h-3.5" />
-                                </button>
-                                <button onClick={() => addBlock('video')} className="p-1 text-muted-foreground hover:text-foreground hover:bg-white/5 rounded-full transition-all" title={lt(language, "Video", "Video")}>
-                                    <Film className="w-3.5 h-3.5" />
-                                </button>
-                                <button onClick={() => addBlock('drawing')} className="p-1 text-muted-foreground hover:text-foreground hover:bg-white/5 rounded-full transition-all" title={lt(language, "Dibujo", "Drawing")}>
-                                    <PenTool className="w-3.5 h-3.5" />
-                                </button>
-                                <button onClick={() => addBlock('file')} className="p-1 text-muted-foreground hover:text-foreground hover:bg-white/5 rounded-full transition-all" title={lt(language, "Archivo", "File")}>
-                                    <Paperclip className="w-3.5 h-3.5" />
-                                </button>
-                                <button onClick={() => addBlock('audio')} className="p-1 text-muted-foreground hover:text-foreground hover:bg-white/5 rounded-full transition-all" title={lt(language, "Nota de voz", "Voice note")}>
-                                    <Mic className="w-3.5 h-3.5" />
-                                </button>
-                                <button onClick={() => addBlock('separator')} className="p-1 text-muted-foreground hover:text-foreground hover:bg-white/5 rounded-full transition-all" title={lt(language, "Separador", "Separator")}>
-                                    <SeparatorHorizontal className="w-3.5 h-3.5" />
-                                </button>
-                            </div>
-
-                            <div className="flex items-center gap-2 shrink-0">
-                                <button
-                                    onClick={() => handleSave()}
-                                    disabled={isSaving}
-                                    className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full transition-all text-xs font-bold shadow-lg ${lastSaved
-                                        ? 'bg-green-500/20 text-green-400 border border-green-500/30'
-                                        : 'bg-primary text-primary-foreground hover:opacity-90 active:scale-95 shadow-primary/20'
-                                        }`}
-                                >
-                                    <span>{isSaving ? '...' : lastSaved ? (lt(language, 'Guardado', 'Saved')) : (lt(language, 'Guardar', 'Save'))}</span>
-                                </button>
-                                <button
-                                    type="button"
-                                    onClick={async () => {
-                                        try {
-                                            const isDark = typeof document !== "undefined" && document.documentElement.classList.contains("dark")
-                                            await shareNoteToWhatsApp({ ...note, title, blocks }, isDark)
-                                        } catch {
-                                            showToast(lt(language, "No se pudo compartir por WhatsApp", "Could not share via WhatsApp"), "error")
-                                        }
-                                    }}
-                                    className="p-1.5 rounded-full bg-white/5 text-muted-foreground hover:bg-white/10 transition-all border border-white/10 active:scale-95 cursor-pointer"
-                                    title={lt(language, "Enviar por WhatsApp", "Send via WhatsApp")}
-                                >
-                                    <WhatsAppIcon className="w-3.5 h-3.5" />
-                                </button>
-                                <button
-                                    type="button"
-                                    onClick={() => setShowShareModal(true)}
-                                    className="p-1.5 rounded-full bg-white/5 text-muted-foreground hover:bg-white/10 transition-all border border-white/10 active:scale-95"
-                                    title={lt(language, "Compartir nota", "Share note")}
-                                >
-                                    <Share2 className="w-3.5 h-3.5" />
-                                </button>
-                                <button
-                                    onClick={() => setIsDeleting(true)}
-                                    className="p-1.5 hover:bg-red-500/10 text-muted-foreground hover:text-red-400 rounded-full transition-colors active:scale-95"
-                                >
-                                    <Trash2 className="w-3.5 h-3.5" />
-                                </button>
-                                <button onClick={() => handleCloseRef.current?.()} className="p-1.5 hover:bg-white/10 rounded-full transition-colors active:scale-95">
-                                    <X className="w-4 h-4" />
-                                </button>
-                            </div>
-                        </div>
-                    ) : (
-                        /* Portrait Standard Header */
-                        <div className="flex flex-col gap-3">
-                            <div className="flex items-center justify-between gap-2 w-full">
-                                <div className="flex items-center gap-2 md:gap-3 text-muted-foreground overflow-hidden flex-1 mr-2">
+                            /* Landscape Combined Header */
+                            <div className="flex items-center justify-between gap-3 h-10">
+                                <div className="flex items-center gap-2 overflow-hidden flex-1">
                                     <StickyNote className="w-5 h-5 text-primary shrink-0" />
+                                    <span className="hidden sm:inline text-[10px] md:text-xs font-bold uppercase tracking-widest text-muted-foreground shrink-0">{lt(language, 'Nota:', 'Note:')}</span>
                                     <input
                                         ref={titleInputRef}
-                                        className="text-base md:text-xl font-bold bg-transparent border-none outline-none placeholder:text-muted-foreground/30 dark:placeholder:text-white/40 flex-1 min-w-0 tracking-tight text-foreground"
+                                        className="text-base md:text-lg font-bold bg-transparent border-none outline-none placeholder:text-muted-foreground/30 dark:placeholder:text-white/40 flex-1 min-w-[85px] tracking-tight text-foreground"
                                         value={title}
                                         onChange={(e) => setTitle(e.target.value)}
                                         placeholder={noteTranslations.untitled || "Untitled Note"}
                                     />
                                 </div>
-                                <div className="flex items-center gap-1 md:gap-2.5 shrink-0">
+
+                                {/* Toolbar Buttons Embedded in Landscape Header */}
+                                <div className="flex items-center gap-1 px-2 bg-white/5 rounded-full border border-white/5 py-0.5">
+                                    <button
+                                        onMouseDown={(e) => e.preventDefault()}
+                                        onClick={handleUndo}
+                                        disabled={!canUndo}
+                                        className="p-1 text-muted-foreground hover:text-foreground hover:bg-white/5 active:scale-75 active:-rotate-45 active:bg-primary/20 disabled:opacity-30 disabled:pointer-events-none rounded-full transition-all duration-200"
+                                        title={lt(language, "Deshacer", "Undo")}
+                                    >
+                                        <Undo2 className="w-3.5 h-3.5" />
+                                    </button>
+                                    <button
+                                        onMouseDown={(e) => e.preventDefault()}
+                                        onClick={handleRedo}
+                                        disabled={!canRedo}
+                                        className="p-1 text-muted-foreground hover:text-foreground hover:bg-white/5 active:scale-75 active:rotate-45 active:bg-primary/20 disabled:opacity-30 disabled:pointer-events-none rounded-full transition-all duration-200"
+                                        title={lt(language, "Rehacer", "Redo")}
+                                    >
+                                        <Redo2 className="w-3.5 h-3.5" />
+                                    </button>
+                                    <div className="w-[1px] h-3.5 bg-zinc-300 dark:bg-white/10 mx-0.5" />
+                                    <button onClick={() => addBlock('text')} className="p-1 text-muted-foreground hover:text-foreground hover:bg-white/5 rounded-full transition-all" title={lt(language, "Texto", "Text")}>
+                                        <Type className="w-3.5 h-3.5" />
+                                    </button>
+                                    <button onClick={() => addBlock('task-list')} className="p-1 text-muted-foreground hover:text-foreground hover:bg-white/5 rounded-full transition-all" title={lt(language, "Lista", "Task List")}>
+                                        <CheckSquare className="w-3.5 h-3.5" />
+                                    </button>
+                                    <button onClick={() => addBlock('table')} className="p-1 text-muted-foreground hover:text-foreground hover:bg-white/5 rounded-full transition-all" title={lt(language, "Tabla", "Table")}>
+                                        <TableIcon className="w-3.5 h-3.5" />
+                                    </button>
+                                    <button onClick={() => addBlock('image')} className="p-1 text-muted-foreground hover:text-foreground hover:bg-white/5 rounded-full transition-all" title={lt(language, "Imagen", "Image")}>
+                                        <ImageIcon className="w-3.5 h-3.5" />
+                                    </button>
+                                    <button onClick={() => addBlock('video')} className="p-1 text-muted-foreground hover:text-foreground hover:bg-white/5 rounded-full transition-all" title={lt(language, "Video", "Video")}>
+                                        <Film className="w-3.5 h-3.5" />
+                                    </button>
+                                    <button onClick={() => addBlock('drawing')} className="p-1 text-muted-foreground hover:text-foreground hover:bg-white/5 rounded-full transition-all" title={lt(language, "Dibujo", "Drawing")}>
+                                        <PenTool className="w-3.5 h-3.5" />
+                                    </button>
+                                    <button onClick={() => addBlock('file')} className="p-1 text-muted-foreground hover:text-foreground hover:bg-white/5 rounded-full transition-all" title={lt(language, "Archivo", "File")}>
+                                        <Paperclip className="w-3.5 h-3.5" />
+                                    </button>
+                                    <button onClick={() => addBlock('audio')} className="p-1 text-muted-foreground hover:text-foreground hover:bg-white/5 rounded-full transition-all" title={lt(language, "Nota de voz", "Voice note")}>
+                                        <Mic className="w-3.5 h-3.5" />
+                                    </button>
+                                    <button onClick={() => addBlock('separator')} className="p-1 text-muted-foreground hover:text-foreground hover:bg-white/5 rounded-full transition-all" title={lt(language, "Separador", "Separator")}>
+                                        <SeparatorHorizontal className="w-3.5 h-3.5" />
+                                    </button>
+                                </div>
+
+                                <div className="flex items-center gap-2 shrink-0">
                                     <button
                                         onClick={() => handleSave()}
                                         disabled={isSaving}
-                                        className={`flex items-center gap-1.5 md:gap-2 px-3 md:px-6 py-1.5 md:py-2 rounded-full transition-all text-xs md:text-sm font-bold shadow-lg ${lastSaved
+                                        className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full transition-all text-xs font-bold shadow-lg ${lastSaved
                                             ? 'bg-green-500/20 text-green-400 border border-green-500/30'
                                             : 'bg-primary text-primary-foreground hover:opacity-90 active:scale-95 shadow-primary/20'
                                             }`}
                                     >
-                                        <span className="hidden xs:inline">{isSaving ? langSection.common.saving : lastSaved ? langSection.common.saved : langSection.common.save}</span>
-                                        <span className="xs:hidden inline">{isSaving ? '...' : langSection.common.save}</span>
+                                        <span>{isSaving ? '...' : lastSaved ? (lt(language, 'Guardado', 'Saved')) : (lt(language, 'Guardar', 'Save'))}</span>
                                     </button>
                                     <button
                                         type="button"
@@ -824,48 +756,108 @@ export function NoteEditor({ note, onClose }: NoteEditorProps) {
                                                 showToast(lt(language, "No se pudo compartir por WhatsApp", "Could not share via WhatsApp"), "error")
                                             }
                                         }}
-                                        className="p-1.5 md:p-2.5 rounded-full bg-white/5 text-muted-foreground hover:bg-white/10 transition-all border border-white/10 active:scale-95 cursor-pointer"
+                                        className="p-1.5 rounded-full bg-white/5 text-muted-foreground hover:bg-white/10 transition-all border border-white/10 active:scale-95 cursor-pointer"
                                         title={lt(language, "Enviar por WhatsApp", "Send via WhatsApp")}
                                     >
-                                        <WhatsAppIcon className="w-4 h-4 md:w-5 md:h-5" />
+                                        <WhatsAppIcon className="w-3.5 h-3.5" />
                                     </button>
                                     <button
                                         type="button"
                                         onClick={() => setShowShareModal(true)}
-                                        className="p-1.5 md:p-2.5 rounded-full bg-white/5 text-muted-foreground hover:bg-white/10 transition-all border border-white/10 active:scale-95"
+                                        className="p-1.5 rounded-full bg-white/5 text-muted-foreground hover:bg-white/10 transition-all border border-white/10 active:scale-95"
                                         title={lt(language, "Compartir nota", "Share note")}
                                     >
-                                        <Share2 className="w-4 h-4 md:w-5 md:h-5" />
+                                        <Share2 className="w-3.5 h-3.5" />
                                     </button>
                                     <button
                                         onClick={() => setIsDeleting(true)}
-                                        className="p-1.5 md:p-2.5 hover:bg-red-500/10 text-muted-foreground hover:text-red-400 rounded-full transition-colors active:scale-95"
+                                        className="p-1.5 hover:bg-red-500/10 text-muted-foreground hover:text-red-400 rounded-full transition-colors active:scale-95"
                                     >
-                                        <Trash2 className="w-4 h-4 md:w-5 md:h-5" />
+                                        <Trash2 className="w-3.5 h-3.5" />
                                     </button>
-                                    <button onClick={() => handleCloseRef.current?.()} className="p-1.5 md:p-2.5 hover:bg-white/10 rounded-full transition-colors active:scale-95 ml-0.5 md:ml-2">
-                                        <X className="w-5 h-5 md:w-6 md:h-6" />
+                                    <button onClick={() => handleCloseRef.current?.()} className="p-1.5 hover:bg-white/10 rounded-full transition-colors active:scale-95">
+                                        <X className="w-4 h-4" />
                                     </button>
                                 </div>
                             </div>
+                        ) : (
+                            /* Portrait Standard Header */
+                            <div className="flex flex-col gap-3">
+                                <div className="flex items-center justify-between gap-2 w-full">
+                                    <div className="flex items-center gap-2 md:gap-3 text-muted-foreground overflow-hidden flex-1 mr-2">
+                                        <StickyNote className="w-5 h-5 text-primary shrink-0" />
+                                        <input
+                                            ref={titleInputRef}
+                                            className="text-base md:text-xl font-bold bg-transparent border-none outline-none placeholder:text-muted-foreground/30 dark:placeholder:text-white/40 flex-1 min-w-0 tracking-tight text-foreground"
+                                            value={title}
+                                            onChange={(e) => setTitle(e.target.value)}
+                                            placeholder={noteTranslations.untitled || "Untitled Note"}
+                                        />
+                                    </div>
+                                    <div className="flex items-center gap-1 md:gap-2.5 shrink-0">
+                                        <button
+                                            onClick={() => handleSave()}
+                                            disabled={isSaving}
+                                            className={`flex items-center gap-1.5 md:gap-2 px-3 md:px-6 py-1.5 md:py-2 rounded-full transition-all text-xs md:text-sm font-bold shadow-lg ${lastSaved
+                                                ? 'bg-green-500/20 text-green-400 border border-green-500/30'
+                                                : 'bg-primary text-primary-foreground hover:opacity-90 active:scale-95 shadow-primary/20'
+                                                }`}
+                                        >
+                                            <span className="hidden xs:inline">{isSaving ? langSection.common.saving : lastSaved ? langSection.common.saved : langSection.common.save}</span>
+                                            <span className="xs:hidden inline">{isSaving ? '...' : langSection.common.save}</span>
+                                        </button>
+                                        <button
+                                            type="button"
+                                            onClick={async () => {
+                                                try {
+                                                    const isDark = typeof document !== "undefined" && document.documentElement.classList.contains("dark")
+                                                    await shareNoteToWhatsApp({ ...note, title, blocks }, isDark)
+                                                } catch {
+                                                    showToast(lt(language, "No se pudo compartir por WhatsApp", "Could not share via WhatsApp"), "error")
+                                                }
+                                            }}
+                                            className="p-1.5 md:p-2.5 rounded-full bg-white/5 text-muted-foreground hover:bg-white/10 transition-all border border-white/10 active:scale-95 cursor-pointer"
+                                            title={lt(language, "Enviar por WhatsApp", "Send via WhatsApp")}
+                                        >
+                                            <WhatsAppIcon className="w-4 h-4 md:w-5 md:h-5" />
+                                        </button>
+                                        <button
+                                            type="button"
+                                            onClick={() => setShowShareModal(true)}
+                                            className="p-1.5 md:p-2.5 rounded-full bg-white/5 text-muted-foreground hover:bg-white/10 transition-all border border-white/10 active:scale-95"
+                                            title={lt(language, "Compartir nota", "Share note")}
+                                        >
+                                            <Share2 className="w-4 h-4 md:w-5 md:h-5" />
+                                        </button>
+                                        <button
+                                            onClick={() => setIsDeleting(true)}
+                                            className="p-1.5 md:p-2.5 hover:bg-red-500/10 text-muted-foreground hover:text-red-400 rounded-full transition-colors active:scale-95"
+                                        >
+                                            <Trash2 className="w-4 h-4 md:w-5 md:h-5" />
+                                        </button>
+                                        <button onClick={() => handleCloseRef.current?.()} className="p-1.5 md:p-2.5 hover:bg-white/10 rounded-full transition-colors active:scale-95 ml-0.5 md:ml-2">
+                                            <X className="w-5 h-5 md:w-6 md:h-6" />
+                                        </button>
+                                    </div>
+                                </div>
 
-                            {/* Mobile Toolbar (Options) moved to the top of standard portrait header */}
-                            <div className="flex items-center gap-1.5 overflow-x-auto scrollbar-hide py-1.5 border-t border-white/5 mt-1">
-                                <ToolbarButton icon={Undo2} label={lt(language, "Deshacer", "Undo")} onClick={handleUndo} disabled={!canUndo} animDirection="ccw" />
-                                <ToolbarButton icon={Redo2} label={lt(language, "Rehacer", "Redo")} onClick={handleRedo} disabled={!canRedo} animDirection="cw" />
-                                <div className="w-[1px] h-4 bg-zinc-200 dark:bg-white/10 mx-0.5 shrink-0" />
-                                <ToolbarButton icon={Type} label={lt(language, "Texto", "Text")} onClick={() => addBlock('text')} />
-                                <ToolbarButton icon={CheckSquare} label={lt(language, "Lista", "Task List")} onClick={() => addBlock('task-list')} />
-                                <ToolbarButton icon={TableIcon} label={lt(language, "Tabla", "Table")} onClick={() => addBlock('table')} />
-                                <ToolbarButton icon={ImageIcon} label={lt(language, "Imagen", "Image")} onClick={() => addBlock('image')} />
-                                <ToolbarButton icon={Film} label={lt(language, "Video", "Video")} onClick={() => addBlock('video')} />
-                                <ToolbarButton icon={PenTool} label={lt(language, "Dibujo", "Drawing")} onClick={() => addBlock('drawing')} />
-                                <ToolbarButton icon={Paperclip} label={lt(language, "Archivo", "File")} onClick={() => addBlock('file')} />
-                                <ToolbarButton icon={Mic} label={lt(language, "Nota de voz", "Voice note")} onClick={() => addBlock('audio')} />
-                                <ToolbarButton icon={SeparatorHorizontal} label={lt(language, "Separador", "Separator")} onClick={() => addBlock('separator')} />
+                                {/* Mobile Toolbar (Options) moved to the top of standard portrait header */}
+                                <div className="flex items-center gap-1.5 overflow-x-auto scrollbar-hide py-1.5 border-t border-white/5 mt-1">
+                                    <ToolbarButton icon={Undo2} label={lt(language, "Deshacer", "Undo")} onClick={handleUndo} disabled={!canUndo} animDirection="ccw" />
+                                    <ToolbarButton icon={Redo2} label={lt(language, "Rehacer", "Redo")} onClick={handleRedo} disabled={!canRedo} animDirection="cw" />
+                                    <div className="w-[1px] h-4 bg-zinc-200 dark:bg-white/10 mx-0.5 shrink-0" />
+                                    <ToolbarButton icon={Type} label={lt(language, "Texto", "Text")} onClick={() => addBlock('text')} />
+                                    <ToolbarButton icon={CheckSquare} label={lt(language, "Lista", "Task List")} onClick={() => addBlock('task-list')} />
+                                    <ToolbarButton icon={TableIcon} label={lt(language, "Tabla", "Table")} onClick={() => addBlock('table')} />
+                                    <ToolbarButton icon={ImageIcon} label={lt(language, "Imagen", "Image")} onClick={() => addBlock('image')} />
+                                    <ToolbarButton icon={Film} label={lt(language, "Video", "Video")} onClick={() => addBlock('video')} />
+                                    <ToolbarButton icon={PenTool} label={lt(language, "Dibujo", "Drawing")} onClick={() => addBlock('drawing')} />
+                                    <ToolbarButton icon={Paperclip} label={lt(language, "Archivo", "File")} onClick={() => addBlock('file')} />
+                                    <ToolbarButton icon={Mic} label={lt(language, "Nota de voz", "Voice note")} onClick={() => addBlock('audio')} />
+                                    <ToolbarButton icon={SeparatorHorizontal} label={lt(language, "Separador", "Separator")} onClick={() => addBlock('separator')} />
+                                </div>
                             </div>
-                        </div>
-                    )}
+                        )}
                     </div>
                 </GlassSurface>
 
@@ -873,7 +865,7 @@ export function NoteEditor({ note, onClose }: NoteEditorProps) {
                 <div
                     ref={contentContainerRef}
                     onScroll={handleContentScroll}
-                    className={`flex-1 overflow-y-auto px-6 md:px-8 pb-10 space-y-4 note-font-container overscroll-contain [webkit-overflow-scrolling:touch] ${
+                    className={`flex-1 overflow-y-auto px-6 md:px-8 pb-10 space-y-4 note-font-container overscroll-contain [webkit-overflow-scrolling:touch] [transform:translateZ(0)] ${
                         isLandscape ? 'pt-16' : 'pt-28 md:pt-32'
                     }`}
                 >
@@ -1247,8 +1239,8 @@ export function NoteEditor({ note, onClose }: NoteEditorProps) {
                                     applyHeading('h1');
                                 }}
                                 className={`px-3 py-1.5 rounded-md text-xs font-extrabold transition-all active:scale-95 shrink-0 ${formatStates.h1
-                                        ? "bg-zinc-200 text-zinc-900 dark:bg-zinc-800 dark:text-zinc-100 border border-zinc-300 dark:border-zinc-700 font-bold"
-                                        : "text-zinc-700 dark:text-white/70 hover:bg-zinc-100 dark:hover:bg-white/10"
+                                    ? "bg-zinc-200 text-zinc-900 dark:bg-zinc-800 dark:text-zinc-100 border border-zinc-300 dark:border-zinc-700 font-bold"
+                                    : "text-zinc-700 dark:text-white/70 hover:bg-zinc-100 dark:hover:bg-white/10"
                                     }`}
                                 title="H1"
                             >
@@ -1260,8 +1252,8 @@ export function NoteEditor({ note, onClose }: NoteEditorProps) {
                                     applyHeading('h2');
                                 }}
                                 className={`px-3 py-1.5 rounded-md text-xs font-bold transition-all active:scale-95 shrink-0 ${formatStates.h2
-                                        ? "bg-zinc-200 text-zinc-900 dark:bg-zinc-800 dark:text-zinc-100 border border-zinc-300 dark:border-zinc-700 font-bold"
-                                        : "text-zinc-700 dark:text-white/70 hover:bg-zinc-100 dark:hover:bg-white/10"
+                                    ? "bg-zinc-200 text-zinc-900 dark:bg-zinc-800 dark:text-zinc-100 border border-zinc-300 dark:border-zinc-700 font-bold"
+                                    : "text-zinc-700 dark:text-white/70 hover:bg-zinc-100 dark:hover:bg-white/10"
                                     }`}
                                 title="H2"
                             >
@@ -1273,8 +1265,8 @@ export function NoteEditor({ note, onClose }: NoteEditorProps) {
                                     applyHeading('h3');
                                 }}
                                 className={`px-3 py-1.5 rounded-md text-xs font-semibold transition-all active:scale-95 shrink-0 ${formatStates.h3
-                                        ? "bg-zinc-200 text-zinc-900 dark:bg-zinc-800 dark:text-zinc-100 border border-zinc-300 dark:border-zinc-700 font-bold"
-                                        : "text-zinc-700 dark:text-white/70 hover:bg-zinc-100 dark:hover:bg-white/10"
+                                    ? "bg-zinc-200 text-zinc-900 dark:bg-zinc-800 dark:text-zinc-100 border border-zinc-300 dark:border-zinc-700 font-bold"
+                                    : "text-zinc-700 dark:text-white/70 hover:bg-zinc-100 dark:hover:bg-white/10"
                                     }`}
                                 title="H3"
                             >
@@ -1287,7 +1279,7 @@ export function NoteEditor({ note, onClose }: NoteEditorProps) {
                             <FormatButton icon={Bold} label="Negrita" onClick={() => applyFormat('bold')} active={formatStates.bold} />
                             <FormatButton icon={Italic} label="Cursiva" onClick={() => applyFormat('italic')} active={formatStates.italic} />
                             <FormatButton icon={Underline} label="Subrayado" onClick={() => applyFormat('underline')} active={formatStates.underline} />
-                            
+
                             <FontDropdown language={language} applyFormat={applyFormat} />
 
                             <div className="w-[1px] h-5 bg-zinc-200 dark:bg-white/10 mx-1 shrink-0" />
@@ -1463,7 +1455,7 @@ export function hideKeyboard() {
             active.blur();
         }
         if (typeof window !== 'undefined' && (window as any).Capacitor?.Plugins?.Keyboard) {
-            try { (window as any).Capacitor.Plugins.Keyboard.hide(); } catch (e) {}
+            try { (window as any).Capacitor.Plugins.Keyboard.hide(); } catch (e) { }
         }
     }
 }
@@ -1512,7 +1504,7 @@ export async function persistAndBuildMediaHtml(file: File, isVideo: boolean): Pr
                     driveAttr = ` data-drive-file-id="${driveFileId}"`;
                 }
             }
-        } catch {}
+        } catch { }
     }
 
     if (isVideo) {
@@ -1613,7 +1605,7 @@ export async function resolveInlineImages(container: HTMLElement | null) {
             try {
                 const { getValidAccessToken } = await import('@/lib/web-auth');
                 tok = await getValidAccessToken().catch(() => null);
-            } catch {}
+            } catch { }
         }
         cachedToken = tok;
         return tok;
@@ -1679,7 +1671,7 @@ export async function resolveInlineImages(container: HTMLElement | null) {
                     try {
                         await Filesystem.stat({ path: fileName, directory: Directory.Data });
                         return;
-                    } catch {}
+                    } catch { }
                     const base64 = await new Promise<string>((res, rej) => {
                         const r = new FileReader();
                         r.onload = () => res(r.result as string);
@@ -1690,7 +1682,7 @@ export async function resolveInlineImages(container: HTMLElement | null) {
                     if (pure) {
                         await Filesystem.writeFile({ path: fileName, data: pure, directory: Directory.Data });
                     }
-                } catch {}
+                } catch { }
             };
 
             try {
@@ -1705,10 +1697,10 @@ export async function resolveInlineImages(container: HTMLElement | null) {
                                 resolved = true;
                                 break;
                             }
-                        } catch {}
+                        } catch { }
                     }
                 }
-            } catch {}
+            } catch { }
 
             if (!resolved) {
                 try {
@@ -1717,10 +1709,10 @@ export async function resolveInlineImages(container: HTMLElement | null) {
                         img.src = cachedBlobUrl;
                         resolved = true;
                         if (isNativePlatform) {
-                            fetch(cachedBlobUrl).then(r => r.blob()).then(persistNativeDriveFile).catch(() => {});
+                            fetch(cachedBlobUrl).then(r => r.blob()).then(persistNativeDriveFile).catch(() => { });
                         }
                     }
-                } catch {}
+                } catch { }
             }
 
             if (!resolved) {
@@ -1732,8 +1724,8 @@ export async function resolveInlineImages(container: HTMLElement | null) {
                         });
                         if (res.ok) {
                             const blob = await res.blob();
-                            await idbSet(cacheId, blob).catch(() => {});
-                            persistNativeDriveFile(blob).catch(() => {});
+                            await idbSet(cacheId, blob).catch(() => { });
+                            persistNativeDriveFile(blob).catch(() => { });
                             img.src = URL.createObjectURL(blob);
                             resolved = true;
                         }
@@ -1820,7 +1812,7 @@ export async function resolveInlineVideos(container: HTMLElement | null) {
                 if (token && fileId) {
                     video.src = `https://www.googleapis.com/drive/v3/files/${fileId}?alt=media&access_token=${token}`;
                 }
-            } catch (e) {}
+            } catch (e) { }
         }
     }
     const duration = (performance.now() - t0).toFixed(2);
@@ -1994,7 +1986,7 @@ function InlineVoiceRecordButton({ language }: { language: string }) {
     useEffect(() => {
         return () => {
             if (timerRef.current) clearInterval(timerRef.current);
-            try { recorderRef.current?.stop(); } catch {}
+            try { recorderRef.current?.stop(); } catch { }
             streamRef.current?.getTracks().forEach(t => t.stop());
         };
     }, []);
@@ -2005,7 +1997,7 @@ function InlineVoiceRecordButton({ language }: { language: string }) {
                 if (recorderRef.current && recorderRef.current.state !== 'inactive') {
                     recorderRef.current.stop();
                 }
-            } catch {}
+            } catch { }
             return;
         }
 
@@ -2068,11 +2060,10 @@ function InlineVoiceRecordButton({ language }: { language: string }) {
             type="button"
             onMouseDown={(e) => e.preventDefault()}
             onClick={toggleRecord}
-            className={`flex items-center gap-1 px-2 py-1 rounded-md text-xs font-semibold transition-all active:scale-95 cursor-pointer shrink-0 ${
-                isRecording
-                    ? 'bg-red-500 text-white animate-pulse'
-                    : 'text-zinc-700 dark:text-white/80 hover:bg-zinc-100 dark:hover:bg-white/10'
-            }`}
+            className={`flex items-center gap-1 px-2 py-1 rounded-md text-xs font-semibold transition-all active:scale-95 cursor-pointer shrink-0 ${isRecording
+                ? 'bg-red-500 text-white animate-pulse'
+                : 'text-zinc-700 dark:text-white/80 hover:bg-zinc-100 dark:hover:bg-white/10'
+                }`}
             title={isRecording ? lt(language, 'Detener y guardar audio', 'Stop and save audio') : lt(language, 'Grabar nota de voz en texto', 'Record voice note in text')}
         >
             {isRecording ? <Square className="w-3 h-3 fill-current" /> : <Mic className="w-3.5 h-3.5 text-zinc-900 dark:text-white" />}
@@ -2089,13 +2080,13 @@ function InlineDictateButton({ language }: { language: string }) {
 
     useEffect(() => {
         return () => {
-            try { recognitionRef.current?.stop(); } catch {}
+            try { recognitionRef.current?.stop(); } catch { }
         };
     }, []);
 
     const toggleDictate = () => {
         if (isListening) {
-            try { recognitionRef.current?.stop(); } catch {}
+            try { recognitionRef.current?.stop(); } catch { }
             setIsListening(false);
             return;
         }
@@ -2153,11 +2144,10 @@ function InlineDictateButton({ language }: { language: string }) {
             type="button"
             onMouseDown={(e) => e.preventDefault()}
             onClick={toggleDictate}
-            className={`flex items-center gap-1 px-2 py-1 rounded-md text-xs font-semibold transition-all active:scale-95 cursor-pointer shrink-0 ${
-                isListening
-                    ? 'bg-emerald-500 text-white animate-pulse'
-                    : 'text-zinc-700 dark:text-white/80 hover:bg-zinc-100 dark:hover:bg-white/10'
-            }`}
+            className={`flex items-center gap-1 px-2 py-1 rounded-md text-xs font-semibold transition-all active:scale-95 cursor-pointer shrink-0 ${isListening
+                ? 'bg-emerald-500 text-white animate-pulse'
+                : 'text-zinc-700 dark:text-white/80 hover:bg-zinc-100 dark:hover:bg-white/10'
+                }`}
             title={isListening ? lt(language, 'Detener dictado', 'Stop dictation') : lt(language, 'Dictar texto gratis (voz del sistema)', 'Dictate text (free system speech)')}
         >
             <Mic className="w-3.5 h-3.5" />
@@ -2506,7 +2496,7 @@ function InlineMediaOverlay({ mediaEl, onClose, editorRef, onImageClick, onTrigg
                         }
                     }
                 }
-            } catch {}
+            } catch { }
 
             // 2. Find target block (including empty <p>/<div/>/<br> spacer lines) closest to dropY
             const blockTags = new Set(['P', 'DIV', 'H1', 'H2', 'H3', 'H4', 'LI', 'BLOCKQUOTE']);
@@ -2638,7 +2628,7 @@ function InlineMediaOverlay({ mediaEl, onClose, editorRef, onImageClick, onTrigg
         window.addEventListener('touchend', onWinTouchEnd);
         window.addEventListener('touchcancel', onWinTouchEnd);
 
-    return () => {
+        return () => {
             window.removeEventListener('pointermove', onWinPointerMove);
             window.removeEventListener('pointerup', onWinPointerUp);
             window.removeEventListener('pointercancel', onWinPointerUp);
@@ -2659,7 +2649,7 @@ function InlineMediaOverlay({ mediaEl, onClose, editorRef, onImageClick, onTrigg
             }
         };
         const t = setTimeout(() => document.addEventListener('pointerdown', handler), 180);
-    return () => { clearTimeout(t); document.removeEventListener('pointerdown', handler); };
+        return () => { clearTimeout(t); document.removeEventListener('pointerdown', handler); };
     }, [mediaEl, onClose]);
 
     const handleDelete = (e: React.MouseEvent) => {
@@ -2761,7 +2751,7 @@ function InlineMediaOverlay({ mediaEl, onClose, editorRef, onImageClick, onTrigg
         };
         try {
             (e.target as HTMLElement).setPointerCapture(e.pointerId);
-        } catch {}
+        } catch { }
     };
 
     const handleMoveStart = (e: React.PointerEvent) => {
@@ -2784,7 +2774,7 @@ function InlineMediaOverlay({ mediaEl, onClose, editorRef, onImageClick, onTrigg
         };
         try {
             (e.target as HTMLElement).setPointerCapture(e.pointerId);
-        } catch {}
+        } catch { }
     };
 
     const PAD = 6;
@@ -2872,206 +2862,206 @@ function InlineMediaOverlay({ mediaEl, onClose, editorRef, onImageClick, onTrigg
                     </button>
                 ) : (
                     <>
-                {/* Selection border — sleek medium gray */}
-                <div style={{
-                    position: 'absolute', inset: 0,
-                    border: `1.5px solid ${borderCol}`,
-                    borderRadius: 14,
-                    pointerEvents: 'none',
-                    boxShadow: '0 0 0 1px rgba(113,113,122,0.2)',
-                }} />
-
-                {/* Corner bracket indicators (matching user's sketch: ┌ ┐ └ ┘) */}
-                <div style={{
-                    position: 'absolute', top: -2, left: -2, width: 22, height: 22,
-                    borderTop: `3.5px solid ${isDark ? '#ffffff' : '#18181b'}`,
-                    borderLeft: `3.5px solid ${isDark ? '#ffffff' : '#18181b'}`,
-                    borderTopLeftRadius: 8, pointerEvents: 'none', zIndex: 32,
-                }} />
-                <div style={{
-                    position: 'absolute', top: -2, right: -2, width: 22, height: 22,
-                    borderTop: `3.5px solid ${isDark ? '#ffffff' : '#18181b'}`,
-                    borderRight: `3.5px solid ${isDark ? '#ffffff' : '#18181b'}`,
-                    borderTopRightRadius: 8, pointerEvents: 'none', zIndex: 32,
-                }} />
-                <div style={{
-                    position: 'absolute', bottom: -2, left: -2, width: 22, height: 22,
-                    borderBottom: `3.5px solid ${isDark ? '#ffffff' : '#18181b'}`,
-                    borderLeft: `3.5px solid ${isDark ? '#ffffff' : '#18181b'}`,
-                    borderBottomLeftRadius: 8, pointerEvents: 'none', zIndex: 32,
-                }} />
-                <div style={{
-                    position: 'absolute', bottom: -2, right: -2, width: 22, height: 22,
-                    borderBottom: `3.5px solid ${isDark ? '#ffffff' : '#18181b'}`,
-                    borderRight: `3.5px solid ${isDark ? '#ffffff' : '#18181b'}`,
-                    borderBottomRightRadius: 8, pointerEvents: 'none', zIndex: 32,
-                }} />
-
-                {/* Floating alignment & action bar above (or below if near top) image */}
-                <div
-                    className="img-overlay-toolbar"
-                    onPointerDown={e => e.stopPropagation()}
-                    style={{
-                        position: 'absolute',
-                        top: toolbarNearTop ? 'auto' : -48,
-                        bottom: toolbarNearTop ? -48 : 'auto',
-                        left: '50%',
-                        transform: 'translateX(-50%)',
-                        background: isDark ? '#18181b' : '#ffffff',
-                        border: `1.5px solid ${isDark ? 'rgba(255,255,255,0.15)' : 'rgba(0,0,0,0.15)'}`,
-                        borderRadius: 24,
-                        padding: '4px 10px',
-                        display: 'flex',
-                        alignItems: 'center',
-                        gap: 4,
-                        boxShadow: '0 4px 16px rgba(0,0,0,0.28)',
-                        pointerEvents: 'all',
-                        zIndex: 45,
-                        whiteSpace: 'nowrap',
-                    }}
-                >
-                    <button
-                        onClick={() => setAlign('left')}
-                        style={{ padding: 4, borderRadius: 6, color: isDark ? '#e4e4e7' : '#27272a' }}
-                        title="Alinear izquierda"
-                    >
-                        <AlignLeft className="w-4 h-4" />
-                    </button>
-                    <button
-                        onClick={() => setAlign('center')}
-                        style={{ padding: 4, borderRadius: 6, color: isDark ? '#e4e4e7' : '#27272a' }}
-                        title="Centrar"
-                    >
-                        <AlignCenter className="w-4 h-4" />
-                    </button>
-                    <button
-                        onClick={() => setAlign('right')}
-                        style={{ padding: 4, borderRadius: 6, color: isDark ? '#e4e4e7' : '#27272a' }}
-                        title="Alinear derecha"
-                    >
-                        <AlignRight className="w-4 h-4" />
-                    </button>
-                    <button
-                        onClick={() => setAlign('inline')}
-                        style={{ padding: '2px 6px', borderRadius: 6, fontSize: 11, fontWeight: 700, color: isDark ? '#e4e4e7' : '#27272a' }}
-                        title="Lado a lado (Inline)"
-                    >
-                        ⇄
-                    </button>
-
-                    <button
-                        type="button"
-                        onClick={handleLockClick}
-                        style={{ padding: 4, borderRadius: 6, color: isDark ? '#e4e4e7' : '#27272a' }}
-                        title="Doble clic para bloquear imagen"
-                    >
-                        <Unlock className="w-4 h-4" />
-                    </button>
-
-                    {onImageClick && (
-                        <button
-                            onClick={() => {
-                                const src = mediaEl.getAttribute('data-local-uri') || (mediaEl as HTMLImageElement).currentSrc || (mediaEl as HTMLImageElement).src;
-                                if (src) onImageClick(src);
-                            }}
-                            style={{ padding: 4, borderRadius: 6, color: isDark ? '#e4e4e7' : '#27272a' }}
-                            title="Pantalla completa"
-                        >
-                            <Maximize2 className="w-4 h-4" />
-                        </button>
-                    )}
-
-                    <div style={{ width: 1, height: 16, background: isDark ? 'rgba(255,255,255,0.2)' : 'rgba(0,0,0,0.15)', margin: '0 2px' }} />
-
-                    {/* Delete button */}
-                    <button
-                        onClick={handleDelete}
-                        style={{
-                            padding: '4px 8px',
+                        {/* Selection border — sleek medium gray */}
+                        <div style={{
+                            position: 'absolute', inset: 0,
+                            border: `1.5px solid ${borderCol}`,
                             borderRadius: 14,
-                            background: '#ef4444',
-                            color: '#ffffff',
-                            display: 'flex',
-                            alignItems: 'center',
-                            gap: 3,
-                            fontSize: 11,
-                            fontWeight: 700,
-                            cursor: 'pointer',
-                        }}
-                        title="Eliminar"
-                    >
-                        <Trash2 className="w-3.5 h-3.5" />
-                    </button>
-                </div>
+                            pointerEvents: 'none',
+                            boxShadow: '0 0 0 1px rgba(113,113,122,0.2)',
+                        }} />
 
-                {/* Move badge — center indicator */}
-                <div
-                    onPointerDown={handleMoveStart}
-                    style={{
-                        position: 'absolute',
-                        top: '50%', left: '50%',
-                        transform: 'translate(-50%,-50%)',
-                        padding: '6px 12px',
-                        background: moveBg,
-                        border: `1.5px solid ${handleBorder}`,
-                        borderRadius: 20,
-                        display: 'flex', alignItems: 'center', gap: 6,
-                        boxShadow: '0 4px 12px rgba(0,0,0,0.3)',
-                        color: moveColor,
-                        fontSize: 12,
-                        fontWeight: 700,
-                        pointerEvents: 'all',
-                        touchAction: 'none',
-                        userSelect: 'none',
-                        cursor: 'grab',
-                        zIndex: 22,
-                    }}
-                >
-                    <Move className="w-4 h-4" />
-                    <span>Mover</span>
-                </div>
+                        {/* Corner bracket indicators (matching user's sketch: ┌ ┐ └ ┘) */}
+                        <div style={{
+                            position: 'absolute', top: -2, left: -2, width: 22, height: 22,
+                            borderTop: `3.5px solid ${isDark ? '#ffffff' : '#18181b'}`,
+                            borderLeft: `3.5px solid ${isDark ? '#ffffff' : '#18181b'}`,
+                            borderTopLeftRadius: 8, pointerEvents: 'none', zIndex: 32,
+                        }} />
+                        <div style={{
+                            position: 'absolute', top: -2, right: -2, width: 22, height: 22,
+                            borderTop: `3.5px solid ${isDark ? '#ffffff' : '#18181b'}`,
+                            borderRight: `3.5px solid ${isDark ? '#ffffff' : '#18181b'}`,
+                            borderTopRightRadius: 8, pointerEvents: 'none', zIndex: 32,
+                        }} />
+                        <div style={{
+                            position: 'absolute', bottom: -2, left: -2, width: 22, height: 22,
+                            borderBottom: `3.5px solid ${isDark ? '#ffffff' : '#18181b'}`,
+                            borderLeft: `3.5px solid ${isDark ? '#ffffff' : '#18181b'}`,
+                            borderBottomLeftRadius: 8, pointerEvents: 'none', zIndex: 32,
+                        }} />
+                        <div style={{
+                            position: 'absolute', bottom: -2, right: -2, width: 22, height: 22,
+                            borderBottom: `3.5px solid ${isDark ? '#ffffff' : '#18181b'}`,
+                            borderRight: `3.5px solid ${isDark ? '#ffffff' : '#18181b'}`,
+                            borderBottomRightRadius: 8, pointerEvents: 'none', zIndex: 32,
+                        }} />
 
-                {/* Width label */}
-                <div style={{
-                    position: 'absolute', bottom: PAD + 4, right: PAD + 4,
-                    fontSize: 10, fontWeight: 700,
-                    background: 'rgba(0,0,0,0.65)', color: '#fff',
-                    padding: '2px 6px', borderRadius: 8, pointerEvents: 'none',
-                }}>{Math.round(rect.width)}px</div>
+                        {/* Floating alignment & action bar above (or below if near top) image */}
+                        <div
+                            className="img-overlay-toolbar"
+                            onPointerDown={e => e.stopPropagation()}
+                            style={{
+                                position: 'absolute',
+                                top: toolbarNearTop ? 'auto' : -48,
+                                bottom: toolbarNearTop ? -48 : 'auto',
+                                left: '50%',
+                                transform: 'translateX(-50%)',
+                                background: isDark ? '#18181b' : '#ffffff',
+                                border: `1.5px solid ${isDark ? 'rgba(255,255,255,0.15)' : 'rgba(0,0,0,0.15)'}`,
+                                borderRadius: 24,
+                                padding: '4px 10px',
+                                display: 'flex',
+                                alignItems: 'center',
+                                gap: 4,
+                                boxShadow: '0 4px 16px rgba(0,0,0,0.28)',
+                                pointerEvents: 'all',
+                                zIndex: 45,
+                                whiteSpace: 'nowrap',
+                            }}
+                        >
+                            <button
+                                onClick={() => setAlign('left')}
+                                style={{ padding: 4, borderRadius: 6, color: isDark ? '#e4e4e7' : '#27272a' }}
+                                title="Alinear izquierda"
+                            >
+                                <AlignLeft className="w-4 h-4" />
+                            </button>
+                            <button
+                                onClick={() => setAlign('center')}
+                                style={{ padding: 4, borderRadius: 6, color: isDark ? '#e4e4e7' : '#27272a' }}
+                                title="Centrar"
+                            >
+                                <AlignCenter className="w-4 h-4" />
+                            </button>
+                            <button
+                                onClick={() => setAlign('right')}
+                                style={{ padding: 4, borderRadius: 6, color: isDark ? '#e4e4e7' : '#27272a' }}
+                                title="Alinear derecha"
+                            >
+                                <AlignRight className="w-4 h-4" />
+                            </button>
+                            <button
+                                onClick={() => setAlign('inline')}
+                                style={{ padding: '2px 6px', borderRadius: 6, fontSize: 11, fontWeight: 700, color: isDark ? '#e4e4e7' : '#27272a' }}
+                                title="Lado a lado (Inline)"
+                            >
+                                ⇄
+                            </button>
 
-                {/* Edge resize strips (generous 28px touch targets on all 4 borders) */}
-                {/* Right border strip */}
-                <div
-                    style={{ position: 'absolute', top: 14, bottom: 14, right: -12, width: 28, cursor: 'ew-resize', touchAction: 'none', zIndex: 28 }}
-                    onPointerDown={e => handleResizeStart(e, 'r')}
-                />
-                {/* Left border strip */}
-                <div
-                    style={{ position: 'absolute', top: 14, bottom: 14, left: -12, width: 28, cursor: 'ew-resize', touchAction: 'none', zIndex: 28 }}
-                    onPointerDown={e => handleResizeStart(e, 'l')}
-                />
-                {/* Bottom border strip */}
-                <div
-                    style={{ position: 'absolute', left: 14, right: 14, bottom: -12, height: 28, cursor: 'ns-resize', touchAction: 'none', zIndex: 28 }}
-                    onPointerDown={e => handleResizeStart(e, 'b')}
-                />
-                {/* Top border strip */}
-                <div
-                    style={{ position: 'absolute', left: 14, right: 14, top: -12, height: 28, cursor: 'ns-resize', touchAction: 'none', zIndex: 28 }}
-                    onPointerDown={e => handleResizeStart(e, 't')}
-                />
+                            <button
+                                type="button"
+                                onClick={handleLockClick}
+                                style={{ padding: 4, borderRadius: 6, color: isDark ? '#e4e4e7' : '#27272a' }}
+                                title="Doble clic para bloquear imagen"
+                            >
+                                <Unlock className="w-4 h-4" />
+                            </button>
 
-                {/* Corner resize handle dots (24px touch target, fine 9px auto-contrast dot inside) */}
-                <div style={handleStyle({ top: -11, left: -11, cursor: 'nwse-resize' })} onPointerDown={e => handleResizeStart(e, 'tl')}><span style={dotInnerStyle} /></div>
-                <div style={handleStyle({ top: -11, right: -11, cursor: 'nesw-resize' })} onPointerDown={e => handleResizeStart(e, 'tr')}><span style={dotInnerStyle} /></div>
-                <div style={handleStyle({ bottom: -11, left: -11, cursor: 'nesw-resize' })} onPointerDown={e => handleResizeStart(e, 'bl')}><span style={dotInnerStyle} /></div>
-                <div style={handleStyle({ bottom: -11, right: -11, cursor: 'nwse-resize' })} onPointerDown={e => handleResizeStart(e, 'br')}><span style={dotInnerStyle} /></div>
+                            {onImageClick && (
+                                <button
+                                    onClick={() => {
+                                        const src = mediaEl.getAttribute('data-local-uri') || (mediaEl as HTMLImageElement).currentSrc || (mediaEl as HTMLImageElement).src;
+                                        if (src) onImageClick(src);
+                                    }}
+                                    style={{ padding: 4, borderRadius: 6, color: isDark ? '#e4e4e7' : '#27272a' }}
+                                    title="Pantalla completa"
+                                >
+                                    <Maximize2 className="w-4 h-4" />
+                                </button>
+                            )}
 
-                {/* Edge mid handle dots */}
-                <div style={handleStyle({ top: -11, left: 'calc(50% - 12px)', cursor: 'ns-resize' })} onPointerDown={e => handleResizeStart(e, 't')}><span style={dotInnerStyle} /></div>
-                <div style={handleStyle({ bottom: -11, left: 'calc(50% - 12px)', cursor: 'ns-resize' })} onPointerDown={e => handleResizeStart(e, 'b')}><span style={dotInnerStyle} /></div>
-                <div style={handleStyle({ top: 'calc(50% - 12px)', left: -11, cursor: 'ew-resize' })} onPointerDown={e => handleResizeStart(e, 'l')}><span style={dotInnerStyle} /></div>
-                <div style={handleStyle({ top: 'calc(50% - 12px)', right: -11, cursor: 'ew-resize' })} onPointerDown={e => handleResizeStart(e, 'r')}><span style={dotInnerStyle} /></div>
+                            <div style={{ width: 1, height: 16, background: isDark ? 'rgba(255,255,255,0.2)' : 'rgba(0,0,0,0.15)', margin: '0 2px' }} />
+
+                            {/* Delete button */}
+                            <button
+                                onClick={handleDelete}
+                                style={{
+                                    padding: '4px 8px',
+                                    borderRadius: 14,
+                                    background: '#ef4444',
+                                    color: '#ffffff',
+                                    display: 'flex',
+                                    alignItems: 'center',
+                                    gap: 3,
+                                    fontSize: 11,
+                                    fontWeight: 700,
+                                    cursor: 'pointer',
+                                }}
+                                title="Eliminar"
+                            >
+                                <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                        </div>
+
+                        {/* Move badge — center indicator */}
+                        <div
+                            onPointerDown={handleMoveStart}
+                            style={{
+                                position: 'absolute',
+                                top: '50%', left: '50%',
+                                transform: 'translate(-50%,-50%)',
+                                padding: '6px 12px',
+                                background: moveBg,
+                                border: `1.5px solid ${handleBorder}`,
+                                borderRadius: 20,
+                                display: 'flex', alignItems: 'center', gap: 6,
+                                boxShadow: '0 4px 12px rgba(0,0,0,0.3)',
+                                color: moveColor,
+                                fontSize: 12,
+                                fontWeight: 700,
+                                pointerEvents: 'all',
+                                touchAction: 'none',
+                                userSelect: 'none',
+                                cursor: 'grab',
+                                zIndex: 22,
+                            }}
+                        >
+                            <Move className="w-4 h-4" />
+                            <span>Mover</span>
+                        </div>
+
+                        {/* Width label */}
+                        <div style={{
+                            position: 'absolute', bottom: PAD + 4, right: PAD + 4,
+                            fontSize: 10, fontWeight: 700,
+                            background: 'rgba(0,0,0,0.65)', color: '#fff',
+                            padding: '2px 6px', borderRadius: 8, pointerEvents: 'none',
+                        }}>{Math.round(rect.width)}px</div>
+
+                        {/* Edge resize strips (generous 28px touch targets on all 4 borders) */}
+                        {/* Right border strip */}
+                        <div
+                            style={{ position: 'absolute', top: 14, bottom: 14, right: -12, width: 28, cursor: 'ew-resize', touchAction: 'none', zIndex: 28 }}
+                            onPointerDown={e => handleResizeStart(e, 'r')}
+                        />
+                        {/* Left border strip */}
+                        <div
+                            style={{ position: 'absolute', top: 14, bottom: 14, left: -12, width: 28, cursor: 'ew-resize', touchAction: 'none', zIndex: 28 }}
+                            onPointerDown={e => handleResizeStart(e, 'l')}
+                        />
+                        {/* Bottom border strip */}
+                        <div
+                            style={{ position: 'absolute', left: 14, right: 14, bottom: -12, height: 28, cursor: 'ns-resize', touchAction: 'none', zIndex: 28 }}
+                            onPointerDown={e => handleResizeStart(e, 'b')}
+                        />
+                        {/* Top border strip */}
+                        <div
+                            style={{ position: 'absolute', left: 14, right: 14, top: -12, height: 28, cursor: 'ns-resize', touchAction: 'none', zIndex: 28 }}
+                            onPointerDown={e => handleResizeStart(e, 't')}
+                        />
+
+                        {/* Corner resize handle dots (24px touch target, fine 9px auto-contrast dot inside) */}
+                        <div style={handleStyle({ top: -11, left: -11, cursor: 'nwse-resize' })} onPointerDown={e => handleResizeStart(e, 'tl')}><span style={dotInnerStyle} /></div>
+                        <div style={handleStyle({ top: -11, right: -11, cursor: 'nesw-resize' })} onPointerDown={e => handleResizeStart(e, 'tr')}><span style={dotInnerStyle} /></div>
+                        <div style={handleStyle({ bottom: -11, left: -11, cursor: 'nesw-resize' })} onPointerDown={e => handleResizeStart(e, 'bl')}><span style={dotInnerStyle} /></div>
+                        <div style={handleStyle({ bottom: -11, right: -11, cursor: 'nwse-resize' })} onPointerDown={e => handleResizeStart(e, 'br')}><span style={dotInnerStyle} /></div>
+
+                        {/* Edge mid handle dots */}
+                        <div style={handleStyle({ top: -11, left: 'calc(50% - 12px)', cursor: 'ns-resize' })} onPointerDown={e => handleResizeStart(e, 't')}><span style={dotInnerStyle} /></div>
+                        <div style={handleStyle({ bottom: -11, left: 'calc(50% - 12px)', cursor: 'ns-resize' })} onPointerDown={e => handleResizeStart(e, 'b')}><span style={dotInnerStyle} /></div>
+                        <div style={handleStyle({ top: 'calc(50% - 12px)', left: -11, cursor: 'ew-resize' })} onPointerDown={e => handleResizeStart(e, 'l')}><span style={dotInnerStyle} /></div>
+                        <div style={handleStyle({ top: 'calc(50% - 12px)', right: -11, cursor: 'ew-resize' })} onPointerDown={e => handleResizeStart(e, 'r')}><span style={dotInnerStyle} /></div>
                     </>
                 )}
             </div>
@@ -3160,11 +3150,10 @@ function FontDropdown({ language, applyFormat }: { language: string, applyFormat
                     saveSelection();
                     setIsOpen(!isOpen);
                 }}
-                className={`flex items-center gap-1 px-2 py-1 rounded-md text-xs font-semibold transition-all active:scale-95 cursor-pointer ${
-                    isOpen
-                        ? "bg-zinc-200 text-zinc-900 dark:bg-zinc-800 dark:text-zinc-100 border border-zinc-300 dark:border-zinc-700 font-bold"
-                        : "text-zinc-700 dark:text-white/70 hover:bg-zinc-100 dark:hover:bg-white/10"
-                }`}
+                className={`flex items-center gap-1 px-2 py-1 rounded-md text-xs font-semibold transition-all active:scale-95 cursor-pointer ${isOpen
+                    ? "bg-zinc-200 text-zinc-900 dark:bg-zinc-800 dark:text-zinc-100 border border-zinc-300 dark:border-zinc-700 font-bold"
+                    : "text-zinc-700 dark:text-white/70 hover:bg-zinc-100 dark:hover:bg-white/10"
+                    }`}
                 title={lt(language, "Fuente de Letra", "Font Family")}
             >
                 <Type className="w-3.5 h-3.5 text-zinc-700 dark:text-zinc-300" />
@@ -3381,7 +3370,7 @@ function ImageBlockRenderer({ block, idx, isFirst, isLast, moveBlock, removeBloc
             }
         };
         document.addEventListener('pointerdown', handleOutside);
-    return () => document.removeEventListener('pointerdown', handleOutside);
+        return () => document.removeEventListener('pointerdown', handleOutside);
     }, [isResizingActive]);
 
     // Pointer-based resize & vertical block move (works for both mouse and touch)
@@ -3460,8 +3449,8 @@ function ImageBlockRenderer({ block, idx, isFirst, isLast, moveBlock, removeBloc
         <>
             <div
                 className={`relative group flex flex-col items-center justify-center transition-all ${hasImage || isDownloading
-                        ? 'p-0 bg-transparent border-none min-h-[80px]'
-                        : 'border-2 border-dashed border-white/10 p-4 min-h-[200px] bg-black/20 rounded-2xl'
+                    ? 'p-0 bg-transparent border-none min-h-[80px]'
+                    : 'border-2 border-dashed border-white/10 p-4 min-h-[200px] bg-black/20 rounded-2xl'
                     }`}
                 onContextMenu={(e) => {
                     if (hasImage && !isDownloading) {
@@ -3662,12 +3651,12 @@ function ImageBlockRenderer({ block, idx, isFirst, isLast, moveBlock, removeBloc
                                         const { saveBase64ImageToFile } = await import('@/lib/image-utils');
                                         const uri = await saveBase64ImageToFile(base64);
                                         const finalContent = uri || base64;
-                                        
+
                                         // [DEBUG] Log the block exactly as requested by the user
                                         console.log('[DEBUG] Bloque de imagen insertado. Content:', finalContent, 'URI original:', uri);
-                                        
+
                                         onChange(finalContent);
-                                        
+
                                         import('@/lib/store').then(({ useStore }) => {
                                             const token = useStore.getState().googleUser?.accessToken;
                                             if (token) {
@@ -3832,7 +3821,7 @@ function NoteAudioBlock({ block, removeBlock }: any) {
     }, [fileData.url]);
 
     if (!showPlayer) {
-    return (
+        return (
             <div className="flex items-center gap-4 w-full cursor-pointer hover:bg-white/5 p-2 rounded-lg transition-colors group" onClick={() => setShowPlayer(true)}>
                 <div className="w-12 h-12 rounded-lg bg-transparent flex items-center justify-center shrink-0 overflow-hidden relative">
                     <img src="/icons/audio.png" alt="Audio" className="w-10 h-10 object-contain drop-shadow-md dark:invert" />
@@ -4010,7 +3999,7 @@ function FileBlockRenderer({ block, idx, isFirst, isLast, moveBlock, removeBlock
     const isDownloading = block.isDownloading || isDownloadingState;
 
     const { Icon, imageSrc, color, bg } = getFileIcon(fileData.type, fileData.name);
-    
+
     let ext = (fileData.name?.split('.').pop() || '').toLowerCase();
     if (!ext || ext === fileData.name?.toLowerCase()) {
         ext = (fileData.type?.split('/').pop() || fileData.type || '').toLowerCase();
@@ -4069,8 +4058,8 @@ function FileBlockRenderer({ block, idx, isFirst, isLast, moveBlock, removeBlock
     return (
         <div
             className={`relative group rounded-2xl flex flex-col items-center justify-center transition-all w-full my-1 ${hasFile || isDownloading
-                    ? 'p-3.5 bg-white dark:bg-[#18181c] border border-zinc-200/80 dark:border-white/10 shadow-sm'
-                    : 'border-2 border-dashed border-zinc-200 dark:border-white/10 p-4 min-h-[120px] bg-zinc-50 dark:bg-black/20'
+                ? 'p-3.5 bg-white dark:bg-[#18181c] border border-zinc-200/80 dark:border-white/10 shadow-sm'
+                : 'border-2 border-dashed border-zinc-200 dark:border-white/10 p-4 min-h-[120px] bg-zinc-50 dark:bg-black/20'
                 }`}
             onContextMenu={(e) => {
                 if (!hasFile && !isDownloading) return;
@@ -4127,46 +4116,46 @@ function FileBlockRenderer({ block, idx, isFirst, isLast, moveBlock, removeBlock
                     <span className="text-white/40 text-sm font-medium">Downloading...</span>
                 </div>
             ) : hasFile ? (
-            isAudio ? (
-                <NoteAudioBlock block={block} removeBlock={removeBlock} />
-            ) : (
-                <div className="flex items-center justify-between gap-3 w-full cursor-pointer group" onClick={handleFileClick}>
-                    <div className="flex items-center gap-3 min-w-0 flex-1">
-                        {imageSrc ? (
-                            <img src={imageSrc} alt="Icon" className="w-10 h-10 md:w-11 md:h-11 object-contain shrink-0 drop-shadow-sm" />
-                        ) : (
-                            <div className={`w-10 h-10 md:w-11 md:h-11 rounded-xl ${bg} ${color} flex items-center justify-center shrink-0`}>
-                                <Icon className="w-5 h-5" />
+                isAudio ? (
+                    <NoteAudioBlock block={block} removeBlock={removeBlock} />
+                ) : (
+                    <div className="flex items-center justify-between gap-3 w-full cursor-pointer group" onClick={handleFileClick}>
+                        <div className="flex items-center gap-3 min-w-0 flex-1">
+                            {imageSrc ? (
+                                <img src={imageSrc} alt="Icon" className="w-10 h-10 md:w-11 md:h-11 object-contain shrink-0 drop-shadow-sm" />
+                            ) : (
+                                <div className={`w-10 h-10 md:w-11 md:h-11 rounded-xl ${bg} ${color} flex items-center justify-center shrink-0`}>
+                                    <Icon className="w-5 h-5" />
+                                </div>
+                            )}
+                            <div className="flex flex-col min-w-0 flex-1">
+                                <span className="text-sm font-bold text-zinc-900 dark:text-white truncate">{fileData.name || 'Archivo'}</span>
+                                <span className="text-[11px] font-semibold text-zinc-400 dark:text-zinc-500 uppercase tracking-wider mt-0.5">{ext ? ext.toUpperCase() : 'FILE'}</span>
                             </div>
-                        )}
-                        <div className="flex flex-col min-w-0 flex-1">
-                            <span className="text-sm font-bold text-zinc-900 dark:text-white truncate">{fileData.name || 'Archivo'}</span>
-                            <span className="text-[11px] font-semibold text-zinc-400 dark:text-zinc-500 uppercase tracking-wider mt-0.5">{ext ? ext.toUpperCase() : 'FILE'}</span>
+                        </div>
+                        <div className="flex items-center gap-2 shrink-0">
+                            <button
+                                type="button"
+                                className="px-4 py-1.5 bg-zinc-100 hover:bg-zinc-200 dark:bg-zinc-800 dark:hover:bg-zinc-700 text-zinc-900 dark:text-zinc-100 text-xs font-bold rounded-full transition-all border border-zinc-200/80 dark:border-zinc-700/80 shadow-sm shrink-0 cursor-pointer"
+                            >
+                                {lt(language, 'Abrir', 'Open')}
+                            </button>
+                            <button
+                                type="button"
+                                onMouseDown={(e) => { e.preventDefault(); e.stopPropagation(); removeBlock(block.id); }}
+                                className="p-1.5 text-zinc-700 hover:text-black dark:text-zinc-300 dark:hover:text-white hover:bg-black/5 dark:hover:bg-white/10 rounded-full transition-colors shrink-0"
+                                title="Eliminar archivo"
+                            >
+                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="w-4 h-4">
+                                    <path d="M3 6h18" />
+                                    <path d="M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2" />
+                                    <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" />
+                                </svg>
+                            </button>
                         </div>
                     </div>
-                    <div className="flex items-center gap-2 shrink-0">
-                        <button
-                            type="button"
-                            className="px-4 py-1.5 bg-zinc-100 hover:bg-zinc-200 dark:bg-zinc-800 dark:hover:bg-zinc-700 text-zinc-900 dark:text-zinc-100 text-xs font-bold rounded-full transition-all border border-zinc-200/80 dark:border-zinc-700/80 shadow-sm shrink-0 cursor-pointer"
-                        >
-                            {lt(language, 'Abrir', 'Open')}
-                        </button>
-                        <button
-                            type="button"
-                            onMouseDown={(e) => { e.preventDefault(); e.stopPropagation(); removeBlock(block.id); }}
-                            className="p-1.5 text-zinc-700 hover:text-black dark:text-zinc-300 dark:hover:text-white hover:bg-black/5 dark:hover:bg-white/10 rounded-full transition-colors shrink-0"
-                            title="Eliminar archivo"
-                        >
-                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="w-4 h-4">
-                                <path d="M3 6h18" />
-                                <path d="M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2" />
-                                <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" />
-                            </svg>
-                        </button>
-                    </div>
-                </div>
-            )
-        ) : (
+                )
+            ) : (
                 <div className="text-center">
                     <Paperclip className="w-10 h-10 text-muted-foreground mx-auto mb-2" />
                     <p className="text-sm text-muted-foreground mb-4">Upload a file (PDF, Docx, etc.)</p>
@@ -4183,7 +4172,7 @@ function FileBlockRenderer({ block, idx, isFirst, isLast, moveBlock, removeBlock
                                     const base64 = reader.result as string;
                                     const { saveBase64File } = await import('@/lib/image-utils');
                                     const uri = await saveBase64File(base64, file.name);
-                                    
+
                                     const fileContent = {
                                         url: uri || base64,
                                         name: file.name,
@@ -4348,7 +4337,7 @@ function VideoThumbnailWeb({ src, name, noteId, blockId, driveFileId }: { src: s
             setHasError(true);
         }, 8000);
 
-    return () => {
+        return () => {
             clearTimeout(timeoutId);
             video.removeEventListener('loadedmetadata', handleLoadedMetadata);
             video.removeEventListener('seeked', handleSeeked);
@@ -4410,7 +4399,7 @@ function VideoBlockRenderer({ block, idx, isFirst, isLast, moveBlock, removeBloc
     const handlePlayClick = async (e: React.MouseEvent) => {
         e.stopPropagation();
         if (isDownloading || isProcessing) return;
-        
+
         console.log('[VIDEO] Play presionado para:', videoData.name);
         console.log('[VIDEO] localPath actual:', videoData.url);
         console.log('[VIDEO] driveFileId:', block.driveFileId);
@@ -4421,7 +4410,7 @@ function VideoBlockRenderer({ block, idx, isFirst, isLast, moveBlock, removeBloc
             currentVideoUri.startsWith('drive://') ||
             (!Capacitor.isNativePlatform() && (currentVideoUri.startsWith('file://') || currentVideoUri.startsWith('/data/')));
         let localExists = !needsDownload;
-        
+
         if (typeof window !== 'undefined' && Capacitor.isNativePlatform()) {
             if (hasVideo && currentVideoUri && !needsDownload) {
                 if (currentVideoUri.startsWith('http://localhost/_capacitor_file_')) {
@@ -4433,7 +4422,7 @@ function VideoBlockRenderer({ block, idx, isFirst, isLast, moveBlock, removeBloc
                         const statRes = await Filesystem.stat({ path: currentVideoUri.replace('file://', '') });
                         if (!statRes || statRes.type === 'directory') needsDownload = true;
                         localExists = !needsDownload;
-                    } catch(e) {
+                    } catch (e) {
                         needsDownload = true;
                     }
                 }
@@ -4500,7 +4489,7 @@ function VideoBlockRenderer({ block, idx, isFirst, isLast, moveBlock, removeBloc
                 return;
             }
         }
-        
+
         console.log('[VIDEO] Reproduciendo desde:', currentVideoUri);
         setIsPlaying(true);
     };
@@ -4526,7 +4515,7 @@ function VideoBlockRenderer({ block, idx, isFirst, isLast, moveBlock, removeBloc
                 const { saveBase64File, generateVideoThumbnail } = await import('@/lib/image-utils');
                 const uri = await saveBase64File(base64, file.name);
                 console.log('[VIDEO] Archivo guardado en:', uri);
-                
+
                 let thumbUri = null;
                 console.log('[VIDEO] Generando miniatura...');
                 thumbUri = await generateVideoThumbnail(uri, file).catch((err) => {
@@ -4550,7 +4539,7 @@ function VideoBlockRenderer({ block, idx, isFirst, isLast, moveBlock, removeBloc
                     type: file.name.split('.').pop() || 'video'
                 };
                 onChange(baseContent, { thumbnailPath: thumbUri });
-                
+
                 import('@/lib/store').then(({ useStore }) => {
                     const token = useStore.getState().googleUser?.accessToken;
                     if (token) {
@@ -4574,8 +4563,8 @@ function VideoBlockRenderer({ block, idx, isFirst, isLast, moveBlock, removeBloc
     return (
         <div
             className={`relative group rounded-xl flex flex-col items-center justify-center transition-all overflow-hidden ${hasVideo || isDownloading
-                    ? 'bg-black/5 dark:bg-white/5 border border-black/10 dark:border-white/10'
-                    : 'border-2 border-dashed border-white/10 p-4 min-h-[120px] bg-black/20'
+                ? 'bg-black/5 dark:bg-white/5 border border-black/10 dark:border-white/10'
+                : 'border-2 border-dashed border-white/10 p-4 min-h-[120px] bg-black/20'
                 }`}
             onMouseEnter={() => setShowControls(true)}
             onMouseLeave={() => setShowControls(false)}
@@ -4635,7 +4624,7 @@ function VideoBlockRenderer({ block, idx, isFirst, isLast, moveBlock, removeBloc
                     const useImgThumb = hasThumbnailImg && !!resolvedThumbSrc;
                     const canUseVideoThumb = !useImgThumb && isPlayableVideoUrl(resolvedVideoSrc);
 
-    return (
+                    return (
                         <div className="relative w-full cursor-pointer bg-black/10 group-hover:bg-black/20 transition-colors" onClick={handlePlayClick}>
                             {useImgThumb ? (
                                 <img
@@ -4644,7 +4633,7 @@ function VideoBlockRenderer({ block, idx, isFirst, isLast, moveBlock, removeBloc
                                     className="w-full max-h-[60vh] object-contain opacity-80"
                                 />
                             ) : canUseVideoThumb ? (
-                        <VideoThumbnailWeb src={resolvedVideoSrc} name={videoData.name} noteId={noteId} blockId={block.id} driveFileId={block.driveFileId} />
+                                <VideoThumbnailWeb src={resolvedVideoSrc} name={videoData.name} noteId={noteId} blockId={block.id} driveFileId={block.driveFileId} />
                             ) : (
                                 <VideoPlaceholder name={videoData.name} noteId={noteId} blockId={block.id} driveFileId={block.driveFileId} />
                             )}
@@ -4709,7 +4698,7 @@ const BlockRenderer = React.memo(function BlockRenderer({
         if (!block || typeof block !== 'object' || !block.id) return <div className="p-2 border border-red-500/20 bg-red-500/5 rounded text-red-400 text-xs">Invalid Block Structure</div>
 
         if (block.type === 'text') {
-    return (
+            return (
                 <RichTextEditor
                     content={typeof block.content === 'string' ? block.content : ''}
                     onChange={onChange}
@@ -4802,7 +4791,7 @@ const BlockRenderer = React.memo(function BlockRenderer({
                         ? 'grid-cols-1 md:grid-cols-3 landscape:grid-cols-3'
                         : 'grid-cols-1 md:grid-cols-2 landscape:grid-cols-2';
 
-    return (
+            return (
                 <div className="space-y-2">
                     {/* Optional Title Input (RichText compatible) */}
                     <RichTaskTitle
@@ -4814,64 +4803,64 @@ const BlockRenderer = React.memo(function BlockRenderer({
                     />
 
                     <div className={`grid ${gridColsClass} gap-x-6 gap-y-2`}>
-                    {items.map((item: any, itemIdx: number) => {
-                        if (!item || typeof item !== 'object') return null;
-                        const isEditingItem = activeTaskId === item.id;
-                        const isNewlyAdded = lastAddedIdRef.current === item.id;
-    return (
-                            <motion.div
-                                key={item.id || itemIdx}
-                                initial={isNewlyAdded ? { opacity: 0, y: -6, scale: 0.97 } : false}
-                                animate={{ opacity: 1, y: 0, scale: 1 }}
-                                transition={{ duration: 0.18, ease: "easeOut" }}
-                                className="flex items-center gap-3 min-w-0"
-                            >
-                                <button
-                                    type="button"
-                                    onClick={() => toggle(item.id)}
-                                    className={`w-5 h-5 rounded shrink-0 flex items-center justify-center transition-colors ${item.checked ? 'bg-zinc-900 border border-zinc-900 text-white dark:bg-white dark:border-white dark:text-zinc-900' : 'border border-muted-foreground/60 bg-transparent'}`}
+                        {items.map((item: any, itemIdx: number) => {
+                            if (!item || typeof item !== 'object') return null;
+                            const isEditingItem = activeTaskId === item.id;
+                            const isNewlyAdded = lastAddedIdRef.current === item.id;
+                            return (
+                                <motion.div
+                                    key={item.id || itemIdx}
+                                    initial={isNewlyAdded ? { opacity: 0, y: -6, scale: 0.97 } : false}
+                                    animate={{ opacity: 1, y: 0, scale: 1 }}
+                                    transition={{ duration: 0.18, ease: "easeOut" }}
+                                    className="flex items-center gap-3 min-w-0"
                                 >
-                                    {item.checked && <Check className="w-3.5 h-3.5 stroke-[3] text-white dark:text-zinc-900" />}
-                                </button>
-                                <RichTaskItem
-                                    content={typeof item.text === 'string' ? item.text : ''}
-                                    onChange={(newText) => updateText(item.id, newText)}
-                                    onEnter={(currentContent) => insertItemAfter(item.id, currentContent)}
-                                    placeholder={lt(language, "Elemento de tarea...", "To-do item...")}
-                                    checked={item.checked}
-                                    onFocus={() => {
-                                        setActiveTaskId(item.id);
-                                        onFocus?.();
-                                    }}
-                                    onBlur={() => {
-                                        setActiveTaskId((cur) => (cur === item.id ? null : cur));
-                                        onBlur?.();
-                                    }}
-                                />
-                                {isEditingItem && (
-                                    <>
-                                        <button
-                                            type="button"
-                                            onMouseDown={(e) => e.preventDefault()}
-                                            onClick={() => insertItemAfter(item.id)}
-                                            className="text-primary hover:text-primary/70 transition-colors mr-1 shrink-0 cursor-pointer"
-                                            title={lt(language, "Añadir debajo", "Add item below")}
-                                        >
-                                            <Plus className="w-5 h-5" />
-                                        </button>
-                                        <button
-                                            type="button"
-                                            onMouseDown={(e) => e.preventDefault()}
-                                            onClick={() => removeItem(item.id)}
-                                            className="text-muted-foreground hover:text-red-500 shrink-0 cursor-pointer"
-                                        >
-                                            <X className="w-4 h-4" />
-                                        </button>
-                                    </>
-                                )}
-                            </motion.div>
-                        );
-                    })}
+                                    <button
+                                        type="button"
+                                        onClick={() => toggle(item.id)}
+                                        className={`w-5 h-5 rounded shrink-0 flex items-center justify-center transition-colors ${item.checked ? 'bg-zinc-900 border border-zinc-900 text-white dark:bg-white dark:border-white dark:text-zinc-900' : 'border border-muted-foreground/60 bg-transparent'}`}
+                                    >
+                                        {item.checked && <Check className="w-3.5 h-3.5 stroke-[3] text-white dark:text-zinc-900" />}
+                                    </button>
+                                    <RichTaskItem
+                                        content={typeof item.text === 'string' ? item.text : ''}
+                                        onChange={(newText) => updateText(item.id, newText)}
+                                        onEnter={(currentContent) => insertItemAfter(item.id, currentContent)}
+                                        placeholder={lt(language, "Elemento de tarea...", "To-do item...")}
+                                        checked={item.checked}
+                                        onFocus={() => {
+                                            setActiveTaskId(item.id);
+                                            onFocus?.();
+                                        }}
+                                        onBlur={() => {
+                                            setActiveTaskId((cur) => (cur === item.id ? null : cur));
+                                            onBlur?.();
+                                        }}
+                                    />
+                                    {isEditingItem && (
+                                        <>
+                                            <button
+                                                type="button"
+                                                onMouseDown={(e) => e.preventDefault()}
+                                                onClick={() => insertItemAfter(item.id)}
+                                                className="text-primary hover:text-primary/70 transition-colors mr-1 shrink-0 cursor-pointer"
+                                                title={lt(language, "Añadir debajo", "Add item below")}
+                                            >
+                                                <Plus className="w-5 h-5" />
+                                            </button>
+                                            <button
+                                                type="button"
+                                                onMouseDown={(e) => e.preventDefault()}
+                                                onClick={() => removeItem(item.id)}
+                                                className="text-muted-foreground hover:text-red-500 shrink-0 cursor-pointer"
+                                            >
+                                                <X className="w-4 h-4" />
+                                            </button>
+                                        </>
+                                    )}
+                                </motion.div>
+                            );
+                        })}
                     </div>
                     <button type="button" onClick={addItem} className="text-sm text-primary hover:underline pl-8 cursor-pointer">
                         {lt(language, "+ Añadir elemento", "+ Add Item")}
@@ -4917,7 +4906,7 @@ const BlockRenderer = React.memo(function BlockRenderer({
                 }
             }
 
-    return (
+            return (
                 <div className="overflow-x-auto">
                     <table className="w-full border-collapse border border-black/20 dark:border-white/10">
                         <thead>
@@ -4996,7 +4985,7 @@ const BlockRenderer = React.memo(function BlockRenderer({
         }
 
         if (block.type === 'image') {
-    return (
+            return (
                 <ImageBlockRenderer
                     block={block}
                     idx={idx}
@@ -5012,7 +5001,7 @@ const BlockRenderer = React.memo(function BlockRenderer({
         }
 
         if (block.type === 'drawing') {
-    return (
+            return (
                 <div className="relative w-full">
                     <p className="text-xs font-semibold text-muted-foreground/60 mb-2">{lt(language, "Lienzo de dibujo", "Drawing Canvas")}</p>
                     <div className="h-64 w-full bg-black/30 border border-white/10 rounded-xl relative overflow-hidden">
@@ -5023,7 +5012,7 @@ const BlockRenderer = React.memo(function BlockRenderer({
         }
 
         if (block.type === 'file') {
-    return (
+            return (
                 <FileBlockRenderer
                     block={block}
                     idx={idx}
@@ -5038,7 +5027,7 @@ const BlockRenderer = React.memo(function BlockRenderer({
         }
 
         if (block.type === 'video') {
-    return (
+            return (
                 <VideoBlockRenderer
                     block={block}
                     idx={idx}
@@ -5070,7 +5059,7 @@ const BlockRenderer = React.memo(function BlockRenderer({
         }
 
         if (block.type === 'separator') {
-    return (
+            return (
                 <div className="w-full py-3 flex items-center justify-center">
                     <hr className="w-full border-t border-zinc-200 dark:border-white/10" />
                 </div>
@@ -5080,7 +5069,7 @@ const BlockRenderer = React.memo(function BlockRenderer({
         return <div>Unknown block type: {String(block.type)}</div>
     } catch (e: any) {
         console.error("Error rendering block:", e, block)
-    return (
+        return (
             <div className="p-4 border border-red-500/50 rounded bg-red-500/10 text-red-500">
                 Error rendering block: {e?.message || String(e)}
             </div>
@@ -5156,11 +5145,10 @@ const BlockWrapper = React.memo(({
                                                     : (Array.isArray(block.content) ? block.content : []);
                                                 updateBlock(block.id, { title: curTitle, items: curItems, columns: cols });
                                             }}
-                                            className={`px-1.5 py-0.5 rounded-md text-[10px] font-bold transition-colors cursor-pointer ${
-                                                active
-                                                    ? 'bg-primary text-primary-foreground shadow-sm'
-                                                    : 'text-muted-foreground hover:text-foreground'
-                                            }`}
+                                            className={`px-1.5 py-0.5 rounded-md text-[10px] font-bold transition-colors cursor-pointer ${active
+                                                ? 'bg-primary text-primary-foreground shadow-sm'
+                                                : 'text-muted-foreground hover:text-foreground'
+                                                }`}
                                         >
                                             {cols}
                                         </button>
@@ -5301,8 +5289,8 @@ function FormatButton({ icon: Icon, label, onClick, active }: { icon: any, label
                 onClick();
             }}
             className={`p-1.5 rounded transition-all active:scale-95 shrink-0 ${active
-                    ? "bg-zinc-200 text-zinc-900 dark:bg-zinc-800 dark:text-zinc-100 border border-zinc-300 dark:border-zinc-700 font-bold"
-                    : "hover:bg-white/10 text-muted-foreground hover:text-foreground"
+                ? "bg-zinc-200 text-zinc-900 dark:bg-zinc-800 dark:text-zinc-100 border border-zinc-300 dark:border-zinc-700 font-bold"
+                : "hover:bg-white/10 text-muted-foreground hover:text-foreground"
                 }`}
             title={label}
         >
@@ -5372,9 +5360,9 @@ export function sanitizeNoteHtml(html: string): string {
                         if (!s) return false;
                         const propName = s.split(':')[0].trim().toLowerCase();
                         return propName !== 'color' &&
-                               propName !== 'font-color' &&
-                               propName !== 'text-decoration-color' &&
-                               propName !== '-webkit-text-fill-color';
+                            propName !== 'font-color' &&
+                            propName !== 'text-decoration-color' &&
+                            propName !== '-webkit-text-fill-color';
                     })
                     .join('; ');
                 if (cleanStyles) {
@@ -5670,7 +5658,7 @@ const RichTextEditor = React.memo(function RichTextEditor({ content, onChange, a
             }
         };
         window.addEventListener('mynotes:flush-active-editor', handleFlush);
-    return () => window.removeEventListener('mynotes:flush-active-editor', handleFlush);
+        return () => window.removeEventListener('mynotes:flush-active-editor', handleFlush);
     }, [onChange]);
 
     const handleInput = useCallback(() => {
@@ -5791,7 +5779,7 @@ const RichTextEditor = React.memo(function RichTextEditor({ content, onChange, a
             handleInput();
             const combinedSource = `${text || ''} ${html || ''}`;
             if (/https?:\/\//i.test(combinedSource)) {
-                maybeInsertLinkPreviews(combinedSource).catch(() => {});
+                maybeInsertLinkPreviews(combinedSource).catch(() => { });
             }
         }
     };
@@ -5988,7 +5976,7 @@ const RichTextEditor = React.memo(function RichTextEditor({ content, onChange, a
                         const plainText = editorRef.current.innerText || '';
                         const hasAnchorUrl = !!editorRef.current.querySelector('a[href^="http"]');
                         if (hasAnchorUrl || /https?:\/\//i.test(plainText)) {
-                            maybeInsertLinkPreviews(plainText).catch(() => {});
+                            maybeInsertLinkPreviews(plainText).catch(() => { });
                         }
                         const currentHtml = editorRef.current.innerHTML;
                         if (currentHtml !== lastEmittedContentRef.current) {
@@ -6100,56 +6088,56 @@ function getBlockIconAndLabel(type: BlockType, language: string) {
     const iconClass = (colorClass: string) => `w-3.5 h-3.5 ${isBlackTheme ? 'text-zinc-900 dark:text-zinc-100' : colorClass}`;
     switch (type) {
         case 'text':
-    return (
+            return (
                 <>
                     <Type className={iconClass("text-blue-400")} />
                     <span>{isEs ? "Texto" : isZh ? "文本" : "Text"}</span>
                 </>
             );
         case 'task-list':
-    return (
+            return (
                 <>
                     <CheckSquare className={iconClass("text-green-400")} />
                     <span>{isEs ? "Lista de tareas" : isZh ? "任务列表" : "Task List"}</span>
                 </>
             );
         case 'table':
-    return (
+            return (
                 <>
                     <TableIcon className={iconClass("text-purple-400")} />
                     <span>{isEs ? "Tabla" : isZh ? "表格" : "Table"}</span>
                 </>
             );
         case 'image':
-    return (
+            return (
                 <>
                     <ImageIcon className={iconClass("text-yellow-400")} />
                     <span>{isEs ? "Imagen" : isZh ? "图片" : "Image"}</span>
                 </>
             );
         case 'drawing':
-    return (
+            return (
                 <>
                     <PenTool className={iconClass("text-orange-400")} />
                     <span>{isEs ? "Dibujo" : isZh ? "绘图" : "Drawing"}</span>
                 </>
             );
         case 'file':
-    return (
+            return (
                 <>
                     <Paperclip className={iconClass("text-sky-400")} />
                     <span>{isEs ? "Archivo" : isZh ? "文件" : "File"}</span>
                 </>
             );
         case 'video':
-    return (
+            return (
                 <>
                     <Film className={iconClass("text-purple-400")} />
                     <span>{isEs ? "Video" : isZh ? "视频" : "Video"}</span>
                 </>
             );
         case 'audio':
-    return (
+            return (
                 <>
                     <Mic className={iconClass("text-rose-400")} />
                     <span>{isEs ? "Nota de voz" : isZh ? "语音笔记" : "Voice note"}</span>
