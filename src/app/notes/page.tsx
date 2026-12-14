@@ -21,11 +21,6 @@ import { ConfirmationDialog } from "@/components/ui/confirmation-dialog"
 import { MobileContextMenu } from "@/components/ui/mobile-context-menu"
 import { getLocalImageSrc } from "@/lib/image-utils"
 import { useLocalUrl } from "@/hooks/use-local-url"
-import { useDeferredBlur } from "@/hooks/use-deferred-blur"
-import { useMotion } from "@/hooks/use-motion-tier"
-import { computeMenuOrigin, type AnchoredMenuOrigin } from "@/lib/motion/menu-origin"
-import { useListFirstVisit } from "@/lib/motion/list-session"
-import { computeCardOriginPercent, runNoteCardViewTransition } from "@/lib/motion/view-transition"
 import { lt } from "@/lib/i18n-inline"
 
 export default function NotesPage() {
@@ -70,9 +65,6 @@ export default function NotesPage() {
     const common = translations[language].common
     const [editingNote, setEditingNote] = useState<Note | null>(null)
     const [editorSourceRect, setEditorSourceRect] = useState<NoteSourceRect | null>(null)
-    const [editorOrigin, setEditorOrigin] = useState<string>("50% 50%")
-    const [isEditorMorphing, setIsEditorMorphing] = useState(false)
-    const [usedViewTransition, setUsedViewTransition] = useState(false)
     const [mounted, setMounted] = useState(false)
     const [shouldCascadeNotes] = useState(() => {
         if (typeof window === "undefined") return false
@@ -84,11 +76,6 @@ export default function NotesPage() {
     const [isDeleting, setIsDeleting] = useState<string | null>(null)
     const [sortBy, setSortBy] = useState<'recent' | 'oldest' | 'az' | 'za'>('recent')
     const [isSortOpen, setIsSortOpen] = useState(false)
-    const sortMenuBlur = useDeferredBlur(isSortOpen, 180)
-    const motionSys = useMotion()
-    const isFirstNotesVisit = useListFirstVisit("/notes")
-    const sortTriggerRef = useRef<HTMLButtonElement>(null)
-    const [sortMenuOrigin, setSortMenuOrigin] = useState<AnchoredMenuOrigin>({ transformOrigin: "right top", originY: -6 })
     const searchParams = useSearchParams()
 
     const sortedNotes = useMemo(() => {
@@ -221,25 +208,8 @@ export default function NotesPage() {
                 setEditorSourceRect(null)
             }
         }
-        const cardEl = typeof document !== "undefined"
-            ? (document.querySelector(`[data-note-id="${note.id}"]`) as HTMLElement | null)
-            : null
-        setEditorOrigin(computeCardOriginPercent(cardEl))
-        const started = runNoteCardViewTransition({
-            cardEl,
-            allowMorph: motionSys.allowMorph,
-            onStart: () => {
-                setUsedViewTransition(true)
-                setIsEditorMorphing(true)
-            },
-            onUpdate: () => setEditingNote(note),
-            onFinish: () => setIsEditorMorphing(false),
-        })
-        if (!started) {
-            setUsedViewTransition(false)
-            setIsEditorMorphing(false)
-        }
-    }, [motionSys.allowMorph])
+        setEditingNote(note)
+    }, [])
 
     const handleDeleteNote = React.useCallback((id: string) => {
         setIsDeleting(id)
@@ -262,13 +232,7 @@ export default function NotesPage() {
                     {/* Premium Sorting Dropdown Menu */}
                     <div className="relative self-end md:self-auto">
                         <button
-                            ref={sortTriggerRef}
-                            onClick={() => {
-                                if (!isSortOpen) {
-                                    setSortMenuOrigin(computeMenuOrigin(sortTriggerRef.current, { preferredSide: "bottom", preferredAlign: "right" }))
-                                }
-                                setIsSortOpen(!isSortOpen)
-                            }}
+                            onClick={() => setIsSortOpen(!isSortOpen)}
                             className="p-2 text-zinc-400 dark:text-zinc-500 hover:text-zinc-600 dark:hover:text-zinc-300 transition-all duration-300 active:scale-95 cursor-pointer rounded-lg hover:bg-black/5 dark:hover:bg-white/5 flex items-center justify-center"
                             aria-label="Sort Notes"
                         >
