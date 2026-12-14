@@ -366,7 +366,7 @@ const AI_TOOLS = [
         type: 'function',
         function: {
             name: 'reprioritize_tasks',
-            description: 'Actualiza la prioridad (High, Medium, Low) y opcionalmente el orden de múltiples hábitos o tareas según tu criterio de importancia.',
+            description: 'Reevalúa la importancia real de múltiples hábitos/tareas y CAMBIA su prioridad (High, Medium, Low) y orden: salud, hidratación, estudio, trabajo y ejercicio suelen ir en High; desarrollo secundario en Medium; ocio, videojuegos o distracciones en Low. No copies los niveles actuales sin reevaluarlos.',
             parameters: {
                 type: 'object',
                 properties: {
@@ -2104,7 +2104,7 @@ Reglas operativas:
 - Para acciones sencillas (renombrar, marcar, borrar, crear un hábito simple) o preguntas breves, responde en MÁXIMO 1-2 frases directas para ahorrar tokens. Solo extiende la respuesta si el tema es complejo o el usuario pide detalle.
 - Si usas search_web, haz UNA sola consulta bien enfocada (máximo 1 llamada) para no agotar la cuota ni provocar error 429.
 - No muestres IDs/UUIDs ni tablas "|".
-- Para organizar o priorizar hábitos, SIEMPRE ejecuta reprioritize_tasks con updates: [{"id": "<título exacto>", "energyLevel": "High"|"Medium"|"Low"}] y orderedIds: ["<título1>", ...]. NUNCA te limites a listar los hábitos en texto sin ejecutar reprioritize_tasks para moverlos realmente.
+- Para organizar o priorizar hábitos, SIEMPRE reevalúa su importancia real (ej.: salud, tomar agua, estudiar, programar, entrenar/trabajo → High; metas o idiomas secundarios → Medium; ocio, videojuegos, "no hacer nada" o distracciones → Low) y ejecuta reprioritize_tasks CAMBIANDO sus energyLevel con updates: [{"id": "<título exacto>", "energyLevel": "High"|"Medium"|"Low"}] y orderedIds: ["<título1>", ...]. NUNCA te limites a listarlos ni a copiar sus prioridades actuales sin reclasificarlos.
 - Al crear una nota (ej. lista del supermercado, compras, tareas, resumen o apuntes), SIEMPRE genera el contenido completo dentro de la nota: usa checklistItems con todos los artículos/pasos si es una lista, y/o text completo si es redacción.
 - Si el usuario pide revisar una nota existente, usa read_note con titleQuery.
 - Si el mensaje incluye "[Contenido extraído de ...]" o si read_note/read_attached_file devuelve "extractedText", YA TIENES el contenido completo de ese documento Word/Excel/PowerPoint/texto; léelo y úsalo directamente sin decir nunca que no puedes abrir documentos.
