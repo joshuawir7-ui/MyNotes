@@ -872,9 +872,35 @@ async function executeTool(
         }
         case 'update_task': {
             const rawKey = String(args?.id || '').trim();
-            const existing = (st.tasks || []).find(
-                (t) => t.id === rawKey || t.title.toLowerCase().trim() === rawKey.toLowerCase()
-            );
+            const normalizeText = (s: string) =>
+                s
+                    .normalize('NFD')
+                    .replace(/[\u0300-\u036f]/g, '')
+                    .toLowerCase()
+                    .trim();
+            const findTaskByKey = (tasks: typeof st.tasks, key: string) => {
+                const trimmed = key.trim();
+                if (!trimmed) return undefined;
+                const exact = tasks.find((t) => t.id === trimmed || t.title.toLowerCase().trim() === trimmed.toLowerCase());
+                if (exact) return exact;
+                const norm = normalizeText(trimmed);
+                const normExact = tasks.find((t) => normalizeText(t.title) === norm);
+                if (normExact) return normExact;
+                if (norm.length >= 4) {
+                    const partials = tasks.filter((t) => normalizeText(t.title).includes(norm) || norm.includes(normalizeText(t.title)));
+                    if (partials.length === 1) return partials[0];
+                }
+                return undefined;
+            };
+            const normalizeEnergy = (val: unknown): EnergyLevel | null => {
+                const v = normalizeText(String(val || ''));
+                if (['high', 'alta', 'alto', 'urgent', 'urgente', 'prioridad alta'].includes(v)) return 'High';
+                if (['medium', 'media', 'medio', 'normal', 'prioridad media'].includes(v)) return 'Medium';
+                if (['low', 'baja', 'bajo', 'prioridad baja'].includes(v)) return 'Low';
+                return null;
+            };
+
+            const existing = findTaskByKey(st.tasks || [], rawKey);
             if (!existing) return { ok: false, error: 'Hábito/tarea no encontrado' };
             const targetId = existing.id;
             const updates: any = { lastUpdated: Date.now() };
@@ -892,8 +918,9 @@ async function executeTool(
                         completedDates: Array.isArray(s.completedDates) ? s.completedDates : [],
                     }));
             }
-            if (['High', 'Medium', 'Low'].includes(args?.energyLevel)) {
-                updates.energyLevel = args.energyLevel;
+            const normEnergy = normalizeEnergy(args?.energyLevel ?? args?.priority);
+            if (normEnergy) {
+                updates.energyLevel = normEnergy;
                 choreoMeta.movedTaskIds.push(targetId);
             }
             if (['None', 'Daily', 'Weekly', 'Monthly', 'Once'].includes(args?.recurrence)) {
@@ -906,20 +933,86 @@ async function executeTool(
             return { ok: true };
         }
         case 'reprioritize_tasks': {
-            const updates: Array<{ id: string; energyLevel: EnergyLevel }> = Array.isArray(args?.updates) ? args.updates : [];
+            const normalizeText = (s: string) =>
+                s
+                    .normalize('NFD')
+                    .replace(/[\u0300-\u036f]/g, '')
+                    .toLowerCase()
+                    .trim();
+            const findTaskByKey = (tasks: typeof st.tasks, key: string) => {
+                const trimmed = key.trim();
+                if (!trimmed) return undefined;
+                const exact = tasks.find((t) => t.id === trimmed || t.title.toLowerCase().trim() === trimmed.toLowerCase());
+                if (exact) return exact;
+                const norm = normalizeText(trimmed);
+                const normExact = tasks.find((t) => normalizeText(t.title) === norm);
+                if (normExact) return normExact;
+                if (norm.length >= 4) {
+                    const partials = tasks.filter((t) => normalizeText(t.title).includes(norm) || norm.includes(normalizeText(t.title)));
+                    if (partials.length === 1) return partials[0];
+                }
+                return undefined;
+            };
+            const normalizeEnergy = (val: unknown): EnergyLevel | null => {
+                const v = normalizeText(String(val || ''));
+                if (['high', 'alta', 'alto', 'urgent', 'urgente', 'prioridad alta'].includes(v)) return 'High';
+                if (['medium', 'media', 'medio', 'normal', 'prioridad media'].includes(v)) return 'Medium';
+                if (['low', 'baja', 'bajo', 'prioridad baja'].includes(v)) return 'Low';
+                return null;
+            };
+
+            const rawUpdates: Array<any> = Array.isArray(args?.updates) ? args.updates : [];
             const updateMap = new Map<string, EnergyLevel>();
             const currentTasks = st.tasks || [];
-            for (const u of updates) {
-                const rawKey = String(u?.id || '').trim();
-                if (!rawKey || !['High', 'Medium', 'Low'].includes(u.energyLevel)) continue;
-                const match = currentTasks.find(
-                    (t) => t.id === rawKey || t.title.toLowerCase().trim() === rawKey.toLowerCase()
-                );
+            for (const u of rawUpdates) {
+                const rawKey = String(u?.id ?? u?.title ?? u?.name ?? '').trim();
+                const energy = normalizeEnergy(u?.energyLevel ?? u?.priority ?? u?.level);
+                if (!rawKey || !energy) continue;
+                const match = findTaskByKey(currentTasks, rawKey);
                 if (match) {
-                    updateMap.set(match.id, u.energyLevel);
-                    choreoMeta.movedTaskIds.push(match.id);
+                    updateMap.set(match.id, energy);
+                    if (!choreoMeta.movedTaskIds.includes(match.id)) {
+                        choreoMeta.movedTaskIds.push(match.id);
+                    }
                 }
             }
+            // Fallback if model passed { high: [...], medium: [...], low: [...] }
+            for (const [groupKey, energy] of [['high', 'High'], ['medium', 'Medium'], ['low', 'Low']] as const) {
+                const arr = args?.[groupKey];
+                if (Array.isArray(arr)) {
+                    for (const item of arr) {
+                        const rawKey = String(typeof item === 'string' ? item : item?.id ?? item?.title ?? '').trim();
+                        const match = findTaskByKey(currentTasks, rawKey);
+                        if (match) {
+                            updateMap.set(match.id, energy);
+                            if (!choreoMeta.movedTaskIds.includes(match.id)) {
+                                choreoMeta.movedTaskIds.push(match.id);
+                            }
+                        }
+                    }
+                }
+            }
+
+            const rawOrderedIds: string[] = Array.isArray(args?.orderedIds) ? args.orderedIds : [];
+            const matchedOrderedIds: string[] = [];
+            for (const rawId of rawOrderedIds) {
+                const match = findTaskByKey(currentTasks, String(rawId || ''));
+                if (match && !matchedOrderedIds.includes(match.id)) {
+                    matchedOrderedIds.push(match.id);
+                    if (!choreoMeta.movedTaskIds.includes(match.id)) {
+                        choreoMeta.movedTaskIds.push(match.id);
+                    }
+                }
+            }
+
+            if (updateMap.size === 0 && matchedOrderedIds.length === 0) {
+                return {
+                    ok: false,
+                    updatedCount: 0,
+                    error: 'No se actualizó ningún hábito porque ningún id/título coincidió o faltó updates. Llama de nuevo a reprioritize_tasks pasando updates: [{ id: "<título exacto del hábito>", energyLevel: "High" | "Medium" | "Low" }] usando los títulos exactos de list_tasks.',
+                };
+            }
+
             pendingCommits.push(() => {
                 const latest = useStore.getState().tasks || [];
                 let nextTasks = latest.map((t) =>
@@ -927,13 +1020,9 @@ async function executeTool(
                         ? { ...t, energyLevel: updateMap.get(t.id)!, lastUpdated: Date.now() }
                         : t
                 );
-                if (Array.isArray(args?.orderedIds) && args.orderedIds.length > 0) {
+                if (matchedOrderedIds.length > 0) {
                     const posMap = new Map<string, number>();
-                    args.orderedIds.forEach((rawId: string, idx: number) => {
-                        const key = String(rawId || '').trim();
-                        const match = latest.find((t) => t.id === key || t.title.toLowerCase().trim() === key.toLowerCase());
-                        if (match) posMap.set(match.id, idx);
-                    });
+                    matchedOrderedIds.forEach((id, idx) => posMap.set(id, idx));
                     nextTasks = [...nextTasks].sort((a, b) => {
                         const pa = posMap.has(a.id) ? posMap.get(a.id)! : Number.MAX_SAFE_INTEGER;
                         const pb = posMap.has(b.id) ? posMap.get(b.id)! : Number.MAX_SAFE_INTEGER;
@@ -942,8 +1031,9 @@ async function executeTool(
                 }
                 useStore.setState({ tasks: nextTasks });
             });
-            actionLog.push(`${updateMap.size} hábito(s)/tarea(s) priorizados`);
-            return { ok: true, updatedCount: updateMap.size };
+            const totalAffected = Math.max(updateMap.size, matchedOrderedIds.length);
+            actionLog.push(`${totalAffected} hábito(s)/tarea(s) priorizados`);
+            return { ok: true, updatedCount: totalAffected };
         }
         case 'toggle_task': {
             const rawKey = String(args?.id || '').trim();
@@ -2014,7 +2104,7 @@ Reglas operativas:
 - Para acciones sencillas (renombrar, marcar, borrar, crear un hábito simple) o preguntas breves, responde en MÁXIMO 1-2 frases directas para ahorrar tokens. Solo extiende la respuesta si el tema es complejo o el usuario pide detalle.
 - Si usas search_web, haz UNA sola consulta bien enfocada (máximo 1 llamada) para no agotar la cuota ni provocar error 429.
 - No muestres IDs/UUIDs ni tablas "|".
-- Para organizar o priorizar hábitos usa UNA sola llamada a reprioritize_tasks usando los nombres exactos en id.
+- Para organizar o priorizar hábitos, SIEMPRE ejecuta reprioritize_tasks con updates: [{"id": "<título exacto>", "energyLevel": "High"|"Medium"|"Low"}] y orderedIds: ["<título1>", ...]. NUNCA te limites a listar los hábitos en texto sin ejecutar reprioritize_tasks para moverlos realmente.
 - Al crear una nota (ej. lista del supermercado, compras, tareas, resumen o apuntes), SIEMPRE genera el contenido completo dentro de la nota: usa checklistItems con todos los artículos/pasos si es una lista, y/o text completo si es redacción.
 - Si el usuario pide revisar una nota existente, usa read_note con titleQuery.
 - Si el mensaje incluye "[Contenido extraído de ...]" o si read_note/read_attached_file devuelve "extractedText", YA TIENES el contenido completo de ese documento Word/Excel/PowerPoint/texto; léelo y úsalo directamente sin decir nunca que no puedes abrir documentos.
