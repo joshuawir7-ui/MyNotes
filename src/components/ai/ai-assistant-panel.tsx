@@ -1040,7 +1040,7 @@ export function AiAssistantPanel() {
                                             handleSend()
                                         }
                                     }}
-                                    placeholder="Escribe una instrucción para la IA..."
+                                    placeholder={lt(language, "Escriba aquí", "Write here")}
                                     rows={1}
                                     className={`flex-1 resize-none min-h-[40px] max-h-[156px] px-3.5 py-2.5 bg-transparent text-sm leading-[20px] outline-none ${composerOverflow ? "overflow-y-auto" : "overflow-hidden"}`}
                                 />
