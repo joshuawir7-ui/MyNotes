@@ -644,12 +644,9 @@ const NoteCard = memo(({ note, onEdit, onDelete, onTogglePin, isAiCreated, t }: 
             onTogglePin={() => onTogglePin(note.id)}
             isPinned={note.isPinned}
         >
-            <motion.div
+            <div
                 data-note-id={note.id}
                 onClick={handleCardClick}
-                initial={isAiCreated ? { opacity: 0, scale: 0.92, y: 18 } : false}
-                animate={{ opacity: 1, scale: 1, y: 0 }}
-                transition={{ duration: 0.4, ease: [0.22, 1, 0.36, 1] }}
                 style={{ contentVisibility: 'auto', containIntrinsicSize: 'auto 220px' }}
                 className={`glass-panel p-5 sm:p-6 rounded-2xl hover:scale-[1.02] transition-all duration-150 cursor-pointer group flex flex-col justify-between min-h-[160px] gap-2 relative w-full ${isAiCreated ? 'ring-2 ring-indigo-500/60 shadow-lg' : ''}`}
             >
@@ -691,7 +688,7 @@ const NoteCard = memo(({ note, onEdit, onDelete, onTogglePin, isAiCreated, t }: 
                         <Trash2 className="w-4 h-4" />
                     </button>
                 </div>
-            </motion.div>
+            </div>
         </MobileContextMenu>
     );
 }, (prev, next) => {

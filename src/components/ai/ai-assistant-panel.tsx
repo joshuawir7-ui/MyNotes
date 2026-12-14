@@ -9,6 +9,7 @@ import { lt } from "@/lib/i18n-inline"
 import { Sparkles, X, Settings2, Send, Trash2, CheckCircle2, Eye, EyeOff, Loader2, FileText, Images, RefreshCw, Mic } from "lucide-react"
 import { getFileIcon } from "@/lib/file-icons"
 import { FloatingLiveDictationButton } from "@/components/notes/voice-note"
+import { captureChoreoSnapshot, playChoreographyFLIP } from "@/lib/ai-choreography"
 import {
     AI_PROVIDER_PRESETS,
     type AIAssistantStatus,
@@ -402,15 +403,15 @@ export function AiAssistantPanel() {
             router.push(targetRoute)
         }
 
-        const commitDelay = needsNav ? 560 : 380
-        const returnDelay = needsNav ? 2850 : 2350
+        const commitDelay = needsNav ? 600 : 380
+        const returnDelay = needsNav ? 3050 : 2550
 
         setTimeout(() => {
+            const beforeSnapshot = captureChoreoSnapshot()
             commits.forEach((commitFn) => commitFn())
             ;(window as any).__mynotesPendingChoreo = { meta, ts: Date.now() }
-            setTimeout(() => {
-                window.dispatchEvent(new CustomEvent("mynotes:ai-choreography", { detail: meta }))
-            }, 90)
+            window.dispatchEvent(new CustomEvent("mynotes:ai-choreography", { detail: meta }))
+            playChoreographyFLIP(beforeSnapshot, meta)
         }, commitDelay)
         setTimeout(() => {
             setIsShowcasing(false)

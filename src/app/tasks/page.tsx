@@ -1132,19 +1132,9 @@ export default function TasksPage() {
                                                             const isAiMoving = aiMovedTaskIds.size > 0;
 
                                                             return (
-                                                                <motion.div
+                                                                <div
                                                                     key={habit.id}
                                                                     data-task-id={habit.id}
-                                                                    layout={isAiMoving ? "position" : false}
-                                                                    layoutId={isAiMoving ? `habit-card-${habit.id}` : undefined}
-                                                                    initial={isAiHit ? { opacity: 0, y: 16, scale: 0.94 } : false}
-                                                                    animate={{ opacity: 1, y: 0, scale: 1 }}
-                                                                    transition={{
-                                                                        layout: { duration: 0.44, ease: [0.22, 1, 0.36, 1] },
-                                                                        duration: 0.38,
-                                                                        delay: isAiHit ? Math.min(index, 6) * 0.045 : 0,
-                                                                        ease: [0.22, 1, 0.36, 1],
-                                                                    }}
                                                                     className={`${isSingleLast ? "md:col-span-2 md:justify-self-center w-full md:max-w-[calc(50%-8px)]" : "w-full"} rounded-xl transition-shadow duration-500 ${aiMovedTaskIds.has(habit.id) ? "ring-2 ring-indigo-500/60 shadow-lg" : ""}`}
                                                                 >
                                                                     <HabitCard
@@ -1164,7 +1154,7 @@ export default function TasksPage() {
                                                                         t={t}
                                                                         common={common}
                                                                     />
-                                                                </motion.div>
+                                                                </div>
                                                             );
                                                         });
                                                     })()}

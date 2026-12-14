@@ -501,21 +501,13 @@ export default function GoalsPage() {
                 {goals.map((goal) => {
                     const isAiHit = aiAffectedGoalIds.has(goal.id)
                     return (
-                        <motion.div
+                        <div
                             key={goal.id}
                             data-goal-id={goal.id}
-                            layout={aiAffectedGoalIds.size > 0 ? "position" : false}
-                            initial={isAiHit ? { opacity: 0, scale: 0.93, y: 18 } : false}
-                            animate={{ opacity: 1, scale: 1, y: 0 }}
-                            transition={{
-                                layout: { duration: 0.42, ease: [0.22, 1, 0.36, 1] },
-                                duration: 0.4,
-                                ease: [0.22, 1, 0.36, 1],
-                            }}
                             className={`rounded-3xl transition-shadow duration-500 ${isAiHit ? "ring-2 ring-indigo-500/60 shadow-xl" : ""}`}
                         >
                             <GoalCard goal={goal} />
-                        </motion.div>
+                        </div>
                     )
                 })}
             </div>

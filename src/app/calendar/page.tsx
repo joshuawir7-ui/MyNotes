@@ -384,18 +384,9 @@ export default function CalendarPage() {
                                 const config = eventColors.find(c => c.value === item.color) || eventColors[0]
                                 const isAiEvent = aiAffectedEventIds.has(item.id)
                                 return (
-                                    <motion.div
+                                    <div
                                         key={item.id}
                                         data-event-id={item.id}
-                                        layout={aiAffectedEventIds.size > 0 ? "position" : false}
-                                        layoutId={aiAffectedEventIds.size > 0 ? `cal-evt-${item.id}` : undefined}
-                                        initial={isAiEvent ? { opacity: 0, scale: 0.86, y: 10 } : false}
-                                        animate={{ opacity: 1, scale: 1, y: 0 }}
-                                        transition={{
-                                            layout: { duration: 0.42, ease: [0.22, 1, 0.36, 1] },
-                                            duration: 0.38,
-                                            ease: [0.22, 1, 0.36, 1],
-                                        }}
                                         className={`text-[8px] md:text-[9px] font-bold px-1 md:px-2 py-0.5 md:py-1 rounded-md md:rounded border break-all md:break-words [overflow-wrap:anywhere] leading-tight flex items-center justify-center gap-0.5 md:gap-1 shrink-0 w-full md:w-fit max-w-full text-center shadow-sm overflow-hidden box-border
                                         ${item.status === 'completed' || item.status === 'attendance' ? 'bg-green-500/20 text-green-300 border-green-500/30' :
                                                 item.status === 'failed' || item.status === 'absence' ? 'bg-red-500/20 text-red-300 border-red-500/30' :
@@ -408,7 +399,7 @@ export default function CalendarPage() {
                                         {(item.status === 'failed' || item.status === 'absence') && <XCircle className="w-2 h-2 md:w-2.5 md:h-2.5 shrink-0" />}
                                         {item.status === 'tardiness' && <Clock3 className="w-2 h-2 md:w-2.5 md:h-2.5 shrink-0" />}
                                         <span className="break-all md:break-words [overflow-wrap:anywhere] leading-tight">{item.title}</span>
-                                    </motion.div>
+                                    </div>
                                 )
                             } else {
                                 const isComp = item.status === 'completed'
