@@ -337,21 +337,6 @@ html.perf-no-backdrop *:not(.nav-shell):not(.nav-glass):not(.bl)::after {
   animation: note-expand-in 0.34s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
-@keyframes note-card-cascade {
-  0% {
-    opacity: 0;
-    transform: translate3d(0, 22px, 0) scale(0.97);
-  }
-  100% {
-    opacity: 1;
-    transform: translate3d(0, 0, 0) scale(1);
-  }
-}
-
-.animate-note-card-cascade {
-  animation: note-card-cascade 0.42s cubic-bezier(0.22, 1, 0.36, 1) both;
-}
-
 .modal-hide-nav .nav-shell {
   display: none !important;
 }
@@ -1507,8 +1492,21 @@ html[data-fx-motion="minimal"] .motion-text-blur-enter {
   font-family: var(--note-font-family, inherit) !important;
 }
 
-.rich-text-editor p {
-  margin-bottom: 0.5rem;
+.rich-text-editor {
+  font-size: 15.5px;
+  font-weight: 400;
+  line-height: 1.6;
+  letter-spacing: 0.01em;
+}
+
+.rich-text-editor p,
+.rich-text-editor > div:not([data-inline-task]):not([data-inline-voice]):not([data-link-preview]) {
+  margin-bottom: 16px;
+}
+
+.rich-text-editor p:last-child,
+.rich-text-editor > div:last-child {
+  margin-bottom: 0;
 }
 
 /* Restoring list styles for rich-text-editor */
@@ -1566,9 +1564,11 @@ html[data-fx-motion="minimal"] .motion-text-blur-enter {
 
 /* Fix browser-injected text color bugs inside editors for light theme */
 :not(.dark) .rich-text-editor,
-:not(.dark) .rich-text-editor *,
-:not(.dark) [contenteditable],
-:not(.dark) [contenteditable] * {
+:not(.dark) .rich-text-editor * {
+  color: #1F1F1F;
+}
+:not(.dark) [contenteditable]:not(.rich-text-editor),
+:not(.dark) [contenteditable]:not(.rich-text-editor) * {
   color: var(--foreground);
 }
 
@@ -2304,21 +2304,6 @@ html.mobile-landscape .nav-shell {
 
 .animate-note-expand-in {
   animation: note-expand-in 0.34s cubic-bezier(0.22, 1, 0.36, 1) both;
-}
-
-@keyframes note-card-cascade {
-  0% {
-    opacity: 0;
-    transform: translate3d(0, 22px, 0) scale(0.97);
-  }
-  100% {
-    opacity: 1;
-    transform: translate3d(0, 0, 0) scale(1);
-  }
-}
-
-.animate-note-card-cascade {
-  animation: note-card-cascade 0.42s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 .modal-hide-nav .nav-shell {
