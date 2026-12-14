@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { motion } from "framer-motion";
-import { Cloud, Smartphone, Plus } from "lucide-react";
+import { Cloud, Smartphone, Plus, X } from "lucide-react";
 import { useStore } from "@/lib/store";
 import { useDeferredBlur } from "@/hooks/use-deferred-blur";
 import { pick } from "@/lib/i18n-inline";
@@ -12,6 +12,7 @@ export function SyncConflictDialog() {
     const language = useStore((state) => state.language);
     const syncConflict = useStore((state) => state.syncConflict);
     const resolveSyncConflict = useStore((state) => state.resolveSyncConflict);
+    const dismissSyncConflict = useStore((state) => state.dismissSyncConflict);
     const [mounted, setMounted] = useState(false);
     const [isResolving, setIsResolving] = useState(false);
     const lastOutsideClickRef = useRef<number>(0);
@@ -73,6 +74,18 @@ export function SyncConflictDialog() {
                     transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
                     className="pointer-events-auto w-full max-w-md rounded-[2rem] bg-white dark:bg-zinc-900 shadow-2xl border border-black/10 dark:border-white/10 p-6 flex flex-col overflow-hidden relative"
                 >
+                    {/* Botón X minimalista sin fondo para cerrar */}
+                    <button
+                        type="button"
+                        onClick={() => {
+                            if (!isResolving) dismissSyncConflict();
+                        }}
+                        aria-label={pick(language, { es: "Cerrar", en: "Close", zh: "关闭" })}
+                        className="absolute top-5 right-5 p-1 text-zinc-900 dark:text-white hover:opacity-65 active:scale-90 transition-opacity cursor-pointer"
+                    >
+                        <X className="w-4 h-4 stroke-[2.75]" />
+                    </button>
+
                     {/* Header: ? | Conflicto en la Sincronización */}
                     <div className="flex items-center justify-center gap-4 pb-3 border-b border-zinc-200 dark:border-zinc-800">
                         <span className="text-3xl font-black text-zinc-900 dark:text-white leading-none select-none">?</span>

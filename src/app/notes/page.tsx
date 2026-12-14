@@ -13,7 +13,6 @@ import { isNoteEmpty } from "@/lib/note-utils"
 import dynamic from "next/dynamic"
 
 const NoteEditor = dynamic(() => import("@/components/notes/note-editor").then(m => m.NoteEditor), { ssr: false })
-import type { NoteSourceRect } from "@/components/notes/note-editor"
 import { Reveal } from "@/components/ui/reveal"
 import { translations } from "@/lib/translations"
 import { PageDescription } from "@/components/ui/page-description"
@@ -64,7 +63,6 @@ export default function NotesPage() {
     const t = translations[language].pages.notes
     const common = translations[language].common
     const [editingNote, setEditingNote] = useState<Note | null>(null)
-    const [editorSourceRect, setEditorSourceRect] = useState<NoteSourceRect | null>(null)
     const [mounted, setMounted] = useState(false)
     const [shouldCascadeNotes] = useState(() => {
         if (typeof window === "undefined") return false
@@ -199,15 +197,6 @@ export default function NotesPage() {
     // Or just iterate notes to find the one with title "Untitled Note" and recent date.
 
     const handleEditNote = React.useCallback((note: Note) => {
-        if (typeof document !== "undefined") {
-            const cardEl = document.querySelector(`[data-note-id="${note.id}"]`)
-            if (cardEl) {
-                const r = cardEl.getBoundingClientRect()
-                setEditorSourceRect({ left: r.left, top: r.top, width: r.width, height: r.height })
-            } else {
-                setEditorSourceRect(null)
-            }
-        }
         setEditingNote(note)
     }, [])
 
@@ -244,7 +233,6 @@ export default function NotesPage() {
                         <AnimatePresence>
                             {isSortOpen && (
                                 <>
-                                    {/* Overlay to close the menu on clicking outside */}
                                     <div className="fixed inset-0 z-10" onClick={() => setIsSortOpen(false)} />
                                     <motion.div
                                         initial={{ opacity: 0, scale: 0.86, y: -8 }}
@@ -311,35 +299,31 @@ export default function NotesPage() {
                             <span className="font-medium">{t.create}</span>
                         </div>
 
-                            {sortedNotes.map((note, idx) => (
-                                <div
-                                    key={note.id}
-                                    className={shouldCascadeNotes && idx < 8 ? "animate-note-card-cascade" : undefined}
-                                    style={shouldCascadeNotes && idx < 8 ? { animationDelay: `${idx * 45}ms` } : undefined}
-                                >
-                                    <NoteCard
-                                        note={note}
-                                        onEdit={handleEditNote}
-                                        onDelete={handleDeleteNote}
-                                        onTogglePin={handleTogglePin}
-                                        isAiCreated={aiCreatedNoteIds.has(note.id)}
-                                        t={t}
-                                    />
-                                </div>
-                            ))}
-                        </div>
-                    )}
+                        {sortedNotes.map((note, idx) => (
+                            <div
+                                key={note.id}
+                                className={shouldCascadeNotes && idx < 8 ? "animate-note-card-cascade" : undefined}
+                                style={shouldCascadeNotes && idx < 8 ? { animationDelay: `${idx * 45}ms` } : undefined}
+                            >
+                                <NoteCard
+                                    note={note}
+                                    onEdit={handleEditNote}
+                                    onDelete={handleDeleteNote}
+                                    onTogglePin={handleTogglePin}
+                                    isAiCreated={aiCreatedNoteIds.has(note.id)}
+                                    t={t}
+                                />
+                            </div>
+                        ))}
+                    </div>
+                )}
             </div>
 
             {/* Editor Modal */}
             {editingNote && (
                 <NoteEditor
                     note={editingNote}
-                    sourceRect={editorSourceRect}
-                    onClose={() => {
-                        setEditingNote(null)
-                        setEditorSourceRect(null)
-                    }}
+                    onClose={() => setEditingNote(null)}
                 />
             )}
 
@@ -663,9 +647,9 @@ const NoteCard = memo(({ note, onEdit, onDelete, onTogglePin, isAiCreated, t }: 
             <motion.div
                 data-note-id={note.id}
                 onClick={handleCardClick}
-                initial={isAiCreated ? { opacity: 0, scale: 0.9, y: 18 } : false}
+                initial={isAiCreated ? { opacity: 0, scale: 0.92, y: 18 } : false}
                 animate={{ opacity: 1, scale: 1, y: 0 }}
-                transition={{ type: "spring", stiffness: 260, damping: 22 }}
+                transition={{ duration: 0.4, ease: [0.22, 1, 0.36, 1] }}
                 style={{ contentVisibility: 'auto', containIntrinsicSize: 'auto 220px' }}
                 className={`glass-panel p-5 sm:p-6 rounded-2xl hover:scale-[1.02] transition-all duration-150 cursor-pointer group flex flex-col justify-between min-h-[160px] gap-2 relative w-full ${isAiCreated ? 'ring-2 ring-indigo-500/60 shadow-lg' : ''}`}
             >

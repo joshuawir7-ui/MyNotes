@@ -5,7 +5,7 @@ import { LocalImage } from "@/components/ui/local-image"
 import { Reveal } from "@/components/ui/reveal"
 import { useStore, GoalType, GoalObjective } from "@/lib/store"
 import { translations } from "@/lib/translations"
-import { useState, useEffect } from "react"
+import { useState, useEffect, useMemo } from "react"
 import { Plus, Target, X, Camera, TrendingUp, ListChecks, CalendarDays, CalendarCheck2 } from "lucide-react"
 import { GoalCard } from "@/components/dashboard/goal-card"
 import { motion, AnimatePresence } from "framer-motion"
@@ -179,9 +179,8 @@ export default function GoalsPage() {
 
                     <button
                         onClick={() => setIsCreating(true)}
-                        className={`w-full md:w-auto flex items-center justify-center gap-2 px-8 py-4 bg-primary text-primary-foreground font-bold rounded-2xl hover:scale-105 transition-all ${
-                            appColor === 'black' ? 'shadow-none' : 'shadow-xl shadow-primary/20 neon-glow'
-                        }`}
+                        className={`w-full md:w-auto flex items-center justify-center gap-2 px-8 py-4 bg-primary text-primary-foreground font-bold rounded-2xl hover:scale-105 transition-all ${appColor === 'black' ? 'shadow-none' : 'shadow-xl shadow-primary/20 neon-glow'
+                            }`}
                     >
                         <Plus className="w-6 h-6" />
                         {t.newGoalBtn}
@@ -203,7 +202,7 @@ export default function GoalsPage() {
                                 onClick={() => setIsCreating(false)}
                             />
 
-                            {/* Modal Panel: animates ONLY transform (scale, y), NO opacity on panel */}
+                            {/* Modal Panel: animates ONLY transform */}
                             <motion.div
                                 initial={{ y: 24 }}
                                 animate={{ y: 0 }}
@@ -228,260 +227,258 @@ export default function GoalsPage() {
 
                                         <form onSubmit={handleSubmit} className="grid grid-cols-1 md:grid-cols-2 gap-5 items-start">
                                             <div className="space-y-5">
-                                            <div>
-                                                <label className="block text-xs font-black uppercase tracking-widest text-muted-foreground mb-2">{t.goalName}</label>
-                                                <input
-                                                    autoFocus
-                                                    required
-                                                    type="text"
-                                                    value={title}
-                                                    onChange={(e) => setTitle(e.target.value)}
-                                                    placeholder={t.placeholderGeneral}
-                                                    className="w-full glass-field rounded-xl px-4 py-3 focus:outline-none focus:border-primary/50 transition-colors"
-                                                />
-                                            </div>
-
-                                            <div>
-                                                <label className="block text-xs font-black uppercase tracking-widest text-muted-foreground mb-2">{t.goalType}</label>
-                                                <CustomSelect
-                                                    options={[
-                                                        {
-                                                            label: t.typeManual || (lt(language, "Progreso Manual", "Manual Progress")),
-                                                            value: "general",
-                                                            icon: <TrendingUp className="w-4 h-4 text-foreground/75" />,
-                                                        },
-                                                        {
-                                                            label: t.typeChecklist || (lt(language, "Cumplimiento de objetivos (Mini tareas)", "By Objectives")),
-                                                            value: "checklist",
-                                                            icon: <ListChecks className="w-4 h-4 text-foreground/75" />,
-                                                        },
-                                                        {
-                                                            label: lt(language, "Calendario diario (Check por día)", "Daily Calendar (Check per day)"),
-                                                            value: "calendar",
-                                                            icon: <CalendarDays className="w-4 h-4 text-foreground/75" />,
-                                                        },
-                                                        {
-                                                            label: lt(language, "Objetivos + Calendario diario", "Objectives + Daily Calendar"),
-                                                            value: "checklist_calendar",
-                                                            icon: <CalendarCheck2 className="w-4 h-4 text-foreground/75" />,
-                                                        },
-                                                    ]}
-                                                    value={type}
-                                                    onChange={(val) => setType(val as GoalType)}
-                                                />
-                                            </div>
-
-                                            {(type === 'calendar' || type === 'checklist_calendar') && (
-                                                <div className="space-y-2 glass-card p-4 rounded-2xl">
-                                                    <label className="block text-xs font-black uppercase tracking-widest text-muted-foreground/60">
-                                                        {lt(language, "Duración (Días)", "Duration (Days)")}
-                                                    </label>
+                                                <div>
+                                                    <label className="block text-xs font-black uppercase tracking-widest text-muted-foreground mb-2">{t.goalName}</label>
                                                     <input
-                                                        type="number"
-                                                        min="1"
-                                                        max="365"
-                                                        value={totalDays}
-                                                        onChange={(e) => setTotalDays(e.target.value)}
-                                                        placeholder="30"
-                                                        className="w-full px-4 py-3 bg-white/5 border border-white/10 rounded-xl focus:outline-none focus:ring-2 focus:ring-primary/50 text-sm"
+                                                        autoFocus
+                                                        required
+                                                        type="text"
+                                                        value={title}
+                                                        onChange={(e) => setTitle(e.target.value)}
+                                                        placeholder={t.placeholderGeneral}
+                                                        className="w-full glass-field rounded-xl px-4 py-3 focus:outline-none focus:border-primary/50 transition-colors"
                                                     />
                                                 </div>
-                                            )}
 
-                                            {type !== 'calendar' && type !== 'checklist_calendar' && (
-                                            <div className="flex items-center gap-3 glass-card p-4 rounded-2xl">
-                                                <input
-                                                    type="checkbox"
-                                                    id="hasBudget"
-                                                    checked={hasBudget}
-                                                    onChange={(e) => setHasBudget(e.target.checked)}
-                                                    className="w-4 h-4 rounded text-primary focus:ring-primary border-white/10 bg-white/5 cursor-pointer accent-primary"
-                                                />
-                                                <label htmlFor="hasBudget" className="text-sm font-medium text-foreground select-none cursor-pointer">
-                                                    {lt(language, "¿Establecer presupuesto / meta de ahorro?", "Set budget / savings goal?")}
-                                                </label>
-                                            </div>
-                                            )}
+                                                <div>
+                                                    <label className="block text-xs font-black uppercase tracking-widest text-muted-foreground mb-2">{t.goalType}</label>
+                                                    <CustomSelect
+                                                        options={[
+                                                            {
+                                                                label: t.typeManual || (lt(language, "Progreso Manual", "Manual Progress")),
+                                                                value: "general",
+                                                                icon: <TrendingUp className="w-4 h-4 text-foreground/75" />,
+                                                            },
+                                                            {
+                                                                label: t.typeChecklist || (lt(language, "Cumplimiento de objetivos (Mini tareas)", "By Objectives")),
+                                                                value: "checklist",
+                                                                icon: <ListChecks className="w-4 h-4 text-foreground/75" />,
+                                                            },
+                                                            {
+                                                                label: lt(language, "Calendario diario (Check por día)", "Daily Calendar (Check per day)"),
+                                                                value: "calendar",
+                                                                icon: <CalendarDays className="w-4 h-4 text-foreground/75" />,
+                                                            },
+                                                            {
+                                                                label: lt(language, "Objetivos + Calendario diario", "Objectives + Daily Calendar"),
+                                                                value: "checklist_calendar",
+                                                                icon: <CalendarCheck2 className="w-4 h-4 text-foreground/75" />,
+                                                            },
+                                                        ]}
+                                                        value={type}
+                                                        onChange={(val) => setType(val as GoalType)}
+                                                    />
+                                                </div>
 
-                                            {type !== 'calendar' && type !== 'checklist_calendar' && hasBudget && (
-                                                <div className="space-y-4 glass-card p-4 rounded-2xl animate-in fade-in slide-in-from-top-1 duration-250">
-                                                    <div>
-                                                        <label className="block text-xs font-black uppercase tracking-widest text-muted-foreground/60 mb-2">
-                                                            {`${lt(language, "Presupuesto Objetivo ($)", "Target Budget ($)").replace(/\(\$\)/g, `(${currency})`)}`}
+                                                {(type === 'calendar' || type === 'checklist_calendar') && (
+                                                    <div className="space-y-2 glass-card p-4 rounded-2xl">
+                                                        <label className="block text-xs font-black uppercase tracking-widest text-muted-foreground/60">
+                                                            {lt(language, "Duración (Días)", "Duration (Days)")}
                                                         </label>
                                                         <input
-                                                            required
                                                             type="number"
                                                             min="1"
-                                                            value={targetBudget}
-                                                            onChange={(e) => setTargetBudget(e.target.value)}
-                                                            placeholder="Ej: 500"
-                                                            className="w-full glass-field rounded-xl px-4 py-3 focus:outline-none focus:border-primary/50 transition-colors"
+                                                            max="365"
+                                                            value={totalDays}
+                                                            onChange={(e) => setTotalDays(e.target.value)}
+                                                            placeholder="30"
+                                                            className="w-full px-4 py-3 bg-white/5 border border-white/10 rounded-xl focus:outline-none focus:ring-2 focus:ring-primary/50 text-sm"
                                                         />
                                                     </div>
+                                                )}
 
-                                                    <div className="space-y-2">
-                                                        <label className="block text-[10px] font-black uppercase tracking-widest text-muted-foreground/60">
-                                                            {lt(language, "Origen del dinero", "Money source")}
+                                                {type !== 'calendar' && type !== 'checklist_calendar' && (
+                                                    <div className="flex items-center gap-3 glass-card p-4 rounded-2xl">
+                                                        <input
+                                                            type="checkbox"
+                                                            id="hasBudget"
+                                                            checked={hasBudget}
+                                                            onChange={(e) => setHasBudget(e.target.checked)}
+                                                            className="w-4 h-4 rounded text-primary focus:ring-primary border-white/10 bg-white/5 cursor-pointer accent-primary"
+                                                        />
+                                                        <label htmlFor="hasBudget" className="text-sm font-medium text-foreground select-none cursor-pointer">
+                                                            {lt(language, "¿Establecer presupuesto / meta de ahorro?", "Set budget / savings goal?")}
                                                         </label>
-                                                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                                                            <button
-                                                                type="button"
-                                                                onClick={() => setSyncWithBalance(false)}
-                                                                className={`p-3 rounded-xl border text-left transition-all ${
-                                                                    !syncWithBalance
+                                                    </div>
+                                                )}
+
+                                                {type !== 'calendar' && type !== 'checklist_calendar' && hasBudget && (
+                                                    <div className="space-y-4 glass-card p-4 rounded-2xl motion-list-enter">
+                                                        <div>
+                                                            <label className="block text-xs font-black uppercase tracking-widest text-muted-foreground/60 mb-2">
+                                                                {`${lt(language, "Presupuesto Objetivo ($)", "Target Budget ($)").replace(/\(\$\)/g, `(${currency})`)}`}
+                                                            </label>
+                                                            <input
+                                                                required
+                                                                type="number"
+                                                                min="1"
+                                                                value={targetBudget}
+                                                                onChange={(e) => setTargetBudget(e.target.value)}
+                                                                placeholder="Ej: 500"
+                                                                className="w-full glass-field rounded-xl px-4 py-3 focus:outline-none focus:border-primary/50 transition-colors"
+                                                            />
+                                                        </div>
+
+                                                        <div className="space-y-2">
+                                                            <label className="block text-[10px] font-black uppercase tracking-widest text-muted-foreground/60">
+                                                                {lt(language, "Origen del dinero", "Money source")}
+                                                            </label>
+                                                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() => setSyncWithBalance(false)}
+                                                                    className={`p-3 rounded-xl border text-left transition-all ${!syncWithBalance
                                                                         ? 'bg-black text-white dark:bg-white dark:text-black border-transparent font-semibold'
                                                                         : 'glass-field text-foreground/80 border-black/10 dark:border-white/10 hover:bg-black/5 dark:hover:bg-white/5'
-                                                                }`}
-                                                            >
-                                                                <div className="text-xs font-bold">
-                                                                    {lt(language, "Dinero reservado", "Reserved money")}
-                                                                </div>
-                                                                <div className={`text-[10px] mt-0.5 ${!syncWithBalance ? 'opacity-80' : 'text-muted-foreground'}`}>
-                                                                    {lt(language, "Separado del Balance (Añadir / Restar)", "Separate from Balance (Add / Subtract)")}
-                                                                </div>
-                                                            </button>
-                                                            <button
-                                                                type="button"
-                                                                onClick={() => setSyncWithBalance(true)}
-                                                                className={`p-3 rounded-xl border text-left transition-all ${
-                                                                    syncWithBalance
+                                                                        }`}
+                                                                >
+                                                                    <div className="text-xs font-bold">
+                                                                        {lt(language, "Dinero reservado", "Reserved money")}
+                                                                    </div>
+                                                                    <div className={`text-[10px] mt-0.5 ${!syncWithBalance ? 'opacity-80' : 'text-muted-foreground'}`}>
+                                                                        {lt(language, "Separado del Balance (Añadir / Restar)", "Separate from Balance (Add / Subtract)")}
+                                                                    </div>
+                                                                </button>
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() => setSyncWithBalance(true)}
+                                                                    className={`p-3 rounded-xl border text-left transition-all ${syncWithBalance
                                                                         ? 'bg-black text-white dark:bg-white dark:text-black border-transparent font-semibold'
                                                                         : 'glass-field text-foreground/80 border-black/10 dark:border-white/10 hover:bg-black/5 dark:hover:bg-white/5'
-                                                                }`}
+                                                                        }`}
+                                                                >
+                                                                    <div className="text-xs font-bold">
+                                                                        {lt(language, "Sincronizar con Balance", "Sync with Balance")}
+                                                                    </div>
+                                                                    <div className={`text-[10px] mt-0.5 ${syncWithBalance ? 'opacity-80' : 'text-muted-foreground'}`}>
+                                                                        {lt(language, "Usa el Balance General automáticamente", "Automatically reflects General Balance")}
+                                                                    </div>
+                                                                </button>
+                                                            </div>
+                                                        </div>
+                                                    </div>
+                                                )}
+
+                                                {(type === 'checklist' || type === 'checklist_calendar') && (
+                                                    <div className="space-y-3 glass-card p-4 rounded-2xl">
+                                                        <label className="block text-xs font-black uppercase tracking-widest text-muted-foreground/60 text-left">{t.stepsToComplete || "Pasos para completar"}</label>
+
+                                                        {/* List of current temp objectives */}
+                                                        {objectives.length > 0 && (
+                                                            <div className="space-y-2 max-h-40 overflow-y-auto custom-scrollbar pr-1">
+                                                                {objectives.map((obj, index) => (
+                                                                    <div key={index} className="flex items-center justify-between glass-field px-3 py-2 rounded-xl">
+                                                                        <div className="flex items-center gap-3">
+                                                                            {obj.image && (
+                                                                                <LocalImage src={obj.image} alt="" className="w-8 h-8 rounded object-cover border border-white/10 shrink-0" />
+                                                                            )}
+                                                                            <span className="text-sm opacity-90 text-left">{obj.title}</span>
+                                                                        </div>
+                                                                        <button
+                                                                            type="button"
+                                                                            onClick={() => handleRemoveObjective(index)}
+                                                                            className="text-muted-foreground hover:text-red-400 p-1 rounded-full transition-colors"
+                                                                        >
+                                                                            <X className="w-4 h-4" />
+                                                                        </button>
+                                                                    </div>
+                                                                ))}
+                                                            </div>
+                                                        )}
+
+                                                        {/* Preview of attached photo for the new objective */}
+                                                        {tempObjectivePhoto && (
+                                                            <div className="relative w-16 h-16 rounded-lg overflow-hidden border border-black/5 dark:border-white/10 flex-shrink-0 mb-2">
+                                                                <LocalImage src={tempObjectivePhoto} alt="" className="w-full h-full object-cover" />
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() => setTempObjectivePhoto(null)}
+                                                                    className="absolute top-0.5 right-0.5 p-0.5 bg-black/50 rounded-full text-white hover:bg-red-500 transition-colors"
+                                                                >
+                                                                    <X className="w-3 h-3" />
+                                                                </button>
+                                                            </div>
+                                                        )}
+
+                                                        {/* Input to add a new objective */}
+                                                        <div className="flex items-center gap-2">
+                                                            <input
+                                                                type="text"
+                                                                value={newObjectiveTitle}
+                                                                onChange={(e) => setNewObjectiveTitle(e.target.value)}
+                                                                onKeyDown={(e) => {
+                                                                    if (e.key === 'Enter') {
+                                                                        e.preventDefault();
+                                                                        handleAddObjective();
+                                                                    }
+                                                                }}
+                                                                placeholder={t.addStepPlaceholder || "Agrega un paso..."}
+                                                                className="flex-1 glass-field rounded-xl px-3 py-2 text-sm focus:outline-none focus:border-primary/50 transition-colors"
+                                                            />
+
+                                                            {/* Camera upload button */}
+                                                            <label className="p-2 bg-primary/10 text-primary rounded-xl hover:bg-primary/20 cursor-pointer transition-all shrink-0">
+                                                                <Camera className="w-4.5 h-4.5" />
+                                                                <input type="file" className="hidden" accept="image/*" onChange={handleObjectiveFileChange} />
+                                                            </label>
+
+                                                            <button
+                                                                type="button"
+                                                                onClick={handleAddObjective}
+                                                                className="px-4 py-2 bg-primary/20 text-primary font-bold text-xs rounded-xl hover:bg-primary/30 transition-all active:scale-[0.98]"
                                                             >
-                                                                <div className="text-xs font-bold">
-                                                                    {lt(language, "Sincronizar con Balance", "Sync with Balance")}
-                                                                </div>
-                                                                <div className={`text-[10px] mt-0.5 ${syncWithBalance ? 'opacity-80' : 'text-muted-foreground'}`}>
-                                                                    {lt(language, "Usa el Balance General automáticamente", "Automatically reflects General Balance")}
-                                                                </div>
+                                                                {lt(language, "Añadir", "Add")}
                                                             </button>
                                                         </div>
                                                     </div>
-                                                </div>
-                                            )}
+                                                )}
+                                            </div>
 
-                                            {(type === 'checklist' || type === 'checklist_calendar') && (
-                                                <div className="space-y-3 glass-card p-4 rounded-2xl">
-                                                    <label className="block text-xs font-black uppercase tracking-widest text-muted-foreground/60 text-left">{t.stepsToComplete || "Pasos para completar"}</label>
-                                                    
-                                                    {/* List of current temp objectives */}
-                                                    {objectives.length > 0 && (
-                                                        <div className="space-y-2 max-h-40 overflow-y-auto custom-scrollbar pr-1">
-                                                            {objectives.map((obj, index) => (
-                                                                <div key={index} className="flex items-center justify-between glass-field px-3 py-2 rounded-xl">
-                                                                    <div className="flex items-center gap-3">
-                                                                        {obj.image && (
-                                                                            <LocalImage src={obj.image} alt="" className="w-8 h-8 rounded object-cover border border-white/10 shrink-0" />
-                                                                        )}
-                                                                        <span className="text-sm opacity-90 text-left">{obj.title}</span>
-                                                                    </div>
+                                            <div className="space-y-5">
+                                                <div>
+                                                    <label className="block text-xs font-black uppercase tracking-widest text-muted-foreground mb-2">{t.descriptionLabel}</label>
+                                                    <textarea
+                                                        value={description}
+                                                        onChange={(e) => setDescription(e.target.value)}
+                                                        placeholder={t.descriptionPlaceholder}
+                                                        rows={3}
+                                                        className="w-full glass-field rounded-xl px-4 py-3 focus:outline-none focus:border-primary/50 transition-colors resize-none"
+                                                    />
+                                                </div>
+
+                                                <div>
+                                                    <DatePicker
+                                                        label={t.targetDateLabel}
+                                                        value={date}
+                                                        onChange={setDate}
+                                                    />
+                                                </div>
+
+                                                <div className="space-y-3">
+                                                    <div className="flex items-center justify-between">
+                                                        <label className="text-[10px] font-black uppercase tracking-widest text-muted-foreground/60 text-left">{t.inspirationPhotosLabel}</label>
+                                                        <label className="p-1.5 bg-primary/10 text-primary rounded-lg hover:bg-primary/20 cursor-pointer transition-all">
+                                                            <Camera className="w-4 h-4" />
+                                                            <input type="file" className="hidden" accept="image/*" onChange={handleFileChange} />
+                                                        </label>
+                                                    </div>
+                                                    {tempPhotos.length > 0 && (
+                                                        <div className="grid grid-cols-1 gap-3 pt-1">
+                                                            {tempPhotos.map((photo, i) => (
+                                                                <div key={i} className="relative w-full rounded-2xl overflow-hidden border border-black/10 dark:border-white/10 bg-black/[0.02] dark:bg-white/[0.03] flex items-center justify-center">
+                                                                    <LocalImage src={photo} alt="" className="w-full max-h-56 h-auto object-contain" />
                                                                     <button
                                                                         type="button"
-                                                                        onClick={() => handleRemoveObjective(index)}
-                                                                        className="text-muted-foreground hover:text-red-400 p-1 rounded-full transition-colors"
+                                                                        onClick={() => setTempPhotos(tempPhotos.filter((_, idx) => idx !== i))}
+                                                                        className="absolute top-2 right-2 p-1.5 bg-black/65 rounded-full text-white hover:bg-red-500 transition-colors"
                                                                     >
-                                                                        <X className="w-4 h-4" />
+                                                                        <X className="w-3.5 h-3.5" />
                                                                     </button>
                                                                 </div>
                                                             ))}
                                                         </div>
                                                     )}
-
-                                                    {/* Preview of attached photo for the new objective */}
-                                                    {tempObjectivePhoto && (
-                                                        <div className="relative w-16 h-16 rounded-lg overflow-hidden border border-black/5 dark:border-white/10 flex-shrink-0 mb-2">
-                                                            <LocalImage src={tempObjectivePhoto} alt="" className="w-full h-full object-cover" />
-                                                            <button
-                                                                type="button"
-                                                                onClick={() => setTempObjectivePhoto(null)}
-                                                                className="absolute top-0.5 right-0.5 p-0.5 bg-black/50 rounded-full text-white hover:bg-red-500 transition-colors"
-                                                            >
-                                                                <X className="w-3 h-3" />
-                                                            </button>
-                                                        </div>
-                                                    )}
-
-                                                    {/* Input to add a new objective */}
-                                                    <div className="flex items-center gap-2">
-                                                        <input
-                                                            type="text"
-                                                            value={newObjectiveTitle}
-                                                            onChange={(e) => setNewObjectiveTitle(e.target.value)}
-                                                            onKeyDown={(e) => {
-                                                                if (e.key === 'Enter') {
-                                                                    e.preventDefault();
-                                                                    handleAddObjective();
-                                                                }
-                                                            }}
-                                                            placeholder={t.addStepPlaceholder || "Agrega un paso..."}
-                                                            className="flex-1 glass-field rounded-xl px-3 py-2 text-sm focus:outline-none focus:border-primary/50 transition-colors"
-                                                        />
-                                                        
-                                                        {/* Camera upload button */}
-                                                        <label className="p-2 bg-primary/10 text-primary rounded-xl hover:bg-primary/20 cursor-pointer transition-all shrink-0">
-                                                            <Camera className="w-4.5 h-4.5" />
-                                                            <input type="file" className="hidden" accept="image/*" onChange={handleObjectiveFileChange} />
-                                                        </label>
-
-                                                        <button
-                                                            type="button"
-                                                            onClick={handleAddObjective}
-                                                            className="px-4 py-2 bg-primary/20 text-primary font-bold text-xs rounded-xl hover:bg-primary/30 transition-all active:scale-[0.98]"
-                                                        >
-                                                            {lt(language, "Añadir", "Add")}
-                                                        </button>
-                                                    </div>
                                                 </div>
-                                            )}
-                                            </div>
-
-                                            <div className="space-y-5">
-                                            <div>
-                                                <label className="block text-xs font-black uppercase tracking-widest text-muted-foreground mb-2">{t.descriptionLabel}</label>
-                                                <textarea
-                                                    value={description}
-                                                    onChange={(e) => setDescription(e.target.value)}
-                                                    placeholder={t.descriptionPlaceholder}
-                                                    rows={3}
-                                                    className="w-full glass-field rounded-xl px-4 py-3 focus:outline-none focus:border-primary/50 transition-colors resize-none"
-                                                />
-                                            </div>
-
-                                            <div>
-                                                <DatePicker
-                                                    label={t.targetDateLabel}
-                                                    value={date}
-                                                    onChange={setDate}
-                                                />
-                                            </div>
-
-                                            <div className="space-y-3">
-                                                <div className="flex items-center justify-between">
-                                                    <label className="text-[10px] font-black uppercase tracking-widest text-muted-foreground/60 text-left">{t.inspirationPhotosLabel}</label>
-                                                    <label className="p-1.5 bg-primary/10 text-primary rounded-lg hover:bg-primary/20 cursor-pointer transition-all">
-                                                        <Camera className="w-4 h-4" />
-                                                        <input type="file" className="hidden" accept="image/*" onChange={handleFileChange} />
-                                                    </label>
-                                                </div>
-                                                {tempPhotos.length > 0 && (
-                                                    <div className="grid grid-cols-1 gap-3 pt-1">
-                                                        {tempPhotos.map((photo, i) => (
-                                                            <div key={i} className="relative w-full rounded-2xl overflow-hidden border border-black/10 dark:border-white/10 bg-black/[0.02] dark:bg-white/[0.03] flex items-center justify-center">
-                                                                <LocalImage src={photo} alt="" className="w-full max-h-56 h-auto object-contain" />
-                                                                <button
-                                                                    type="button"
-                                                                    onClick={() => setTempPhotos(tempPhotos.filter((_, idx) => idx !== i))}
-                                                                    className="absolute top-2 right-2 p-1.5 bg-black/65 rounded-full text-white hover:bg-red-500 transition-colors"
-                                                                >
-                                                                    <X className="w-3.5 h-3.5" />
-                                                                </button>
-                                                            </div>
-                                                        ))}
-                                                    </div>
-                                                )}
-                                            </div>
                                             </div>
 
                                             <button
@@ -507,10 +504,14 @@ export default function GoalsPage() {
                         <motion.div
                             key={goal.id}
                             data-goal-id={goal.id}
-                            layout
-                            initial={isAiHit ? { opacity: 0, scale: 0.94, y: 18 } : false}
-                            animate={{ opacity: 1, scale: isAiHit ? [1, 1.02, 1] : 1, y: 0 }}
-                            transition={{ type: "spring", stiffness: 250, damping: 22 }}
+                            layout={aiAffectedGoalIds.size > 0 ? "position" : false}
+                            initial={isAiHit ? { opacity: 0, scale: 0.93, y: 18 } : false}
+                            animate={{ opacity: 1, scale: 1, y: 0 }}
+                            transition={{
+                                layout: { duration: 0.42, ease: [0.22, 1, 0.36, 1] },
+                                duration: 0.4,
+                                ease: [0.22, 1, 0.36, 1],
+                            }}
                             className={`rounded-3xl transition-shadow duration-500 ${isAiHit ? "ring-2 ring-indigo-500/60 shadow-xl" : ""}`}
                         >
                             <GoalCard goal={goal} />

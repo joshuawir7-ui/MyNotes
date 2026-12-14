@@ -162,8 +162,12 @@ export async function readImageFile(path: string): Promise<string | null> {
 export async function getOrCreateThumbnail(originalPathOrBase64: string): Promise<string> {
     if (!originalPathOrBase64) return '';
     
-    // If it's already a base64 or http URL, just return it
-    if (originalPathOrBase64.startsWith('data:') || originalPathOrBase64.startsWith('http')) {
+    // If it's already a base64, http URL, or IndexedDB blob URI, return it directly
+    if (
+        originalPathOrBase64.startsWith('data:') ||
+        originalPathOrBase64.startsWith('http') ||
+        originalPathOrBase64.startsWith('idb://')
+    ) {
         return originalPathOrBase64;
     }
 

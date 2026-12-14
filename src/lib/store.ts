@@ -1337,6 +1337,7 @@ interface AppState {
         conflictingCount?: number,
     } | null
     resolveSyncConflict: (resolution: boolean | 'local' | 'remote' | 'combine') => Promise<void>
+    dismissSyncConflict: () => void
 
     isCloudSyncDirty: boolean
     scheduleSyncDebounced: () => void
@@ -2471,6 +2472,7 @@ export const reconcileMediaManifest = async (token: string, notes: Note[]): Prom
 
 
 export let isCloudSyncDirty = false;
+let syncConflictDismissedUntil = 0;
 let cloudSyncDebounceTimeout: any = null;
 let syncInProgress = false;
 
@@ -4591,6 +4593,11 @@ export const useStore = create<AppState>()(
                     return true;
                 },
 
+                dismissSyncConflict: () => {
+                    syncConflictDismissedUntil = Date.now() + 60_000;
+                    set({ syncConflict: null });
+                },
+
                 resolveSyncConflict: async (resolution: boolean | 'local' | 'remote' | 'combine') => {
                     const conflict = get().syncConflict;
                     if (!conflict) return;
@@ -4661,9 +4668,12 @@ export const useStore = create<AppState>()(
                         }
 
                         isCloudSyncDirty = false;
+                        syncConflictDismissedUntil = Date.now() + 15_000;
+                        const resolvedSyncAt = Math.max(Date.now(), newTimestamp) + 1000;
                         set({
                             isSyncingCloud: false,
-                            ...syncStamp()
+                            ...syncStamp(),
+                            lastCloudSyncAt: resolvedSyncAt,
                         });
 
                         setTimeout(() => {
@@ -5129,7 +5139,7 @@ export const useStore = create<AppState>()(
 
                         const lastSyncedAtMs = freshState.lastCloudSyncAt || 0;
                         const conflictInfo = detectSyncConflicts(localDataToMerge, driveData, lastSyncedAtMs);
-                        if (conflictInfo.hasConflict) {
+                        if (conflictInfo.hasConflict && Date.now() >= syncConflictDismissedUntil) {
                             console.log(`[Sync] Conflicto detectado (${conflictInfo.conflictingCount} elementos) -> solicitando decisión al usuario.`);
                             set({
                                 isSyncingCloud: false,

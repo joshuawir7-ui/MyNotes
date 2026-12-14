@@ -3,7 +3,7 @@ import { Camera, X, Trash2, Check } from 'lucide-react';
 import { useStore, ExpenseNote } from '@/lib/store';
 import { useShallow } from 'zustand/react/shallow';
 import { Capacitor } from '@capacitor/core';
-import { saveBase64File, getOrCreateThumbnail, getLocalImageSrc } from '@/lib/image-utils';
+import { saveBase64ImageToFile, getOrCreateThumbnail } from '@/lib/image-utils';
 import { LocalImage } from '@/components/ui/local-image';
 import { useDeferredBlur } from '@/hooks/use-deferred-blur';
 import { pick } from '@/lib/i18n-inline';
@@ -17,6 +17,7 @@ export function ExpenseNoteForm({ onClose }: { onClose: () => void }) {
     const updateExpenseNote = useStore(state => state.updateExpenseNote);
     const deleteExpenseNote = useStore(state => state.deleteExpenseNote);
     const addTransaction = useStore(state => state.addTransaction);
+    const showToast = useStore(state => state.showToast);
     
     // Get real dynamic balance from transactions
     const transactions = useStore(useShallow(state => state.transactions ?? []));
@@ -68,42 +69,82 @@ export function ExpenseNoteForm({ onClose }: { onClose: () => void }) {
     };
 
     const handleFileChange = (id: string, e: React.ChangeEvent<HTMLInputElement>) => {
-        const file = e.target.files?.[0];
+        const inputEl = e.target;
+        const file = inputEl.files?.[0];
         if (!file) return;
 
         const reader = new FileReader();
         reader.onload = async (event) => {
-            const base64 = event.target?.result as string;
-            
+            const rawDataUrl = event.target?.result as string;
+            if (!rawDataUrl) return;
+
             try {
+                // Compress large camera photos safely to JPEG before persisting
+                const compressedBase64 = await new Promise<string>((resolve) => {
+                    const img = new Image();
+                    img.onload = () => {
+                        try {
+                            const MAX_DIM = 1400;
+                            let w = img.naturalWidth || img.width;
+                            let h = img.naturalHeight || img.height;
+                            if (w > MAX_DIM || h > MAX_DIM) {
+                                const scale = MAX_DIM / Math.max(w, h);
+                                w = Math.round(w * scale);
+                                h = Math.round(h * scale);
+                            }
+                            const canvas = document.createElement('canvas');
+                            canvas.width = w;
+                            canvas.height = h;
+                            const ctx = canvas.getContext('2d');
+                            if (!ctx) return resolve(rawDataUrl);
+                            ctx.drawImage(img, 0, 0, w, h);
+                            resolve(canvas.toDataURL('image/jpeg', 0.84));
+                        } catch {
+                            resolve(rawDataUrl);
+                        }
+                    };
+                    img.onerror = () => resolve(rawDataUrl);
+                    img.src = rawDataUrl;
+                });
+
                 const fileName = `expense_${Date.now()}_${Math.random().toString(36).substring(7)}.jpg`;
-                let localPath = base64; // Default for web
+                const savedUri = await saveBase64ImageToFile(
+                    compressedBase64,
+                    Capacitor.isNativePlatform() ? fileName : undefined
+                );
+                const localPath = savedUri || compressedBase64;
+                const thumbnailPath = await getOrCreateThumbnail(localPath).catch(() => localPath);
 
-                if (Capacitor.isNativePlatform()) {
-                    const pureBase64 = base64.includes(',') ? base64.split(',')[1] : base64;
-                    const savedPath = await saveBase64File(pureBase64, fileName);
-                    if (savedPath) {
-                        localPath = savedPath;
-                    }
-                } else {
-                    const { saveBase64ImageToFile } = await import('@/lib/image-utils');
-                    const savedUri = await saveBase64ImageToFile(base64);
-                    if (savedUri) {
-                        localPath = savedUri;
-                    }
-                }
-
-                const thumbnailPath = await getOrCreateThumbnail(localPath);
-
-                handleUpdateItem(id, { 
+                handleUpdateItem(id, {
                     imageBlock: {
                         localPath,
-                        thumbnailPath
+                        thumbnailPath: thumbnailPath || localPath,
                     }
                 });
             } catch (err) {
-                console.error("Error saving image", err);
+                console.error("Error saving expense image", err);
+                showToast?.(
+                    pick(language, {
+                        es: 'No se pudo adjuntar la imagen',
+                        en: 'Could not attach the image',
+                        zh: '无法添加图片'
+                    }),
+                    'error'
+                );
+            } finally {
+                inputEl.value = '';
             }
+        };
+        reader.onerror = () => {
+            inputEl.value = '';
+            showToast?.(
+                pick(language, {
+                    es: 'Error al leer la imagen seleccionada',
+                    en: 'Failed to read selected image',
+                    zh: '读取所选图片失败'
+                }),
+                'error'
+            );
         };
         reader.readAsDataURL(file);
     };

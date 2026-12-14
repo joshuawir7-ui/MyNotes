@@ -966,76 +966,76 @@ export default function TasksPage() {
                                                             className="overflow-hidden"
                                                         >
                                                             <div className="space-y-4 pt-2">
-                                                            <div className="space-y-2">
-                                                                {group.tasks.map(task => (
-                                                                    <MobileContextMenu
-                                                                        key={task.id}
-                                                                        title={task.title}
-                                                                        onDelete={() => {
-                                                                            deleteTaskFromGroup(group.id, task.id);
-                                                                            showToast(lt(language, "Tarea eliminada", "Task deleted"), "info");
-                                                                        }}
-                                                                    >
-                                                                        <div
-                                                                            className="flex items-center justify-between group/task cursor-pointer p-1 rounded-lg hover:bg-white/5 transition-all"
-                                                                            onClick={() => {
-                                                                                toggleTaskInGroup(group.id, task.id);
-                                                                                const nextVal = !task.completed;
-                                                                                showToast(pick(language, {
-                                                                                    es: nextVal ? "Tarea completada" : "Tarea pendiente",
-                                                                                    en: nextVal ? "Task completed" : "Task pending",
-                                                                                    zh: nextVal ? "任务已完成" : "任务待办"
-                                                                                }), nextVal ? "success" : "info");
+                                                                <div className="space-y-2">
+                                                                    {group.tasks.map(task => (
+                                                                        <MobileContextMenu
+                                                                            key={task.id}
+                                                                            title={task.title}
+                                                                            onDelete={() => {
+                                                                                deleteTaskFromGroup(group.id, task.id);
+                                                                                showToast(lt(language, "Tarea eliminada", "Task deleted"), "info");
                                                                             }}
                                                                         >
-                                                                            <div className="flex items-center gap-3">
-                                                                                <div
-                                                                                    className={`w-6 h-6 rounded-lg border-2 transition-all flex items-center justify-center shadow-sm ${task.completed ? 'bg-indigo-500 border-indigo-500 text-white' : 'bg-white/5 border-white/20 group-hover/task:border-indigo-500 group-hover/task:scale-110'}`}
-                                                                                >
-                                                                                    {task.completed && <Check className="w-3.5 h-3.5" />}
-                                                                                </div>
-                                                                                <span className={`text-base font-semibold tracking-tight transition-all ${task.completed ? 'text-muted-foreground line-through opacity-50' : 'text-foreground'}`}>{task.title}</span>
-                                                                            </div>
-                                                                            <button
-                                                                                onClick={(e) => {
-                                                                                    e.stopPropagation();
-                                                                                    deleteTaskFromGroup(group.id, task.id);
-                                                                                    showToast(lt(language, "Tarea eliminada", "Task deleted"), "info");
+                                                                            <div
+                                                                                className="flex items-center justify-between group/task cursor-pointer p-1 rounded-lg hover:bg-white/5 transition-all"
+                                                                                onClick={() => {
+                                                                                    toggleTaskInGroup(group.id, task.id);
+                                                                                    const nextVal = !task.completed;
+                                                                                    showToast(pick(language, {
+                                                                                        es: nextVal ? "Tarea completada" : "Tarea pendiente",
+                                                                                        en: nextVal ? "Task completed" : "Task pending",
+                                                                                        zh: nextVal ? "任务已完成" : "任务待办"
+                                                                                    }), nextVal ? "success" : "info");
                                                                                 }}
-                                                                                className="opacity-0 group-hover/task:opacity-100 p-1 text-red-400 hover:bg-red-400/10 rounded transition-all"
                                                                             >
-                                                                                <Trash2 className="w-3.5 h-3.5" />
-                                                                            </button>
-                                                                        </div>
-                                                                    </MobileContextMenu>
-                                                                ))}
-                                                            </div>
+                                                                                <div className="flex items-center gap-3">
+                                                                                    <div
+                                                                                        className={`w-6 h-6 rounded-lg border-2 transition-all flex items-center justify-center shadow-sm ${task.completed ? 'bg-indigo-500 border-indigo-500 text-white' : 'bg-white/5 border-white/20 group-hover/task:border-indigo-500 group-hover/task:scale-110'}`}
+                                                                                    >
+                                                                                        {task.completed && <Check className="w-3.5 h-3.5" />}
+                                                                                    </div>
+                                                                                    <span className={`text-base font-semibold tracking-tight transition-all ${task.completed ? 'text-muted-foreground line-through opacity-50' : 'text-foreground'}`}>{task.title}</span>
+                                                                                </div>
+                                                                                <button
+                                                                                    onClick={(e) => {
+                                                                                        e.stopPropagation();
+                                                                                        deleteTaskFromGroup(group.id, task.id);
+                                                                                        showToast(lt(language, "Tarea eliminada", "Task deleted"), "info");
+                                                                                    }}
+                                                                                    className="opacity-0 group-hover/task:opacity-100 p-1 text-red-400 hover:bg-red-400/10 rounded transition-all"
+                                                                                >
+                                                                                    <Trash2 className="w-3.5 h-3.5" />
+                                                                                </button>
+                                                                            </div>
+                                                                        </MobileContextMenu>
+                                                                    ))}
+                                                                </div>
 
-                                                            <div className="flex gap-2">
-                                                                <input
-                                                                    type="text"
-                                                                    placeholder={t.newTaskPlaceholder}
-                                                                    value={newTaskTitle[group.id] || ""}
-                                                                    onChange={(e) => setNewTaskTitle({ ...newTaskTitle, [group.id]: e.target.value })}
-                                                                    onKeyDown={(e) => {
-                                                                        if (e.key === 'Enter' && newTaskTitle[group.id]) {
-                                                                            addTaskToGroup(group.id, newTaskTitle[group.id]);
-                                                                            setNewTaskTitle({ ...newTaskTitle, [group.id]: "" });
-                                                                        }
-                                                                    }}
-                                                                    className="flex-1 bg-white/5 border border-white/10 rounded-xl px-4 py-2 text-sm outline-none focus:border-indigo-500/50 transition-all"
-                                                                />
-                                                                <button
-                                                                    onClick={() => {
-                                                                        deleteTaskGroup(group.id);
-                                                                        showToast(lt(language, "Grupo de tareas eliminado", "Task group deleted"), "info");
-                                                                    }}
-                                                                    className="p-2 text-muted-foreground hover:text-red-400 transition-colors"
-                                                                    title={t.deleteGroup}
-                                                                >
-                                                                    <Trash2 className="w-5 h-5" />
-                                                                </button>
-                                                            </div>
+                                                                <div className="flex gap-2">
+                                                                    <input
+                                                                        type="text"
+                                                                        placeholder={t.newTaskPlaceholder}
+                                                                        value={newTaskTitle[group.id] || ""}
+                                                                        onChange={(e) => setNewTaskTitle({ ...newTaskTitle, [group.id]: e.target.value })}
+                                                                        onKeyDown={(e) => {
+                                                                            if (e.key === 'Enter' && newTaskTitle[group.id]) {
+                                                                                addTaskToGroup(group.id, newTaskTitle[group.id]);
+                                                                                setNewTaskTitle({ ...newTaskTitle, [group.id]: "" });
+                                                                            }
+                                                                        }}
+                                                                        className="flex-1 bg-white/5 border border-white/10 rounded-xl px-4 py-2 text-sm outline-none focus:border-indigo-500/50 transition-all"
+                                                                    />
+                                                                    <button
+                                                                        onClick={() => {
+                                                                            deleteTaskGroup(group.id);
+                                                                            showToast(lt(language, "Grupo de tareas eliminado", "Task group deleted"), "info");
+                                                                        }}
+                                                                        className="p-2 text-muted-foreground hover:text-red-400 transition-colors"
+                                                                        title={t.deleteGroup}
+                                                                    >
+                                                                        <Trash2 className="w-5 h-5" />
+                                                                    </button>
+                                                                </div>
                                                             </div>
                                                         </motion.div>
                                                     )}
@@ -1097,30 +1097,30 @@ export default function TasksPage() {
                             ) : (
                                 <LayoutGroup id="ai-habits-priority">
                                     {(['High', 'Medium', 'Low'] as const).map(priority => {
-                                    const groupedHabits = habitsByPriority[priority]
-                                    if (groupedHabits.length === 0) return null
+                                        const groupedHabits = habitsByPriority[priority]
+                                        if (groupedHabits.length === 0) return null
 
-                                    const priorityInfo = {
-                                        High: { label: lt(language, 'Prioridad Alta', 'High Priority'), color: 'text-red-400', icon: 'AlertCircle' },
-                                        Medium: { label: lt(language, 'Prioridad Media', 'Medium Priority'), color: 'text-orange-400', icon: 'Activity' },
-                                        Low: { label: lt(language, 'Prioridad Baja', 'Low Priority'), color: 'text-blue-400', icon: 'ArrowDown' }
-                                    }[priority]
+                                        const priorityInfo = {
+                                            High: { label: lt(language, 'Prioridad Alta', 'High Priority'), color: 'text-red-400', icon: 'AlertCircle' },
+                                            Medium: { label: lt(language, 'Prioridad Media', 'Medium Priority'), color: 'text-orange-400', icon: 'Activity' },
+                                            Low: { label: lt(language, 'Prioridad Baja', 'Low Priority'), color: 'text-blue-400', icon: 'ArrowDown' }
+                                        }[priority]
 
-                                    return (
-                                        <div
-                                            key={priority}
-                                            ref={priority === 'High' ? highPrioritySectionRef : null}
-                                            className={`space-y-4 focus-priority-transition ${isFocusEffectActive && priority !== 'High' ? 'blur-[2px] grayscale opacity-40 scale-[0.98]' : ''}`}
-                                        >
-                                            <div className="flex items-center gap-2 px-1">
-                                                <div className={`w-1.5 h-6 rounded-full ${priorityInfo.color.replace('text-', 'bg-')}`} />
-                                                <h3 className={`text-xs font-black uppercase tracking-widest ${priorityInfo.color}`}>
-                                                    {priorityInfo.label}
-                                                </h3>
-                                                <span className="text-[10px] text-muted-foreground/50">({groupedHabits.length})</span>
-                                            </div>
+                                        return (
+                                            <div
+                                                key={priority}
+                                                ref={priority === 'High' ? highPrioritySectionRef : null}
+                                                className={`space-y-4 focus-priority-transition ${isFocusEffectActive && priority !== 'High' ? 'blur-[2px] grayscale opacity-40 scale-[0.98]' : ''}`}
+                                            >
+                                                <div className="flex items-center gap-2 px-1">
+                                                    <div className={`w-1.5 h-6 rounded-full ${priorityInfo.color.replace('text-', 'bg-')}`} />
+                                                    <h3 className={`text-xs font-black uppercase tracking-widest ${priorityInfo.color}`}>
+                                                        {priorityInfo.label}
+                                                    </h3>
+                                                    <span className="text-[10px] text-muted-foreground/50">({groupedHabits.length})</span>
+                                                </div>
 
-                                            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                                                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                                                     {(() => {
                                                         const priorityLimit = priority === 'High' ? progressiveLimitHigh : priority === 'Medium' ? progressiveLimitMed : progressiveLimitLow;
                                                         return groupedHabits.slice(0, priorityLimit).map((habit: Task, index) => {
@@ -1128,14 +1128,23 @@ export default function TasksPage() {
                                                             const isCompleted = habit.completedDates && Array.isArray(habit.completedDates) ? habit.completedDates.includes(today) : habit.completed;
                                                             const missed = getMissedDays(habit);
                                                             const isSingleLast = groupedHabits.length % 2 !== 0 && index === groupedHabits.length - 1;
+                                                            const isAiHit = aiMovedTaskIds.has(habit.id) || aiTypewriteTaskIds.has(habit.id);
+                                                            const isAiMoving = aiMovedTaskIds.size > 0;
 
                                                             return (
                                                                 <motion.div
                                                                     key={habit.id}
                                                                     data-task-id={habit.id}
-                                                                    layout
-                                                                    layoutId={`habit-card-${habit.id}`}
-                                                                    transition={{ layout: { type: "spring", stiffness: 210, damping: 24, mass: 0.9 } }}
+                                                                    layout={isAiMoving ? "position" : false}
+                                                                    layoutId={isAiMoving ? `habit-card-${habit.id}` : undefined}
+                                                                    initial={isAiHit ? { opacity: 0, y: 16, scale: 0.94 } : false}
+                                                                    animate={{ opacity: 1, y: 0, scale: 1 }}
+                                                                    transition={{
+                                                                        layout: { duration: 0.44, ease: [0.22, 1, 0.36, 1] },
+                                                                        duration: 0.38,
+                                                                        delay: isAiHit ? Math.min(index, 6) * 0.045 : 0,
+                                                                        ease: [0.22, 1, 0.36, 1],
+                                                                    }}
                                                                     className={`${isSingleLast ? "md:col-span-2 md:justify-self-center w-full md:max-w-[calc(50%-8px)]" : "w-full"} rounded-xl transition-shadow duration-500 ${aiMovedTaskIds.has(habit.id) ? "ring-2 ring-indigo-500/60 shadow-lg" : ""}`}
                                                                 >
                                                                     <HabitCard
@@ -1159,10 +1168,10 @@ export default function TasksPage() {
                                                             );
                                                         });
                                                     })()}
+                                                </div>
                                             </div>
-                                        </div>
-                                    )
-                                })}
+                                        )
+                                    })}
                                 </LayoutGroup>
                             )}
                         </div>
@@ -1216,35 +1225,35 @@ export default function TasksPage() {
 
                                 {showNoteTasks && (
                                     <div className="space-y-2 pt-2">
-                                            {noteTasksGroup.map(task => (
-                                                <div key={`${task.noteId}-${task.taskId}`} className="flex items-center justify-between group/task cursor-pointer p-1 rounded-lg hover:bg-white/5 transition-all" onClick={() => {
-                                                    const note = useStore.getState().notes.find(n => n.id === task.noteId);
-                                                    if (note) {
-                                                        const newBlocks = note.blocks.map(block => {
-                                                            if (block.id === task.blockId) {
-                                                                const items = Array.isArray(block.content?.items) ? block.content.items : (Array.isArray(block.content) ? block.content : []);
-                                                                const newItems = items.map((item: any) => item.id === task.taskId ? { ...item, checked: !item.checked } : item);
-                                                                return { ...block, content: Array.isArray(block.content) ? newItems : { ...block.content, items: newItems } };
-                                                            }
-                                                            return block;
-                                                        });
-                                                        updateNote(note.id, note.title, newBlocks);
-                                                        showToast(lt(language, "Tarea de nota actualizada", "Note task updated"), "success");
-                                                    }
-                                                }}>
-                                                    <div className="flex items-center gap-3">
-                                                        <div
-                                                            className={`w-6 h-6 rounded-lg border-2 transition-all flex items-center justify-center shadow-sm shrink-0 ${task.completed ? 'bg-yellow-500 border-yellow-500 text-white' : 'bg-white/5 border-white/20 group-hover/task:border-yellow-500 group-hover/task:scale-110'}`}
-                                                        >
-                                                            {task.completed && <Check className="w-3.5 h-3.5" />}
-                                                        </div>
-                                                        <div className="flex flex-col">
-                                                            <span className={`text-sm font-semibold tracking-tight transition-all line-clamp-1 ${task.completed ? 'text-muted-foreground line-through opacity-50' : 'text-foreground'}`}>{task.title}</span>
-                                                            <span className="text-[9px] text-muted-foreground uppercase tracking-widest">{task.noteTitle}</span>
-                                                        </div>
+                                        {noteTasksGroup.map(task => (
+                                            <div key={`${task.noteId}-${task.taskId}`} className="flex items-center justify-between group/task cursor-pointer p-1 rounded-lg hover:bg-white/5 transition-all" onClick={() => {
+                                                const note = useStore.getState().notes.find(n => n.id === task.noteId);
+                                                if (note) {
+                                                    const newBlocks = note.blocks.map(block => {
+                                                        if (block.id === task.blockId) {
+                                                            const items = Array.isArray(block.content?.items) ? block.content.items : (Array.isArray(block.content) ? block.content : []);
+                                                            const newItems = items.map((item: any) => item.id === task.taskId ? { ...item, checked: !item.checked } : item);
+                                                            return { ...block, content: Array.isArray(block.content) ? newItems : { ...block.content, items: newItems } };
+                                                        }
+                                                        return block;
+                                                    });
+                                                    updateNote(note.id, note.title, newBlocks);
+                                                    showToast(lt(language, "Tarea de nota actualizada", "Note task updated"), "success");
+                                                }
+                                            }}>
+                                                <div className="flex items-center gap-3">
+                                                    <div
+                                                        className={`w-6 h-6 rounded-lg border-2 transition-all flex items-center justify-center shadow-sm shrink-0 ${task.completed ? 'bg-yellow-500 border-yellow-500 text-white' : 'bg-white/5 border-white/20 group-hover/task:border-yellow-500 group-hover/task:scale-110'}`}
+                                                    >
+                                                        {task.completed && <Check className="w-3.5 h-3.5" />}
+                                                    </div>
+                                                    <div className="flex flex-col">
+                                                        <span className={`text-sm font-semibold tracking-tight transition-all line-clamp-1 ${task.completed ? 'text-muted-foreground line-through opacity-50' : 'text-foreground'}`}>{task.title}</span>
+                                                        <span className="text-[9px] text-muted-foreground uppercase tracking-widest">{task.noteTitle}</span>
                                                     </div>
                                                 </div>
-                                            ))}
+                                            </div>
+                                        ))}
                                     </div>
                                 )}
                             </motion.div>
@@ -1358,13 +1367,12 @@ export default function TasksPage() {
                                                     onClick={() => {
                                                         handleToggleTask(activeLostDaysHabit);
                                                     }}
-                                                    className={`flex-1 h-11 px-3 rounded-xl font-extrabold text-xs transition-all shadow-sm flex items-center justify-center gap-1.5 whitespace-nowrap ${
-                                                        isCompletedToday
-                                                            ? 'bg-green-500 text-white cursor-default shadow-green-500/20 border border-green-500'
-                                                            : !isTodayActiveForModal
-                                                                ? 'bg-zinc-100 text-zinc-400 border border-zinc-200 dark:bg-zinc-800/60 dark:text-zinc-600 dark:border-zinc-700/50 cursor-not-allowed'
-                                                                : 'bg-white text-zinc-900 border border-zinc-200 hover:bg-zinc-50 dark:bg-zinc-800 dark:text-white dark:border-zinc-700 dark:hover:bg-zinc-700 cursor-pointer'
-                                                    }`}
+                                                    className={`flex-1 h-11 px-3 rounded-xl font-extrabold text-xs transition-all shadow-sm flex items-center justify-center gap-1.5 whitespace-nowrap ${isCompletedToday
+                                                        ? 'bg-green-500 text-white cursor-default shadow-green-500/20 border border-green-500'
+                                                        : !isTodayActiveForModal
+                                                            ? 'bg-zinc-100 text-zinc-400 border border-zinc-200 dark:bg-zinc-800/60 dark:text-zinc-600 dark:border-zinc-700/50 cursor-not-allowed'
+                                                            : 'bg-white text-zinc-900 border border-zinc-200 hover:bg-zinc-50 dark:bg-zinc-800 dark:text-white dark:border-zinc-700 dark:hover:bg-zinc-700 cursor-pointer'
+                                                        }`}
                                                 >
                                                     {isCompletedToday ? <Check className="w-4 h-4" /> : null}
                                                     {!isTodayActiveForModal && !isCompletedToday
@@ -1382,11 +1390,10 @@ export default function TasksPage() {
                                                 decrementLostDays(activeLostDaysHabit.id);
                                                 showToast(lt(language, "Día pasado cumplido (-1 día)", "Past day completed (-1 day)"), "success");
                                             }}
-                                            className={`flex-1 h-11 px-3 rounded-xl font-extrabold text-xs transition-all shadow-sm flex items-center justify-center whitespace-nowrap ${
-                                                (activeLostDaysHabit.missed || 0) > 0
-                                                    ? 'bg-black text-white dark:bg-white dark:text-black hover:scale-105 active:scale-95 cursor-pointer'
-                                                    : 'bg-zinc-100 text-zinc-400 border border-zinc-200 dark:bg-zinc-800/60 dark:text-zinc-600 dark:border-zinc-700/50 cursor-not-allowed'
-                                            }`}
+                                            className={`flex-1 h-11 px-3 rounded-xl font-extrabold text-xs transition-all shadow-sm flex items-center justify-center whitespace-nowrap ${(activeLostDaysHabit.missed || 0) > 0
+                                                ? 'bg-black text-white dark:bg-white dark:text-black hover:scale-105 active:scale-95 cursor-pointer'
+                                                : 'bg-zinc-100 text-zinc-400 border border-zinc-200 dark:bg-zinc-800/60 dark:text-zinc-600 dark:border-zinc-700/50 cursor-not-allowed'
+                                                }`}
                                         >
                                             {lt(language, 'Cumplir día pasado', 'Complete past day')}
                                         </button>
@@ -1513,461 +1520,182 @@ export default function TasksPage() {
                                     className={`p-6 sm:p-8 flex flex-col max-h-[90vh] overflow-y-auto scrollbar-hide transition-all duration-300 ${tourStep !== null && tourStep >= 2 && tourStep <= 6 ? 'pb-80' : ''
                                         }`}
                                 >
-                            <div className="flex justify-between items-center mb-6 flex-shrink-0">
-                                <div className="flex flex-col">
-                                    <h3 className="text-2xl font-black tracking-tight">
-                                        {editingHabit
-                                            ? (lt(language, 'Editar Rutina', 'Edit Routine'))
-                                            : t.createRoutine}
-                                    </h3>
-                                    <p className="text-xs text-muted-foreground uppercase tracking-widest font-bold">
-                                        {editingHabit
-                                            ? (lt(language, 'Personaliza tu rutina', 'Customize your routine'))
-                                            : t.customizeHabit}
-                                    </p>
-                                </div>
-                                <button
-                                    onClick={() => {
-                                        setShowCreator(false)
-                                        setEditingHabit(null)
-                                        setHabitType('good')
-                                        if (tourStep !== null) {
-                                            endTour()
-                                        }
-                                    }}
-                                    className="p-2 hover:bg-white/10 rounded-full transition-colors text-muted-foreground hover:text-foreground"
-                                >
-                                    <XIcon className="w-6 h-6" />
-                                </button>
-                            </div>
-
-                                <form onSubmit={handleCreateHabit} className="flex flex-col gap-6">
-                                    <div className="grid grid-cols-1 md:grid-cols-2 gap-6 items-start">
-                                        {/* Columna Izquierda */}
-                                        <div className="space-y-4">
-                                            {/* Título de la rutina */}
-                                            <div ref={(el) => { tourTargetRefs.current['2'] = el; }} className="space-y-2 relative">
-                                                <label className="text-[10px] font-black uppercase tracking-widest text-muted-foreground/60 ml-1">{t.achieveWhat}</label>
-                                                <input
-                                                    type="text"
-                                                    placeholder={title ? "" : placeholderExamples[placeholderIndex]}
-                                                    value={title}
-                                                    onChange={(e) => setTitle(e.target.value)}
-                                                    className="w-full h-14 glass-field rounded-xl px-5 outline-none focus:border-zinc-400 dark:focus:border-white/20 text-lg font-medium transition-all"
-                                                    autoFocus
-                                                />
-                                                <AnimatePresence>
-                                                    {isMounted && tourStep === 2 && (
-                                                        <div className="absolute top-full left-0 right-0 z-[110] mt-2">
-                                                            <TourTooltip arrowDirection="up">
-                                                                <svg className="absolute bottom-full left-[10%] h-6 w-4 overflow-visible pointer-events-none text-primary">
-                                                                    <path d="M 8 24 L 8 0" stroke="currentColor" strokeWidth="2.5" strokeDasharray="3 3" fill="none" />
-                                                                    <path d="M 4 6 L 8 0 L 12 6" stroke="currentColor" strokeWidth="2.5" fill="none" />
-                                                                </svg>
-                                                                <p className="text-zinc-800 dark:text-zinc-200 text-sm font-semibold leading-relaxed">
-                                                                    {language === 'es' ? (
-                                                                        <>
-                                                                            <span className="font-bold text-black dark:text-white">Ponle el nombre tu habito;</span> ejemplo <span className="font-bold text-black dark:text-white">Estudiar 30 minutos de ingles</span> preferiblemente algo que tu ya hagas o quieras comenzar a hacer
-                                                                        </>
-                                                                    ) : language === 'zh' ? (
-                                                                        <>
-                                                                            <span className="font-bold text-black dark:text-white">为习惯命名；</span>例如：<span className="font-bold text-black dark:text-white">学习英语 30 分钟</span>，最好是你已经在做或打算开始做的事情
-                                                                        </>
-                                                                    ) : (
-                                                                        <>
-                                                                            <span className="font-bold text-black dark:text-white">Name your habit;</span> e.g., <span className="font-bold text-black dark:text-white">Study English for 30 minutes</span>, preferably something you already do or want to start doing
-                                                                        </>
-                                                                    )}
-                                                                </p>
-                                                                <div className="flex justify-end mt-1">
-                                                                    <button
-                                                                        type="button"
-                                                                        onClick={() => {
-                                                                            if (!title.trim()) {
-                                                                                showToast(lt(language, "Por favor, ponle un nombre a tu hábito para continuar", "Please enter a name for your habit to continue"), "warning");
-                                                                                return;
-                                                                            }
-                                                                            nextTourStep();
-                                                                        }}
-                                                                        className="px-4 py-2 bg-primary text-primary-foreground text-xs font-black uppercase tracking-widest rounded-xl hover:scale-105 active:scale-95 transition-all shadow-md shadow-primary/20 cursor-pointer"
-                                                                    >
-                                                                        {lt(language, "Siguiente", "Next")}
-                                                                    </button>
-                                                                </div>
-                                                            </TourTooltip>
-                                                        </div>
-                                                    )}
-                                                </AnimatePresence>
-                                            </div>
-
-                                            {/* Habit Type (Buen Hábito / Mal Hábito) */}
-                                            <div className="space-y-2">
-                                                <label className="text-[10px] font-black uppercase tracking-widest text-muted-foreground/60 ml-1">
-                                                    {lt(language, 'Tipo de Hábito', 'Habit Type')}
-                                                </label>
-                                                <div className="flex gap-4">
-                                                    <button
-                                                        type="button"
-                                                        onClick={() => setHabitType('good')}
-                                                        className={`flex-1 py-3 rounded-xl border-2 transition-all font-black uppercase tracking-widest text-[10px] flex items-center justify-center gap-2 ${habitType === 'good'
-                                                                ? 'bg-green-500 text-white border-transparent shadow-lg shadow-green-500/30'
-                                                                : 'bg-background/40 text-muted-foreground border-white/5 hover:border-green-500/30'
-                                                            }`}
-                                                    >
-                                                        <div className={`w-2 h-2 rounded-full ${habitType === 'good' ? 'bg-white' : 'bg-green-500'}`} />
-                                                        {lt(language, 'Buen Hábito', 'Good Habit')}
-                                                    </button>
-                                                    <button
-                                                        type="button"
-                                                        onClick={() => setHabitType('bad')}
-                                                        className={`flex-1 py-3 rounded-xl border-2 transition-all font-black uppercase tracking-widest text-[10px] flex items-center justify-center gap-2 ${habitType === 'bad'
-                                                                ? 'bg-red-500 text-white border-transparent shadow-lg shadow-red-500/30'
-                                                                : 'bg-background/40 text-muted-foreground border-white/5 hover:border-red-500/30'
-                                                            }`}
-                                                    >
-                                                        <div className={`w-2 h-2 rounded-full ${habitType === 'bad' ? 'bg-white' : 'bg-red-500'}`} />
-                                                        {lt(language, 'Mal Hábito', 'Bad Habit')}
-                                                    </button>
-                                                </div>
-                                            </div>
-
-                                            {/* ¿Contar días perdidos? */}
-                                            <div className="space-y-2">
-                                                <label className="text-[10px] font-black uppercase tracking-widest text-muted-foreground/60 ml-1">
-                                                    {lt(language, '¿Contar días perdidos?', 'Count lost days?')}
-                                                </label>
-                                                <div className="flex gap-4">
-                                                    <button
-                                                        type="button"
-                                                        onClick={() => setCountLostDays(true)}
-                                                        className={`flex-1 py-3 rounded-xl border-2 transition-all font-black uppercase tracking-widest text-xs flex items-center justify-center gap-2 ${countLostDays
-                                                            ? 'bg-black text-white dark:bg-white dark:text-black border-transparent shadow-lg'
-                                                            : 'bg-background/40 text-muted-foreground border-white/5 hover:border-white/20'
-                                                            }`}
-                                                    >
-                                                        {lt(language, 'Si', 'Yes')}
-                                                    </button>
-                                                    <button
-                                                        type="button"
-                                                        onClick={() => setCountLostDays(false)}
-                                                        className={`flex-1 py-3 rounded-xl border-2 transition-all font-black uppercase tracking-widest text-xs flex items-center justify-center gap-2 ${!countLostDays
-                                                            ? 'bg-black text-white dark:bg-white dark:text-black border-transparent shadow-lg'
-                                                            : 'bg-background/40 text-muted-foreground border-white/5 hover:border-white/20'
-                                                            }`}
-                                                    >
-                                                        No
-                                                    </button>
-                                                </div>
-                                                <p className="text-[10px] text-muted-foreground/70 leading-relaxed font-medium mt-1">
-                                                    {lt(language, "Ayuda a que en tareas puntuales en las que no puedes atrasarte, llevar un conteo activo de los días que no los haces, útil para ciertas tareas.", "Helps you maintain an active count of skipped days for time-sensitive tasks where you shouldn't fall behind.")}
-                                                </p>
-                                            </div>
-
-                                            {/* Icono */}
-                                            <div ref={(el) => { tourTargetRefs.current['3'] = el; }} className="space-y-2 relative">
-                                                <label className="text-[10px] font-black uppercase tracking-widest text-muted-foreground/60 ml-1">{common.icon || "Icon"}</label>
-                                                <IconPicker
-                                                    value={icon}
-                                                    onChange={(val) => {
-                                                        setIcon(val);
-                                                        if (tourStep === 3) {
-                                                            nextTourStep();
-                                                        }
-                                                    }}
-                                                    onOpenChange={setIsIconPickerOpen}
-                                                />
-                                                <AnimatePresence>
-                                                    {isMounted && tourStep === 3 && !isIconPickerOpen && (
-                                                        <div className="absolute top-full left-0 right-0 z-[110] mt-2">
-                                                            <TourTooltip arrowDirection="up">
-                                                                <svg className="absolute bottom-full left-[20%] h-8 w-16 overflow-visible pointer-events-none text-primary">
-                                                                    <path d="M 40 32 L 40 12 L 0 12" stroke="currentColor" strokeWidth="2.5" strokeDasharray="3 3" fill="none" />
-                                                                    <path d="M 6 7 L 0 12 L 6 17" stroke="currentColor" strokeWidth="2.5" fill="none" />
-                                                                </svg>
-                                                                <p className="text-zinc-800 dark:text-zinc-200 text-sm font-bold leading-relaxed">
-                                                                    {lt(language, "Opcional", "Optional")}
-                                                                </p>
-                                                                <p className="text-zinc-700 dark:text-zinc-300 text-sm font-semibold leading-relaxed">
-                                                                    {lt(language, "Elije un icono para la identificación rápida de tu habito sin necesidad de leer", "Choose an icon for quick identification of your habit without needing to read")}
-                                                                </p>
-                                                                <div className="flex justify-end mt-1">
-                                                                    <button
-                                                                        type="button"
-                                                                        onClick={() => nextTourStep()}
-                                                                        className="px-4 py-2 bg-primary text-primary-foreground text-xs font-black uppercase tracking-widest rounded-xl hover:scale-105 active:scale-95 transition-all shadow-md shadow-primary/20 cursor-pointer"
-                                                                    >
-                                                                        {lt(language, "Siguiente", "Next")}
-                                                                    </button>
-                                                                </div>
-                                                            </TourTooltip>
-                                                        </div>
-                                                    )}
-                                                </AnimatePresence>
-                                            </div>
-
-                                            {/* Frecuencia / Recurrencia */}
-                                            <div ref={(el) => { tourTargetRefs.current['4'] = el; }} className="space-y-2 relative">
-                                                <label className="text-[10px] font-black uppercase tracking-widest text-muted-foreground/60 ml-1">{common.frequency || "Frequency"}</label>
-                                                <div className="flex flex-col gap-2">
-                                                    <div className="flex gap-2">
-                                                        <CustomSelect
-                                                            options={recurrenceOptions}
-                                                            value={recurrence}
-                                                            onChange={(val) => {
-                                                                setRecurrence(val as RecurrenceType);
-                                                                if (tourStep === 4) {
-                                                                    nextTourStep();
-                                                                }
-                                                            }}
-                                                            className="flex-1"
-                                                            onOpenChange={setIsFrequencySelectOpen}
-                                                        />
-                                                        {recurrence !== 'Daily' && recurrence !== 'Once' && (
-                                                            <input
-                                                                type="number"
-                                                                min="1"
-                                                                max="7"
-                                                                value={frequency}
-                                                                onChange={(e) => setFrequency(Number(e.target.value))}
-                                                                className="bg-background/50 border border-white/10 rounded-xl px-4 py-2 outline-none w-20 text-center text-sm font-bold"
-                                                                placeholder="Vez"
-                                                            />
-                                                        )}
-                                                    </div>
-                                                    <motion.button
-                                                        type="button"
-                                                        whileHover={{ scale: 1.02 }}
-                                                        whileTap={{ scale: 0.98 }}
-                                                        onClick={() => {
-                                                            const newRec = recurrence === 'Once' ? 'Daily' : 'Once';
-                                                            setRecurrence(newRec);
-                                                            if (tourStep === 4) {
-                                                                nextTourStep();
-                                                            }
-                                                        }}
-                                                        className={`w-full py-2.5 rounded-xl border-2 transition-all font-black uppercase tracking-widest text-[10px] flex items-center justify-center gap-2 shadow-sm ${recurrence === 'Once'
-                                                            ? 'bg-green-500 text-white border-green-400 shadow-[0_0_20px_rgba(34,197,94,0.3)]'
-                                                            : 'bg-white/5 text-muted-foreground border-white/5 hover:border-green-500/40 hover:bg-green-500/5'
-                                                            }`}
-                                                    >
-                                                        <div className={`w-2 h-2 rounded-full transition-all duration-300 ${recurrence === 'Once' ? 'bg-white scale-125 shadow-[0_0_8px_white]' : 'bg-green-500'}`} />
-                                                        {common.recurrence.once}
-                                                    </motion.button>
-                                                </div>
-                                                <AnimatePresence>
-                                                    {isMounted && tourStep === 4 && !isFrequencySelectOpen && (
-                                                        <div className="absolute top-full left-0 right-0 z-[110] mt-2">
-                                                            <TourTooltip arrowDirection="up">
-                                                                <svg className="absolute bottom-full left-[15%] h-8 w-4 overflow-visible pointer-events-none text-primary">
-                                                                    <path d="M 8 32 L 8 0" stroke="currentColor" strokeWidth="2.5" fill="none" />
-                                                                    <path d="M 4 6 L 8 0 L 12 6" stroke="currentColor" strokeWidth="2.5" fill="none" />
-                                                                </svg>
-                                                                <p className="text-zinc-800 dark:text-zinc-200 text-sm font-semibold leading-relaxed">
-                                                                    {language === 'es' ? (
-                                                                        <>
-                                                                            <span className="font-bold text-black dark:text-white">Diario</span> todos los días<br />
-                                                                            <span className="font-bold text-black dark:text-white">Una vez</span> una sola vez luego se <span className="text-red-500 font-extrabold">elimina el habito</span>
-                                                                        </>
-                                                                    ) : language === 'zh' ? (
-                                                                        <>
-                                                                            <span className="font-bold text-black dark:text-white">每天</span> 每天重复<br />
-                                                                            <span className="font-bold text-black dark:text-white">仅一次</span> 完成后将自动<span className="text-red-500 font-extrabold">移除该习惯</span>
-                                                                        </>
-                                                                    ) : (
-                                                                        <>
-                                                                            <span className="font-bold text-black dark:text-white">Daily</span> every day<br />
-                                                                            <span className="font-bold text-black dark:text-white">Once</span> only once, then the <span className="text-red-500 font-extrabold">habit is deleted</span>
-                                                                        </>
-                                                                    )}
-                                                                </p>
-                                                            </TourTooltip>
-                                                        </div>
-                                                    )}
-                                                </AnimatePresence>
-                                            </div>
+                                    <div className="flex justify-between items-center mb-6 flex-shrink-0">
+                                        <div className="flex flex-col">
+                                            <h3 className="text-2xl font-black tracking-tight">
+                                                {editingHabit
+                                                    ? (lt(language, 'Editar Rutina', 'Edit Routine'))
+                                                    : t.createRoutine}
+                                            </h3>
+                                            <p className="text-xs text-muted-foreground uppercase tracking-widest font-bold">
+                                                {editingHabit
+                                                    ? (lt(language, 'Personaliza tu rutina', 'Customize your routine'))
+                                                    : t.customizeHabit}
+                                            </p>
                                         </div>
+                                        <button
+                                            onClick={() => {
+                                                setShowCreator(false)
+                                                setEditingHabit(null)
+                                                setHabitType('good')
+                                                if (tourStep !== null) {
+                                                    endTour()
+                                                }
+                                            }}
+                                            className="p-2 hover:bg-white/10 rounded-full transition-colors text-muted-foreground hover:text-foreground"
+                                        >
+                                            <XIcon className="w-6 h-6" />
+                                        </button>
+                                    </div>
 
-                                        {/* Columna Derecha */}
-                                        <div className="space-y-4">
-                                            {/* Importancia */}
-                                            <div ref={(el) => { tourTargetRefs.current['5'] = el; tourTargetRefs.current['6'] = el; }} className="space-y-2 relative">
-                                                <label className="text-[10px] font-black uppercase tracking-widest text-muted-foreground/60 ml-1">{t.importance}</label>
-                                                <div className={`flex gap-3 relative p-1 rounded-xl transition-all duration-300 ${tourStep === 5 ? 'border-2 border-dashed border-red-500 neon-glow-red z-[105]' : ''
-                                                    }`}>
-                                                    {[
-                                                        { id: 'High', label: 'Alta', active: 'bg-red-500 text-white border-transparent shadow-lg shadow-red-500/30', inactive: 'bg-background/40 text-muted-foreground border-white/5 hover:border-red-500/30' },
-                                                        { id: 'Medium', label: 'Media', active: 'bg-yellow-500 text-white border-transparent shadow-lg shadow-yellow-500/30', inactive: 'bg-background/40 text-muted-foreground border-white/5 hover:border-yellow-500/30' },
-                                                        { id: 'Low', label: 'Baja', active: 'bg-green-500 text-white border-transparent shadow-lg shadow-green-500/30', inactive: 'bg-background/40 text-muted-foreground border-white/5 hover:border-green-500/30' }
-                                                    ].map((p) => {
-                                                        const isHighTourStep = tourStep === 6 && p.id === 'High';
-                                                        return (
-                                                            <div key={p.id} className={`flex-1 relative ${isHighTourStep ? 'z-[105]' : ''}`}>
-                                                                <button
-                                                                    type="button"
-                                                                    translate="no"
-                                                                    onClick={(e) => {
-                                                                        if (tourStep !== null) {
-                                                                            e.stopPropagation();
-                                                                        }
-                                                                        setEnergyLevel(p.id as any);
-                                                                    }}
-                                                                    className={`w-full py-3 rounded-xl border-2 transition-all font-black uppercase tracking-widest text-[10px] ${energyLevel === p.id ? p.active : p.inactive
-                                                                        } ${isHighTourStep ? 'border-2 border-dashed border-red-500 neon-glow-red scale-[1.02]' : ''
-                                                                        }`}
-                                                                >
-                                                                    {common.energyLevels[p.id.toLowerCase() as keyof typeof common.energyLevels] || p.label}
-                                                                </button>
-                                                            </div>
-                                                        );
-                                                    })}
-                                                </div>
-                                                <AnimatePresence>
-                                                    {isMounted && tourStep === 5 && (
-                                                        <div className="absolute top-full left-0 right-0 z-[110] mt-2 w-full max-w-sm mx-auto" onClick={(e) => e.stopPropagation()}>
-                                                            <TourTooltip arrowDirection="up">
-                                                                <svg className="absolute bottom-full left-1/2 -translate-x-1/2 h-6 w-4 overflow-visible pointer-events-none">
-                                                                    <path d="M 8 24 L 8 0" stroke="#ef4444" strokeWidth="2.5" strokeDasharray="3 3" fill="none" />
-                                                                    <path d="M 4 6 L 8 0 L 12 6" stroke="#ef4444" strokeWidth="2.5" fill="none" />
-                                                                </svg>
-                                                                <div className="flex flex-col gap-2">
-                                                                    <h4 className="text-lg font-black text-red-600 tracking-tight text-center">
-                                                                        {lt(language, "Orden de prioridades", "Priority Order")}
-                                                                    </h4>
-                                                                    <p className="text-zinc-800 dark:text-zinc-200 text-sm font-semibold leading-relaxed text-center">
-                                                                        {lt(language, "Todos sabemos que hay tareas mas importantes que otras, asi que dependiendo lo importante que sea seleccióna entre las tres, y se van a dividir dependiendo su proridad", "We all know some tasks are more important than others, so depending on how important it is, select among the three, and they will be divided based on their priority")
-                                                                        }
-                                                                    </p>
-                                                                    <div className="flex justify-end mt-1">
-                                                                        <button
-                                                                            type="button"
-                                                                            onClick={() => nextTourStep()}
-                                                                            className="px-4 py-2 bg-primary text-primary-foreground text-xs font-black uppercase tracking-widest rounded-xl hover:scale-105 active:scale-95 transition-all shadow-md shadow-primary/20 cursor-pointer"
-                                                                        >
-                                                                            {lt(language, "Siguiente", "Next")}
-                                                                        </button>
-                                                                    </div>
-                                                                </div>
-                                                            </TourTooltip>
-                                                        </div>
-                                                    )}
-                                                    {isMounted && tourStep === 6 && (
-                                                        <div className="absolute top-full left-0 right-0 z-[110] mt-2 w-full max-w-sm mx-auto" onClick={(e) => e.stopPropagation()}>
-                                                            <TourTooltip arrowDirection="up">
-                                                                <svg className="absolute bottom-full left-[16.6%] -translate-x-1/2 h-6 w-4 overflow-visible pointer-events-none">
-                                                                    <path d="M 8 24 L 8 0" stroke="#ef4444" strokeWidth="2.5" strokeDasharray="3 3" fill="none" />
-                                                                    <path d="M 4 6 L 8 0 L 12 6" stroke="#ef4444" strokeWidth="2.5" fill="none" />
-                                                                </svg>
-                                                                <div className="flex flex-col gap-2">
-                                                                    <h4 className="text-lg font-black text-red-600 tracking-tight text-center">
-                                                                        {lt(language, "ATENCION", "ATTENTION")}
-                                                                    </h4>
-                                                                    <p className="text-zinc-800 dark:text-zinc-200 text-sm font-semibold leading-relaxed text-center">
-                                                                        {lt(language, "Cuando completes muchas tarea y no haces las de prioridad alta el app te advertirá para que te enfoques en lo importante. Así también enviarte notificaciones cuando ya se esté acabando el día y aun no has completado eso", "When you complete many tasks and don't do the high priority ones, the app will warn you to focus on what's important. It will also send you notifications when the day is ending and you haven't completed them yet.")
-                                                                        }
-                                                                    </p>
-                                                                    <div className="flex justify-end mt-1">
-                                                                        <button
-                                                                            type="button"
-                                                                            onClick={() => nextTourStep()}
-                                                                            className="px-4 py-2 bg-primary text-primary-foreground text-xs font-black uppercase tracking-widest rounded-xl hover:scale-105 active:scale-95 transition-all shadow-md shadow-primary/20 cursor-pointer"
-                                                                        >
-                                                                            {lt(language, "Siguiente", "Next")}
-                                                                        </button>
-                                                                    </div>
-                                                                </div>
-                                                            </TourTooltip>
-                                                        </div>
-                                                    )}
-                                                </AnimatePresence>
-                                            </div>
-
-                                            {/* Días Activos */}
-                                            {recurrence !== 'Once' && (
-                                                <div ref={(el) => { tourTargetRefs.current['activeDays'] = el; }} className={`space-y-3 relative p-4 rounded-2xl transition-all duration-300
-                                                    ${tourStep === 4 && showActiveDaysTooltip ? 'border-2 border-dashed border-primary neon-glow z-[105]' : 'border-white/5 bg-white/5'
-                                                    }`}>
-                                                    {recurrence === 'Monthly' ? (
-                                                        <div className="grid grid-cols-7 gap-1">
-                                                            {Array.from({ length: 31 }, (_, i) => i + 1).map((day) => {
-                                                                const isActive = activeDays.includes(day);
-                                                                return (
-                                                                    <button
-                                                                        key={day}
-                                                                        type="button"
-                                                                        onClick={() => {
-                                                                            if (isActive) {
-                                                                                setActiveDays(activeDays.filter(d => d !== day));
-                                                                            } else {
-                                                                                setActiveDays([...activeDays, day]);
-                                                                            }
-                                                                        }}
-                                                                        className={`
-                                                                        w-full aspect-square flex items-center justify-center rounded-lg text-[10px] font-bold border transition-all
-                                                                        ${isActive
-                                                                                ? 'bg-primary text-primary-foreground border-primary shadow-[0_0_10px_rgba(var(--primary),0.3)]'
-                                                                                : 'bg-background/40 text-muted-foreground border-white/5 hover:border-white/20'}
-                                                                        ${tourStep === 4 && showActiveDaysTooltip ? 'animate-bounce-purple' : ''}
-                                                                    `}
-                                                                    >
-                                                                        {day}
-                                                                    </button>
-                                                                );
-                                                            })}
-                                                        </div>
-                                                    ) : (
-                                                        <div className="flex items-center justify-between gap-1 overflow-x-auto scrollbar-hide py-1">
-                                                            {[1, 2, 3, 4, 5, 6, 0].map((day) => {
-                                                                const daysKeys = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'] as const;
-                                                                const label = common.days[daysKeys[day]];
-                                                                const isActive = activeDays.includes(day);
-
-                                                                return (
-                                                                    <button
-                                                                        key={day}
-                                                                        type="button"
-                                                                        onClick={() => {
-                                                                            if (isActive) {
-                                                                                setActiveDays(activeDays.filter(d => d !== day));
-                                                                            } else {
-                                                                                setActiveDays([...activeDays, day]);
-                                                                            }
-                                                                        }}
-                                                                        className={`
-                                                                        flex flex-col items-center justify-center w-12 h-12 rounded-2xl transition-all duration-300 border-2
-                                                                        ${isActive
-                                                                                ? 'bg-primary text-primary-foreground border-primary shadow-[0_0_20px_rgba(var(--primary),0.4)]'
-                                                                                : 'bg-background/40 text-muted-foreground border-white/10 hover:border-white/20'}
-                                                                        ${tourStep === 4 && showActiveDaysTooltip ? 'animate-bounce-purple' : ''}
-                                                                    `}
-                                                                    >
-                                                                        <span className="text-[10px] font-black uppercase tracking-tight">{label}</span>
-                                                                        <div className={`w-1.5 h-1.5 rounded-full mt-1 ${isActive ? 'bg-white' : 'bg-white/10'}`} />
-                                                                    </button>
-                                                                );
-                                                            })}
-                                                        </div>
-                                                    )}
-                                                    <p className="text-[9px] text-muted-foreground/60 uppercase tracking-widest text-center font-bold">
-                                                        {recurrence === 'Monthly' ? t.monthlyActiveDesc : t.weeklyActiveDesc}
-                                                    </p>
+                                    <form onSubmit={handleCreateHabit} className="flex flex-col gap-6">
+                                        <div className="grid grid-cols-1 md:grid-cols-2 gap-6 items-start">
+                                            {/* Columna Izquierda */}
+                                            <div className="space-y-4">
+                                                {/* Título de la rutina */}
+                                                <div ref={(el) => { tourTargetRefs.current['2'] = el; }} className="space-y-2 relative">
+                                                    <label className="text-[10px] font-black uppercase tracking-widest text-muted-foreground/60 ml-1">{t.achieveWhat}</label>
+                                                    <input
+                                                        type="text"
+                                                        placeholder={title ? "" : placeholderExamples[placeholderIndex]}
+                                                        value={title}
+                                                        onChange={(e) => setTitle(e.target.value)}
+                                                        className="w-full h-14 glass-field rounded-xl px-5 outline-none focus:border-zinc-400 dark:focus:border-white/20 text-lg font-medium transition-all"
+                                                        autoFocus
+                                                    />
                                                     <AnimatePresence>
-                                                        {isMounted && tourStep === 4 && showActiveDaysTooltip && (
-                                                            <div ref={activeDaysTooltipRef} className="absolute top-full left-0 right-0 z-[110] mt-2">
+                                                        {isMounted && tourStep === 2 && (
+                                                            <div className="absolute top-full left-0 right-0 z-[110] mt-2">
                                                                 <TourTooltip arrowDirection="up">
+                                                                    <svg className="absolute bottom-full left-[10%] h-6 w-4 overflow-visible pointer-events-none text-primary">
+                                                                        <path d="M 8 24 L 8 0" stroke="currentColor" strokeWidth="2.5" strokeDasharray="3 3" fill="none" />
+                                                                        <path d="M 4 6 L 8 0 L 12 6" stroke="currentColor" strokeWidth="2.5" fill="none" />
+                                                                    </svg>
                                                                     <p className="text-zinc-800 dark:text-zinc-200 text-sm font-semibold leading-relaxed">
                                                                         {language === 'es' ? (
                                                                             <>
-                                                                                <span className="font-bold text-black dark:text-white">Elige la frecuencia</span> con la que quieres hacer esa <span className="font-bold text-black dark:text-white">tarea o hábito</span>: todos los días, una vez a la semana o ciertos días de la semana (los días resaltados representan cuándo estará activo tu hábito).
+                                                                                <span className="font-bold text-black dark:text-white">Ponle el nombre tu habito;</span> ejemplo <span className="font-bold text-black dark:text-white">Estudiar 30 minutos de ingles</span> preferiblemente algo que tu ya hagas o quieras comenzar a hacer
                                                                             </>
                                                                         ) : language === 'zh' ? (
                                                                             <>
-                                                                                <span className="font-bold text-black dark:text-white">选择执行频率</span>，决定何时进行该<span className="font-bold text-black dark:text-white">任务或习惯</span>：每天、每周一次或每周特定几天（紫色日期代表习惯生效日）。
+                                                                                <span className="font-bold text-black dark:text-white">为习惯命名；</span>例如：<span className="font-bold text-black dark:text-white">学习英语 30 分钟</span>，最好是你已经在做或打算开始做的事情
                                                                             </>
                                                                         ) : (
                                                                             <>
-                                                                                <span className="font-bold text-black dark:text-white">Choose the frequency</span> you want for this <span className="font-bold text-black dark:text-white">task or habit</span>: every day, once a week, or certain days of the week; the highlighted days are when your habit will be active
+                                                                                <span className="font-bold text-black dark:text-white">Name your habit;</span> e.g., <span className="font-bold text-black dark:text-white">Study English for 30 minutes</span>, preferably something you already do or want to start doing
                                                                             </>
                                                                         )}
+                                                                    </p>
+                                                                    <div className="flex justify-end mt-1">
+                                                                        <button
+                                                                            type="button"
+                                                                            onClick={() => {
+                                                                                if (!title.trim()) {
+                                                                                    showToast(lt(language, "Por favor, ponle un nombre a tu hábito para continuar", "Please enter a name for your habit to continue"), "warning");
+                                                                                    return;
+                                                                                }
+                                                                                nextTourStep();
+                                                                            }}
+                                                                            className="px-4 py-2 bg-primary text-primary-foreground text-xs font-black uppercase tracking-widest rounded-xl hover:scale-105 active:scale-95 transition-all shadow-md shadow-primary/20 cursor-pointer"
+                                                                        >
+                                                                            {lt(language, "Siguiente", "Next")}
+                                                                        </button>
+                                                                    </div>
+                                                                </TourTooltip>
+                                                            </div>
+                                                        )}
+                                                    </AnimatePresence>
+                                                </div>
+
+                                                {/* Habit Type (Buen Hábito / Mal Hábito) */}
+                                                <div className="space-y-2">
+                                                    <label className="text-[10px] font-black uppercase tracking-widest text-muted-foreground/60 ml-1">
+                                                        {lt(language, 'Tipo de Hábito', 'Habit Type')}
+                                                    </label>
+                                                    <div className="flex gap-4">
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => setHabitType('good')}
+                                                            className={`flex-1 py-3 rounded-xl border-2 transition-all font-black uppercase tracking-widest text-[10px] flex items-center justify-center gap-2 ${habitType === 'good'
+                                                                ? 'bg-green-500 text-white border-transparent shadow-lg shadow-green-500/30'
+                                                                : 'bg-background/40 text-muted-foreground border-white/5 hover:border-green-500/30'
+                                                                }`}
+                                                        >
+                                                            <div className={`w-2 h-2 rounded-full ${habitType === 'good' ? 'bg-white' : 'bg-green-500'}`} />
+                                                            {lt(language, 'Buen Hábito', 'Good Habit')}
+                                                        </button>
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => setHabitType('bad')}
+                                                            className={`flex-1 py-3 rounded-xl border-2 transition-all font-black uppercase tracking-widest text-[10px] flex items-center justify-center gap-2 ${habitType === 'bad'
+                                                                ? 'bg-red-500 text-white border-transparent shadow-lg shadow-red-500/30'
+                                                                : 'bg-background/40 text-muted-foreground border-white/5 hover:border-red-500/30'
+                                                                }`}
+                                                        >
+                                                            <div className={`w-2 h-2 rounded-full ${habitType === 'bad' ? 'bg-white' : 'bg-red-500'}`} />
+                                                            {lt(language, 'Mal Hábito', 'Bad Habit')}
+                                                        </button>
+                                                    </div>
+                                                </div>
+
+                                                {/* ¿Contar días perdidos? */}
+                                                <div className="space-y-2">
+                                                    <label className="text-[10px] font-black uppercase tracking-widest text-muted-foreground/60 ml-1">
+                                                        {lt(language, '¿Contar días perdidos?', 'Count lost days?')}
+                                                    </label>
+                                                    <div className="flex gap-4">
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => setCountLostDays(true)}
+                                                            className={`flex-1 py-3 rounded-xl border-2 transition-all font-black uppercase tracking-widest text-xs flex items-center justify-center gap-2 ${countLostDays
+                                                                ? 'bg-black text-white dark:bg-white dark:text-black border-transparent shadow-lg'
+                                                                : 'bg-background/40 text-muted-foreground border-white/5 hover:border-white/20'
+                                                                }`}
+                                                        >
+                                                            {lt(language, 'Si', 'Yes')}
+                                                        </button>
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => setCountLostDays(false)}
+                                                            className={`flex-1 py-3 rounded-xl border-2 transition-all font-black uppercase tracking-widest text-xs flex items-center justify-center gap-2 ${!countLostDays
+                                                                ? 'bg-black text-white dark:bg-white dark:text-black border-transparent shadow-lg'
+                                                                : 'bg-background/40 text-muted-foreground border-white/5 hover:border-white/20'
+                                                                }`}
+                                                        >
+                                                            No
+                                                        </button>
+                                                    </div>
+                                                    <p className="text-[10px] text-muted-foreground/70 leading-relaxed font-medium mt-1">
+                                                        {lt(language, "Ayuda a que en tareas puntuales en las que no puedes atrasarte, llevar un conteo activo de los días que no los haces, útil para ciertas tareas.", "Helps you maintain an active count of skipped days for time-sensitive tasks where you shouldn't fall behind.")}
+                                                    </p>
+                                                </div>
+
+                                                {/* Icono */}
+                                                <div ref={(el) => { tourTargetRefs.current['3'] = el; }} className="space-y-2 relative">
+                                                    <label className="text-[10px] font-black uppercase tracking-widest text-muted-foreground/60 ml-1">{common.icon || "Icon"}</label>
+                                                    <IconPicker
+                                                        value={icon}
+                                                        onChange={(val) => {
+                                                            setIcon(val);
+                                                            if (tourStep === 3) {
+                                                                nextTourStep();
+                                                            }
+                                                        }}
+                                                        onOpenChange={setIsIconPickerOpen}
+                                                    />
+                                                    <AnimatePresence>
+                                                        {isMounted && tourStep === 3 && !isIconPickerOpen && (
+                                                            <div className="absolute top-full left-0 right-0 z-[110] mt-2">
+                                                                <TourTooltip arrowDirection="up">
+                                                                    <svg className="absolute bottom-full left-[20%] h-8 w-16 overflow-visible pointer-events-none text-primary">
+                                                                        <path d="M 40 32 L 40 12 L 0 12" stroke="currentColor" strokeWidth="2.5" strokeDasharray="3 3" fill="none" />
+                                                                        <path d="M 6 7 L 0 12 L 6 17" stroke="currentColor" strokeWidth="2.5" fill="none" />
+                                                                    </svg>
+                                                                    <p className="text-zinc-800 dark:text-zinc-200 text-sm font-bold leading-relaxed">
+                                                                        {lt(language, "Opcional", "Optional")}
+                                                                    </p>
+                                                                    <p className="text-zinc-700 dark:text-zinc-300 text-sm font-semibold leading-relaxed">
+                                                                        {lt(language, "Elije un icono para la identificación rápida de tu habito sin necesidad de leer", "Choose an icon for quick identification of your habit without needing to read")}
                                                                     </p>
                                                                     <div className="flex justify-end mt-1">
                                                                         <button
@@ -1983,370 +1711,643 @@ export default function TasksPage() {
                                                         )}
                                                     </AnimatePresence>
                                                 </div>
-                                            )}
 
-                                            {/* Fotos Inspiracionales */}
-                                            <div className="space-y-3">
-                                                <div className="flex items-center justify-between">
-                                                    <label className="text-[10px] font-black uppercase tracking-widest text-muted-foreground/60 ml-1">{t.inspirationalPhotos}</label>
-                                                    <label className="p-2 bg-primary/10 text-primary rounded-xl hover:bg-primary/20 cursor-pointer transition-all flex items-center gap-2 text-xs font-bold uppercase tracking-tighter">
-                                                        <Camera className="w-4 h-4" />
-                                                        {t.upload}
-                                                        <input type="file" className="hidden" accept="image/*" onChange={handleFileChange} />
-                                                    </label>
-                                                </div>
-                                                {tempPhotos.length > 0 && (
-                                                    <div className="flex gap-2 overflow-x-auto pb-1 scrollbar-hide">
-                                                        {tempPhotos.map((photo, i) => (
-                                                            <div key={i} className="relative w-20 h-20 rounded-xl overflow-hidden border-2 border-white/10 flex-shrink-0 group">
-                                                                <LocalImage src={photo} alt="" className="w-full h-full object-cover" />
-                                                                <button
-                                                                    type="button"
-                                                                    onClick={() => setTempPhotos(tempPhotos.filter((_, idx) => idx !== i))}
-                                                                    className="absolute top-1 right-1 p-1 bg-black/60 rounded-full text-white hover:bg-red-500 transition-colors opacity-0 group-hover:opacity-100"
-                                                                >
-                                                                    <XIcon className="w-3 h-3" />
-                                                                </button>
-                                                            </div>
-                                                        ))}
+                                                {/* Frecuencia / Recurrencia */}
+                                                <div ref={(el) => { tourTargetRefs.current['4'] = el; }} className="space-y-2 relative">
+                                                    <label className="text-[10px] font-black uppercase tracking-widest text-muted-foreground/60 ml-1">{common.frequency || "Frequency"}</label>
+                                                    <div className="flex flex-col gap-2">
+                                                        <div className="flex gap-2">
+                                                            <CustomSelect
+                                                                options={recurrenceOptions}
+                                                                value={recurrence}
+                                                                onChange={(val) => {
+                                                                    setRecurrence(val as RecurrenceType);
+                                                                    if (tourStep === 4) {
+                                                                        nextTourStep();
+                                                                    }
+                                                                }}
+                                                                className="flex-1"
+                                                                onOpenChange={setIsFrequencySelectOpen}
+                                                            />
+                                                            {recurrence !== 'Daily' && recurrence !== 'Once' && (
+                                                                <input
+                                                                    type="number"
+                                                                    min="1"
+                                                                    max="7"
+                                                                    value={frequency}
+                                                                    onChange={(e) => setFrequency(Number(e.target.value))}
+                                                                    className="bg-background/50 border border-white/10 rounded-xl px-4 py-2 outline-none w-20 text-center text-sm font-bold"
+                                                                    placeholder="Vez"
+                                                                />
+                                                            )}
+                                                        </div>
+                                                        <motion.button
+                                                            type="button"
+                                                            whileHover={{ scale: 1.02 }}
+                                                            whileTap={{ scale: 0.98 }}
+                                                            onClick={() => {
+                                                                const newRec = recurrence === 'Once' ? 'Daily' : 'Once';
+                                                                setRecurrence(newRec);
+                                                                if (tourStep === 4) {
+                                                                    nextTourStep();
+                                                                }
+                                                            }}
+                                                            className={`w-full py-2.5 rounded-xl border-2 transition-all font-black uppercase tracking-widest text-[10px] flex items-center justify-center gap-2 shadow-sm ${recurrence === 'Once'
+                                                                ? 'bg-green-500 text-white border-green-400 shadow-[0_0_20px_rgba(34,197,94,0.3)]'
+                                                                : 'bg-white/5 text-muted-foreground border-white/5 hover:border-green-500/40 hover:bg-green-500/5'
+                                                                }`}
+                                                        >
+                                                            <div className={`w-2 h-2 rounded-full transition-all duration-300 ${recurrence === 'Once' ? 'bg-white scale-125 shadow-[0_0_8px_white]' : 'bg-green-500'}`} />
+                                                            {common.recurrence.once}
+                                                        </motion.button>
                                                     </div>
-                                                )}
+                                                    <AnimatePresence>
+                                                        {isMounted && tourStep === 4 && !isFrequencySelectOpen && (
+                                                            <div className="absolute top-full left-0 right-0 z-[110] mt-2">
+                                                                <TourTooltip arrowDirection="up">
+                                                                    <svg className="absolute bottom-full left-[15%] h-8 w-4 overflow-visible pointer-events-none text-primary">
+                                                                        <path d="M 8 32 L 8 0" stroke="currentColor" strokeWidth="2.5" fill="none" />
+                                                                        <path d="M 4 6 L 8 0 L 12 6" stroke="currentColor" strokeWidth="2.5" fill="none" />
+                                                                    </svg>
+                                                                    <p className="text-zinc-800 dark:text-zinc-200 text-sm font-semibold leading-relaxed">
+                                                                        {language === 'es' ? (
+                                                                            <>
+                                                                                <span className="font-bold text-black dark:text-white">Diario</span> todos los días<br />
+                                                                                <span className="font-bold text-black dark:text-white">Una vez</span> una sola vez luego se <span className="text-red-500 font-extrabold">elimina el habito</span>
+                                                                            </>
+                                                                        ) : language === 'zh' ? (
+                                                                            <>
+                                                                                <span className="font-bold text-black dark:text-white">每天</span> 每天重复<br />
+                                                                                <span className="font-bold text-black dark:text-white">仅一次</span> 完成后将自动<span className="text-red-500 font-extrabold">移除该习惯</span>
+                                                                            </>
+                                                                        ) : (
+                                                                            <>
+                                                                                <span className="font-bold text-black dark:text-white">Daily</span> every day<br />
+                                                                                <span className="font-bold text-black dark:text-white">Once</span> only once, then the <span className="text-red-500 font-extrabold">habit is deleted</span>
+                                                                            </>
+                                                                        )}
+                                                                    </p>
+                                                                </TourTooltip>
+                                                            </div>
+                                                        )}
+                                                    </AnimatePresence>
+                                                </div>
                                             </div>
 
-                                            {/* Temporizador de Hábito (Medido / Disciplina) */}
-                                            <div className="space-y-3 pt-2 border-t border-zinc-200/70 dark:border-white/10">
-                                                <div className="flex items-center gap-2 ml-1">
-                                                    <Clock className="w-3.5 h-3.5 text-muted-foreground" />
-                                                    <label className="text-[10px] font-black uppercase tracking-widest text-muted-foreground/60">
-                                                        {lt(language, "Temporizador de Hábito", "Habit Timer")}
-                                                    </label>
+                                            {/* Columna Derecha */}
+                                            <div className="space-y-4">
+                                                {/* Importancia */}
+                                                <div ref={(el) => { tourTargetRefs.current['5'] = el; tourTargetRefs.current['6'] = el; }} className="space-y-2 relative">
+                                                    <label className="text-[10px] font-black uppercase tracking-widest text-muted-foreground/60 ml-1">{t.importance}</label>
+                                                    <div className={`flex gap-3 relative p-1 rounded-xl transition-all duration-300 ${tourStep === 5 ? 'border-2 border-dashed border-red-500 neon-glow-red z-[105]' : ''
+                                                        }`}>
+                                                        {[
+                                                            { id: 'High', label: 'Alta', active: 'bg-red-500 text-white border-transparent shadow-lg shadow-red-500/30', inactive: 'bg-background/40 text-muted-foreground border-white/5 hover:border-red-500/30' },
+                                                            { id: 'Medium', label: 'Media', active: 'bg-yellow-500 text-white border-transparent shadow-lg shadow-yellow-500/30', inactive: 'bg-background/40 text-muted-foreground border-white/5 hover:border-yellow-500/30' },
+                                                            { id: 'Low', label: 'Baja', active: 'bg-green-500 text-white border-transparent shadow-lg shadow-green-500/30', inactive: 'bg-background/40 text-muted-foreground border-white/5 hover:border-green-500/30' }
+                                                        ].map((p) => {
+                                                            const isHighTourStep = tourStep === 6 && p.id === 'High';
+                                                            return (
+                                                                <div key={p.id} className={`flex-1 relative ${isHighTourStep ? 'z-[105]' : ''}`}>
+                                                                    <button
+                                                                        type="button"
+                                                                        translate="no"
+                                                                        onClick={(e) => {
+                                                                            if (tourStep !== null) {
+                                                                                e.stopPropagation();
+                                                                            }
+                                                                            setEnergyLevel(p.id as any);
+                                                                        }}
+                                                                        className={`w-full py-3 rounded-xl border-2 transition-all font-black uppercase tracking-widest text-[10px] ${energyLevel === p.id ? p.active : p.inactive
+                                                                            } ${isHighTourStep ? 'border-2 border-dashed border-red-500 neon-glow-red scale-[1.02]' : ''
+                                                                            }`}
+                                                                    >
+                                                                        {common.energyLevels[p.id.toLowerCase() as keyof typeof common.energyLevels] || p.label}
+                                                                    </button>
+                                                                </div>
+                                                            );
+                                                        })}
+                                                    </div>
+                                                    <AnimatePresence>
+                                                        {isMounted && tourStep === 5 && (
+                                                            <div className="absolute top-full left-0 right-0 z-[110] mt-2 w-full max-w-sm mx-auto" onClick={(e) => e.stopPropagation()}>
+                                                                <TourTooltip arrowDirection="up">
+                                                                    <svg className="absolute bottom-full left-1/2 -translate-x-1/2 h-6 w-4 overflow-visible pointer-events-none">
+                                                                        <path d="M 8 24 L 8 0" stroke="#ef4444" strokeWidth="2.5" strokeDasharray="3 3" fill="none" />
+                                                                        <path d="M 4 6 L 8 0 L 12 6" stroke="#ef4444" strokeWidth="2.5" fill="none" />
+                                                                    </svg>
+                                                                    <div className="flex flex-col gap-2">
+                                                                        <h4 className="text-lg font-black text-red-600 tracking-tight text-center">
+                                                                            {lt(language, "Orden de prioridades", "Priority Order")}
+                                                                        </h4>
+                                                                        <p className="text-zinc-800 dark:text-zinc-200 text-sm font-semibold leading-relaxed text-center">
+                                                                            {lt(language, "Todos sabemos que hay tareas mas importantes que otras, asi que dependiendo lo importante que sea seleccióna entre las tres, y se van a dividir dependiendo su proridad", "We all know some tasks are more important than others, so depending on how important it is, select among the three, and they will be divided based on their priority")
+                                                                            }
+                                                                        </p>
+                                                                        <div className="flex justify-end mt-1">
+                                                                            <button
+                                                                                type="button"
+                                                                                onClick={() => nextTourStep()}
+                                                                                className="px-4 py-2 bg-primary text-primary-foreground text-xs font-black uppercase tracking-widest rounded-xl hover:scale-105 active:scale-95 transition-all shadow-md shadow-primary/20 cursor-pointer"
+                                                                            >
+                                                                                {lt(language, "Siguiente", "Next")}
+                                                                            </button>
+                                                                        </div>
+                                                                    </div>
+                                                                </TourTooltip>
+                                                            </div>
+                                                        )}
+                                                        {isMounted && tourStep === 6 && (
+                                                            <div className="absolute top-full left-0 right-0 z-[110] mt-2 w-full max-w-sm mx-auto" onClick={(e) => e.stopPropagation()}>
+                                                                <TourTooltip arrowDirection="up">
+                                                                    <svg className="absolute bottom-full left-[16.6%] -translate-x-1/2 h-6 w-4 overflow-visible pointer-events-none">
+                                                                        <path d="M 8 24 L 8 0" stroke="#ef4444" strokeWidth="2.5" strokeDasharray="3 3" fill="none" />
+                                                                        <path d="M 4 6 L 8 0 L 12 6" stroke="#ef4444" strokeWidth="2.5" fill="none" />
+                                                                    </svg>
+                                                                    <div className="flex flex-col gap-2">
+                                                                        <h4 className="text-lg font-black text-red-600 tracking-tight text-center">
+                                                                            {lt(language, "ATENCION", "ATTENTION")}
+                                                                        </h4>
+                                                                        <p className="text-zinc-800 dark:text-zinc-200 text-sm font-semibold leading-relaxed text-center">
+                                                                            {lt(language, "Cuando completes muchas tarea y no haces las de prioridad alta el app te advertirá para que te enfoques en lo importante. Así también enviarte notificaciones cuando ya se esté acabando el día y aun no has completado eso", "When you complete many tasks and don't do the high priority ones, the app will warn you to focus on what's important. It will also send you notifications when the day is ending and you haven't completed them yet.")
+                                                                            }
+                                                                        </p>
+                                                                        <div className="flex justify-end mt-1">
+                                                                            <button
+                                                                                type="button"
+                                                                                onClick={() => nextTourStep()}
+                                                                                className="px-4 py-2 bg-primary text-primary-foreground text-xs font-black uppercase tracking-widest rounded-xl hover:scale-105 active:scale-95 transition-all shadow-md shadow-primary/20 cursor-pointer"
+                                                                            >
+                                                                                {lt(language, "Siguiente", "Next")}
+                                                                            </button>
+                                                                        </div>
+                                                                    </div>
+                                                                </TourTooltip>
+                                                            </div>
+                                                        )}
+                                                    </AnimatePresence>
                                                 </div>
 
-                                                <div className="grid grid-cols-3 gap-2">
-                                                    {[
-                                                        { id: 'none' as const, label: lt(language, 'Normal', 'Normal') },
-                                                        { id: 'measured' as const, label: lt(language, 'Medido', 'Measured') },
-                                                        { id: 'discipline' as const, label: lt(language, 'Disciplina', 'Discipline') }
-                                                    ].map(opt => (
-                                                        <button
-                                                            key={opt.id}
-                                                            type="button"
-                                                            onClick={() => setTimerMode(opt.id)}
-                                                            className={`py-2.5 px-2 rounded-xl border-2 text-[10px] font-black uppercase tracking-wider transition-all flex items-center justify-center gap-1.5 ${
-                                                                timerMode === opt.id
+                                                {/* Días Activos */}
+                                                {recurrence !== 'Once' && (
+                                                    <div ref={(el) => { tourTargetRefs.current['activeDays'] = el; }} className={`space-y-3 relative p-4 rounded-2xl transition-all duration-300
+                                                    ${tourStep === 4 && showActiveDaysTooltip ? 'border-2 border-dashed border-primary neon-glow z-[105]' : 'border-white/5 bg-white/5'
+                                                        }`}>
+                                                        {recurrence === 'Monthly' ? (
+                                                            <div className="grid grid-cols-7 gap-1">
+                                                                {Array.from({ length: 31 }, (_, i) => i + 1).map((day) => {
+                                                                    const isActive = activeDays.includes(day);
+                                                                    return (
+                                                                        <button
+                                                                            key={day}
+                                                                            type="button"
+                                                                            onClick={() => {
+                                                                                if (isActive) {
+                                                                                    setActiveDays(activeDays.filter(d => d !== day));
+                                                                                } else {
+                                                                                    setActiveDays([...activeDays, day]);
+                                                                                }
+                                                                            }}
+                                                                            className={`
+                                                                        w-full aspect-square flex items-center justify-center rounded-lg text-[10px] font-bold border transition-all
+                                                                        ${isActive
+                                                                                    ? 'bg-primary text-primary-foreground border-primary shadow-[0_0_10px_rgba(var(--primary),0.3)]'
+                                                                                    : 'bg-background/40 text-muted-foreground border-white/5 hover:border-white/20'}
+                                                                        ${tourStep === 4 && showActiveDaysTooltip ? 'animate-bounce-purple' : ''}
+                                                                    `}
+                                                                        >
+                                                                            {day}
+                                                                        </button>
+                                                                    );
+                                                                })}
+                                                            </div>
+                                                        ) : (
+                                                            <div className="flex items-center justify-between gap-1 overflow-x-auto scrollbar-hide py-1">
+                                                                {[1, 2, 3, 4, 5, 6, 0].map((day) => {
+                                                                    const daysKeys = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'] as const;
+                                                                    const label = common.days[daysKeys[day]];
+                                                                    const isActive = activeDays.includes(day);
+
+                                                                    return (
+                                                                        <button
+                                                                            key={day}
+                                                                            type="button"
+                                                                            onClick={() => {
+                                                                                if (isActive) {
+                                                                                    setActiveDays(activeDays.filter(d => d !== day));
+                                                                                } else {
+                                                                                    setActiveDays([...activeDays, day]);
+                                                                                }
+                                                                            }}
+                                                                            className={`
+                                                                        flex flex-col items-center justify-center w-12 h-12 rounded-2xl transition-all duration-300 border-2
+                                                                        ${isActive
+                                                                                    ? 'bg-primary text-primary-foreground border-primary shadow-[0_0_20px_rgba(var(--primary),0.4)]'
+                                                                                    : 'bg-background/40 text-muted-foreground border-white/10 hover:border-white/20'}
+                                                                        ${tourStep === 4 && showActiveDaysTooltip ? 'animate-bounce-purple' : ''}
+                                                                    `}
+                                                                        >
+                                                                            <span className="text-[10px] font-black uppercase tracking-tight">{label}</span>
+                                                                            <div className={`w-1.5 h-1.5 rounded-full mt-1 ${isActive ? 'bg-white' : 'bg-white/10'}`} />
+                                                                        </button>
+                                                                    );
+                                                                })}
+                                                            </div>
+                                                        )}
+                                                        <p className="text-[9px] text-muted-foreground/60 uppercase tracking-widest text-center font-bold">
+                                                            {recurrence === 'Monthly' ? t.monthlyActiveDesc : t.weeklyActiveDesc}
+                                                        </p>
+                                                        <AnimatePresence>
+                                                            {isMounted && tourStep === 4 && showActiveDaysTooltip && (
+                                                                <div ref={activeDaysTooltipRef} className="absolute top-full left-0 right-0 z-[110] mt-2">
+                                                                    <TourTooltip arrowDirection="up">
+                                                                        <p className="text-zinc-800 dark:text-zinc-200 text-sm font-semibold leading-relaxed">
+                                                                            {language === 'es' ? (
+                                                                                <>
+                                                                                    <span className="font-bold text-black dark:text-white">Elige la frecuencia</span> con la que quieres hacer esa <span className="font-bold text-black dark:text-white">tarea o hábito</span>: todos los días, una vez a la semana o ciertos días de la semana (los días resaltados representan cuándo estará activo tu hábito).
+                                                                                </>
+                                                                            ) : language === 'zh' ? (
+                                                                                <>
+                                                                                    <span className="font-bold text-black dark:text-white">选择执行频率</span>，决定何时进行该<span className="font-bold text-black dark:text-white">任务或习惯</span>：每天、每周一次或每周特定几天（紫色日期代表习惯生效日）。
+                                                                                </>
+                                                                            ) : (
+                                                                                <>
+                                                                                    <span className="font-bold text-black dark:text-white">Choose the frequency</span> you want for this <span className="font-bold text-black dark:text-white">task or habit</span>: every day, once a week, or certain days of the week; the highlighted days are when your habit will be active
+                                                                                </>
+                                                                            )}
+                                                                        </p>
+                                                                        <div className="flex justify-end mt-1">
+                                                                            <button
+                                                                                type="button"
+                                                                                onClick={() => nextTourStep()}
+                                                                                className="px-4 py-2 bg-primary text-primary-foreground text-xs font-black uppercase tracking-widest rounded-xl hover:scale-105 active:scale-95 transition-all shadow-md shadow-primary/20 cursor-pointer"
+                                                                            >
+                                                                                {lt(language, "Siguiente", "Next")}
+                                                                            </button>
+                                                                        </div>
+                                                                    </TourTooltip>
+                                                                </div>
+                                                            )}
+                                                        </AnimatePresence>
+                                                    </div>
+                                                )}
+
+                                                {/* Fotos Inspiracionales */}
+                                                <div className="space-y-3">
+                                                    <div className="flex items-center justify-between">
+                                                        <label className="text-[10px] font-black uppercase tracking-widest text-muted-foreground/60 ml-1">{t.inspirationalPhotos}</label>
+                                                        <label className="p-2 bg-primary/10 text-primary rounded-xl hover:bg-primary/20 cursor-pointer transition-all flex items-center gap-2 text-xs font-bold uppercase tracking-tighter">
+                                                            <Camera className="w-4 h-4" />
+                                                            {t.upload}
+                                                            <input type="file" className="hidden" accept="image/*" onChange={handleFileChange} />
+                                                        </label>
+                                                    </div>
+                                                    {tempPhotos.length > 0 && (
+                                                        <div className="flex gap-2 overflow-x-auto pb-1 scrollbar-hide">
+                                                            {tempPhotos.map((photo, i) => (
+                                                                <div key={i} className="relative w-20 h-20 rounded-xl overflow-hidden border-2 border-white/10 flex-shrink-0 group">
+                                                                    <LocalImage src={photo} alt="" className="w-full h-full object-cover" />
+                                                                    <button
+                                                                        type="button"
+                                                                        onClick={() => setTempPhotos(tempPhotos.filter((_, idx) => idx !== i))}
+                                                                        className="absolute top-1 right-1 p-1 bg-black/60 rounded-full text-white hover:bg-red-500 transition-colors opacity-0 group-hover:opacity-100"
+                                                                    >
+                                                                        <XIcon className="w-3 h-3" />
+                                                                    </button>
+                                                                </div>
+                                                            ))}
+                                                        </div>
+                                                    )}
+                                                </div>
+
+                                                {/* Temporizador de Hábito (Medido / Disciplina) */}
+                                                <div className="space-y-3 pt-2 border-t border-zinc-200/70 dark:border-white/10">
+                                                    <div className="flex items-center gap-2 ml-1">
+                                                        <Clock className="w-3.5 h-3.5 text-muted-foreground" />
+                                                        <label className="text-[10px] font-black uppercase tracking-widest text-muted-foreground/60">
+                                                            {lt(language, "Temporizador de Hábito", "Habit Timer")}
+                                                        </label>
+                                                    </div>
+
+                                                    <div className="grid grid-cols-3 gap-2">
+                                                        {[
+                                                            { id: 'none' as const, label: lt(language, 'Normal', 'Normal') },
+                                                            { id: 'measured' as const, label: lt(language, 'Medido', 'Measured') },
+                                                            { id: 'discipline' as const, label: lt(language, 'Disciplina', 'Discipline') }
+                                                        ].map(opt => (
+                                                            <button
+                                                                key={opt.id}
+                                                                type="button"
+                                                                onClick={() => setTimerMode(opt.id)}
+                                                                className={`py-2.5 px-2 rounded-xl border-2 text-[10px] font-black uppercase tracking-wider transition-all flex items-center justify-center gap-1.5 ${timerMode === opt.id
                                                                     ? opt.id === 'discipline'
                                                                         ? 'bg-amber-500 text-black border-transparent shadow-md shadow-amber-500/25'
                                                                         : 'bg-primary text-primary-foreground border-transparent shadow-md shadow-primary/20'
                                                                     : 'bg-background/40 text-muted-foreground border-white/10 hover:border-primary/30'
-                                                            }`}
-                                                        >
-                                                            {opt.id === 'discipline' && <ShieldCheck className="w-3.5 h-3.5 shrink-0" />}
-                                                            {opt.id === 'measured' && <Clock className="w-3.5 h-3.5 shrink-0" />}
-                                                            <span className="truncate">{opt.label}</span>
-                                                        </button>
-                                                    ))}
-                                                </div>
+                                                                    }`}
+                                                            >
+                                                                {opt.id === 'discipline' && <ShieldCheck className="w-3.5 h-3.5 shrink-0" />}
+                                                                {opt.id === 'measured' && <Clock className="w-3.5 h-3.5 shrink-0" />}
+                                                                <span className="truncate">{opt.label}</span>
+                                                            </button>
+                                                        ))}
+                                                    </div>
 
-                                                {timerMode !== 'none' && (
-                                                    <div className="space-y-3 p-3 rounded-2xl bg-black/[0.03] dark:bg-white/[0.04] border border-zinc-200/70 dark:border-white/10">
-                                                        <p className="text-[11px] text-muted-foreground leading-snug">
-                                                            {timerMode === 'measured'
-                                                                ? lt(language, "Puedes completarlo manualmente o iniciarlo desde el temporizador para marcarlo al terminar.", "Complete it manually or start it from the timer to auto-complete when finished.")
-                                                                : lt(language, "Solo se completa cuando el temporizador llega a 0. Al 50% pausado se marca en amarillo.", "Only completes when the timer reaches 0. Pausing at 50%+ marks it yellow.")}
-                                                        </p>
+                                                    {timerMode !== 'none' && (
+                                                        <div className="space-y-3 p-3 rounded-2xl bg-black/[0.03] dark:bg-white/[0.04] border border-zinc-200/70 dark:border-white/10">
+                                                            <p className="text-[11px] text-muted-foreground leading-snug">
+                                                                {timerMode === 'measured'
+                                                                    ? lt(language, "Puedes completarlo manualmente o iniciarlo desde el temporizador para marcarlo al terminar.", "Complete it manually or start it from the timer to auto-complete when finished.")
+                                                                    : lt(language, "Solo se completa cuando el temporizador llega a 0. Al 50% pausado se marca en amarillo.", "Only completes when the timer reaches 0. Pausing at 50%+ marks it yellow.")}
+                                                            </p>
 
-                                                        {/* Duración */}
-                                                        <div className="space-y-2">
-                                                            <label className="text-[10px] font-black uppercase tracking-widest text-muted-foreground/70">
-                                                                {lt(language, "Duración (minutos)", "Duration (minutes)")}
-                                                            </label>
-                                                            <div className="flex flex-wrap items-center gap-1.5">
-                                                                {[10, 15, 30, 45, 60].map((m) => (
-                                                                    <button
-                                                                        key={m}
-                                                                        type="button"
-                                                                        onClick={() => {
-                                                                            setTimerDurationMinutes(m)
-                                                                            setTimerDurationInput(`${m}:00`)
-                                                                        }}
-                                                                        className={`px-3 py-1.5 rounded-full text-[11px] font-bold transition-all border ${
-                                                                            timerDurationMinutes === m
-                                                                                ? 'bg-black dark:bg-white text-white dark:text-black border-transparent shadow-sm'
-                                                                                : 'bg-white dark:bg-zinc-800/80 text-foreground border-zinc-200 dark:border-white/10 hover:border-primary/40'
-                                                                        }`}
-                                                                    >
-                                                                        {m}m
-                                                                    </button>
-                                                                ))}
-                                                            </div>
-                                                            <div className="flex items-center gap-3 pt-1">
-                                                                <input
-                                                                    type="text"
-                                                                    inputMode="numeric"
-                                                                    placeholder={lt(language, "Introduce el valor 0:00", "Enter value 0:00")}
-                                                                    value={timerDurationInput}
-                                                                    onChange={(e) => {
-                                                                        const raw = e.target.value
-                                                                        setTimerDurationInput(raw)
-                                                                        const trimmed = raw.trim()
-                                                                        if (trimmed.includes(':')) {
-                                                                            const [mStr, sStr] = trimmed.split(':')
-                                                                            const m = parseInt(mStr, 10) || 0
-                                                                            const s = parseInt(sStr, 10) || 0
-                                                                            const totalMins = Math.max(1, Math.round(m + s / 60))
-                                                                            setTimerDurationMinutes(Math.min(480, totalMins))
-                                                                        } else {
-                                                                            const num = parseInt(trimmed, 10)
-                                                                            if (!isNaN(num) && num > 0) {
-                                                                                setTimerDurationMinutes(Math.min(480, num))
-                                                                            }
-                                                                        }
-                                                                    }}
-                                                                    className="flex-1 max-w-[210px] px-3.5 py-2 rounded-xl text-xs font-semibold bg-white dark:bg-zinc-900 border-[1.5px] border-zinc-900 dark:border-white/40 text-foreground placeholder:text-zinc-500 dark:placeholder:text-zinc-400 outline-none focus:ring-2 focus:ring-primary/20"
-                                                                    aria-label="Duración personalizada"
-                                                                />
-                                                                <Clock className="w-7 h-7 text-zinc-900 dark:text-zinc-100 shrink-0" strokeWidth={2.2} />
-                                                            </div>
-                                                        </div>
-
-                                                        {/* Verificación activa solo para Modo Disciplina */}
-                                                        {timerMode === 'discipline' && (
-                                                            <div className="space-y-1.5 pt-2 border-t border-zinc-200/60 dark:border-white/10">
+                                                            {/* Duración */}
+                                                            <div className="space-y-2">
                                                                 <label className="text-[10px] font-black uppercase tracking-widest text-muted-foreground/70">
-                                                                    {lt(language, "Toque de verificación (anti-pausa)", "Presence check-in tap")}
+                                                                    {lt(language, "Duración (minutos)", "Duration (minutes)")}
                                                                 </label>
                                                                 <div className="flex flex-wrap items-center gap-1.5">
-                                                                    {[
-                                                                        { val: null, label: lt(language, 'No', 'Off') },
-                                                                        { val: 5, label: '5m' },
-                                                                        { val: 10, label: '10m' }
-                                                                    ].map((opt) => (
+                                                                    {[10, 15, 30, 45, 60].map((m) => (
                                                                         <button
-                                                                            key={String(opt.val)}
+                                                                            key={m}
                                                                             type="button"
                                                                             onClick={() => {
-                                                                                setDisciplineCheckInMinutes(opt.val)
-                                                                                setCustomCheckInMode(false)
+                                                                                setTimerDurationMinutes(m)
+                                                                                setTimerDurationInput(`${m}:00`)
                                                                             }}
-                                                                            className={`px-2.5 py-1.5 rounded-lg text-[11px] font-bold transition-all border ${
-                                                                                !customCheckInMode && disciplineCheckInMinutes === opt.val
-                                                                                    ? 'bg-amber-500 text-black border-amber-500'
-                                                                                    : 'bg-background/60 text-foreground border-zinc-200 dark:border-white/10 hover:border-amber-500/40'
-                                                                            }`}
+                                                                            className={`px-3 py-1.5 rounded-full text-[11px] font-bold transition-all border ${timerDurationMinutes === m
+                                                                                ? 'bg-black dark:bg-white text-white dark:text-black border-transparent shadow-sm'
+                                                                                : 'bg-white dark:bg-zinc-800/80 text-foreground border-zinc-200 dark:border-white/10 hover:border-primary/40'
+                                                                                }`}
                                                                         >
-                                                                            {opt.label}
+                                                                            {m}m
                                                                         </button>
                                                                     ))}
-                                                                    <button
-                                                                        type="button"
-                                                                        onClick={() => {
-                                                                            setCustomCheckInMode(true)
-                                                                            if (!disciplineCheckInMinutes) setDisciplineCheckInMinutes(15)
+                                                                </div>
+                                                                <div className="flex items-center gap-3 pt-1">
+                                                                    <input
+                                                                        type="text"
+                                                                        inputMode="numeric"
+                                                                        placeholder={lt(language, "Introduce el valor 0:00", "Enter value 0:00")}
+                                                                        value={timerDurationInput}
+                                                                        onChange={(e) => {
+                                                                            const raw = e.target.value
+                                                                            setTimerDurationInput(raw)
+                                                                            const trimmed = raw.trim()
+                                                                            if (trimmed.includes(':')) {
+                                                                                const [mStr, sStr] = trimmed.split(':')
+                                                                                const m = parseInt(mStr, 10) || 0
+                                                                                const s = parseInt(sStr, 10) || 0
+                                                                                const totalMins = Math.max(1, Math.round(m + s / 60))
+                                                                                setTimerDurationMinutes(Math.min(480, totalMins))
+                                                                            } else {
+                                                                                const num = parseInt(trimmed, 10)
+                                                                                if (!isNaN(num) && num > 0) {
+                                                                                    setTimerDurationMinutes(Math.min(480, num))
+                                                                                }
+                                                                            }
                                                                         }}
-                                                                        className={`px-2.5 py-1.5 rounded-lg text-[11px] font-bold transition-all border ${
-                                                                            customCheckInMode
-                                                                                ? 'bg-amber-500 text-black border-amber-500'
-                                                                                : 'bg-background/60 text-foreground border-zinc-200 dark:border-white/10 hover:border-amber-500/40'
-                                                                        }`}
-                                                                    >
-                                                                        {lt(language, 'Otro', 'Custom')}
-                                                                    </button>
-                                                                    {customCheckInMode && (
-                                                                        <input
-                                                                            type="number"
-                                                                            min={1}
-                                                                            max={timerDurationMinutes}
-                                                                            value={disciplineCheckInMinutes ?? 5}
-                                                                            onChange={(e) => setDisciplineCheckInMinutes(Math.max(1, parseInt(e.target.value, 10) || 1))}
-                                                                            className="w-16 px-2 py-1.5 rounded-lg text-[11px] font-bold text-center bg-background border border-amber-500/50 text-foreground outline-none"
-                                                                            aria-label="Intervalo de verificación en minutos"
-                                                                        />
-                                                                    )}
+                                                                        className="flex-1 max-w-[210px] px-3.5 py-2 rounded-xl text-xs font-semibold bg-white dark:bg-zinc-900 border-[1.5px] border-zinc-900 dark:border-white/40 text-foreground placeholder:text-zinc-500 dark:placeholder:text-zinc-400 outline-none focus:ring-2 focus:ring-primary/20"
+                                                                        aria-label="Duración personalizada"
+                                                                    />
+                                                                    <Clock className="w-7 h-7 text-zinc-900 dark:text-zinc-100 shrink-0" strokeWidth={2.2} />
                                                                 </div>
                                                             </div>
-                                                        )}
-                                                    </div>
-                                                )}
-                                            </div>
 
-                                            {/* Subhábitos / Subhabits Configuration */}
-                                            <div className="mt-4 pt-4 border-t border-zinc-200 dark:border-white/10 space-y-3">
-                                                <div className="flex items-center justify-between">
-                                                    <span className="text-[11px] font-black uppercase tracking-widest text-muted-foreground">
-                                                        {lt(language, "Subhábitos (opcional)", "Subhabits (optional)")}
-                                                    </span>
-                                                    <span className="text-[10px] text-muted-foreground">
-                                                        {lt(language, "50% = Amarillo · 100% = Verde", "50% = Yellow · 100% = Green")}
-                                                    </span>
+                                                            {/* Verificación activa solo para Modo Disciplina */}
+                                                            {timerMode === 'discipline' && (
+                                                                <div className="space-y-1.5 pt-2 border-t border-zinc-200/60 dark:border-white/10">
+                                                                    <label className="text-[10px] font-black uppercase tracking-widest text-muted-foreground/70">
+                                                                        {lt(language, "Toque de verificación (anti-pausa)", "Presence check-in tap")}
+                                                                    </label>
+                                                                    <div className="flex flex-wrap items-center gap-1.5">
+                                                                        {[
+                                                                            { val: null, label: lt(language, 'No', 'Off') },
+                                                                            { val: 5, label: '5m' },
+                                                                            { val: 10, label: '10m' }
+                                                                        ].map((opt) => (
+                                                                            <button
+                                                                                key={String(opt.val)}
+                                                                                type="button"
+                                                                                onClick={() => {
+                                                                                    setDisciplineCheckInMinutes(opt.val)
+                                                                                    setCustomCheckInMode(false)
+                                                                                }}
+                                                                                className={`px-2.5 py-1.5 rounded-lg text-[11px] font-bold transition-all border ${!customCheckInMode && disciplineCheckInMinutes === opt.val
+                                                                                    ? 'bg-amber-500 text-black border-amber-500'
+                                                                                    : 'bg-background/60 text-foreground border-zinc-200 dark:border-white/10 hover:border-amber-500/40'
+                                                                                    }`}
+                                                                            >
+                                                                                {opt.label}
+                                                                            </button>
+                                                                        ))}
+                                                                        <button
+                                                                            type="button"
+                                                                            onClick={() => {
+                                                                                setCustomCheckInMode(true)
+                                                                                if (!disciplineCheckInMinutes) setDisciplineCheckInMinutes(15)
+                                                                            }}
+                                                                            className={`px-2.5 py-1.5 rounded-lg text-[11px] font-bold transition-all border ${customCheckInMode
+                                                                                ? 'bg-amber-500 text-black border-amber-500'
+                                                                                : 'bg-background/60 text-foreground border-zinc-200 dark:border-white/10 hover:border-amber-500/40'
+                                                                                }`}
+                                                                        >
+                                                                            {lt(language, 'Otro', 'Custom')}
+                                                                        </button>
+                                                                        {customCheckInMode && (
+                                                                            <input
+                                                                                type="number"
+                                                                                min={1}
+                                                                                max={timerDurationMinutes}
+                                                                                value={disciplineCheckInMinutes ?? 5}
+                                                                                onChange={(e) => setDisciplineCheckInMinutes(Math.max(1, parseInt(e.target.value, 10) || 1))}
+                                                                                className="w-16 px-2 py-1.5 rounded-lg text-[11px] font-bold text-center bg-background border border-amber-500/50 text-foreground outline-none"
+                                                                                aria-label="Intervalo de verificación en minutos"
+                                                                            />
+                                                                        )}
+                                                                    </div>
+                                                                </div>
+                                                            )}
+                                                        </div>
+                                                    )}
                                                 </div>
 
-                                                <div className="flex gap-2">
-                                                    <input
-                                                        type="text"
-                                                        value={newSubHabitTitle}
-                                                        onChange={(e) => setNewSubHabitTitle(e.target.value)}
-                                                        onKeyDown={(e) => {
-                                                            if (e.key === 'Enter') {
-                                                                e.preventDefault()
+                                                {/* Subhábitos / Subhabits Configuration */}
+                                                <div className="mt-4 pt-4 border-t border-zinc-200 dark:border-white/10 space-y-3">
+                                                    <div className="flex items-center justify-between">
+                                                        <span className="text-[11px] font-black uppercase tracking-widest text-muted-foreground">
+                                                            {lt(language, "Subhábitos (opcional)", "Subhabits (optional)")}
+                                                        </span>
+                                                        <span className="text-[10px] text-muted-foreground">
+                                                            {lt(language, "50% = Amarillo · 100% = Verde", "50% = Yellow · 100% = Green")}
+                                                        </span>
+                                                    </div>
+
+                                                    <div className="flex gap-2">
+                                                        <input
+                                                            type="text"
+                                                            value={newSubHabitTitle}
+                                                            onChange={(e) => setNewSubHabitTitle(e.target.value)}
+                                                            onKeyDown={(e) => {
+                                                                if (e.key === 'Enter') {
+                                                                    e.preventDefault()
+                                                                    const clean = newSubHabitTitle.trim()
+                                                                    if (!clean) return
+                                                                    setSubHabits((prev) => [...prev, { id: `sh_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`, title: clean, activeDays: [], completedDates: [] }])
+                                                                    setNewSubHabitTitle("")
+                                                                }
+                                                            }}
+                                                            placeholder={lt(language, "Ej: Día de pierna, Entrenar brazos...", "e.g., Leg day, Arms...")}
+                                                            className="flex-1 h-10 px-3 rounded-xl bg-background border border-zinc-200 dark:border-white/10 text-xs font-medium text-foreground outline-none focus:border-primary/50"
+                                                        />
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => {
                                                                 const clean = newSubHabitTitle.trim()
                                                                 if (!clean) return
                                                                 setSubHabits((prev) => [...prev, { id: `sh_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`, title: clean, activeDays: [], completedDates: [] }])
                                                                 setNewSubHabitTitle("")
-                                                            }
-                                                        }}
-                                                        placeholder={lt(language, "Ej: Día de pierna, Entrenar brazos...", "e.g., Leg day, Arms...")}
-                                                        className="flex-1 h-10 px-3 rounded-xl bg-background border border-zinc-200 dark:border-white/10 text-xs font-medium text-foreground outline-none focus:border-primary/50"
-                                                    />
-                                                    <button
-                                                        type="button"
-                                                        onClick={() => {
-                                                            const clean = newSubHabitTitle.trim()
-                                                            if (!clean) return
-                                                            setSubHabits((prev) => [...prev, { id: `sh_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`, title: clean, activeDays: [], completedDates: [] }])
-                                                            setNewSubHabitTitle("")
-                                                        }}
-                                                        className="px-3.5 h-10 rounded-xl bg-primary text-primary-foreground text-xs font-bold flex items-center gap-1 hover:opacity-90 active:scale-95 transition-all cursor-pointer"
-                                                    >
-                                                        <Plus className="w-3.5 h-3.5" />
-                                                        {lt(language, "Agregar", "Add")}
-                                                    </button>
-                                                </div>
+                                                            }}
+                                                            className="px-3.5 h-10 rounded-xl bg-primary text-primary-foreground text-xs font-bold flex items-center gap-1 hover:opacity-90 active:scale-95 transition-all cursor-pointer"
+                                                        >
+                                                            <Plus className="w-3.5 h-3.5" />
+                                                            {lt(language, "Agregar", "Add")}
+                                                        </button>
+                                                    </div>
 
-                                                {subHabits.length > 0 && (
-                                                    <div className="space-y-2 max-h-52 overflow-y-auto pr-1">
-                                                        {subHabits.map((sh) => {
-                                                            const dayLabels = language === 'es'
-                                                                ? [{ d: 1, l: 'L' }, { d: 2, l: 'M' }, { d: 3, l: 'X' }, { d: 4, l: 'J' }, { d: 5, l: 'V' }, { d: 6, l: 'S' }, { d: 0, l: 'D' }]
-                                                                : [{ d: 1, l: 'M' }, { d: 2, l: 'T' }, { d: 3, l: 'W' }, { d: 4, l: 'T' }, { d: 5, l: 'F' }, { d: 6, l: 'S' }, { d: 0, l: 'S' }]
-                                                            const days = sh.activeDays || []
-                                                            const isDaily = days.length === 0 || days.length === 7
-                                                            return (
-                                                                <div key={sh.id} className="p-2.5 rounded-xl border border-zinc-200 dark:border-white/10 bg-background/60 space-y-2">
-                                                                    <div className="flex items-center gap-2">
-                                                                        <input
-                                                                            type="text"
-                                                                            value={sh.title}
-                                                                            onChange={(e) => setSubHabits((prev) => prev.map((x) => x.id === sh.id ? { ...x, title: e.target.value } : x))}
-                                                                            className="flex-1 bg-transparent text-xs font-bold text-foreground outline-none"
-                                                                        />
-                                                                        <button
-                                                                            type="button"
-                                                                            onClick={() => setSubHabits((prev) => prev.filter((x) => x.id !== sh.id))}
-                                                                            className="p-1 rounded-lg text-muted-foreground hover:text-red-500 hover:bg-red-500/10 transition-colors cursor-pointer"
-                                                                            title={lt(language, "Quitar subhábito", "Remove subhabit")}
-                                                                        >
-                                                                            <Trash2 className="w-3.5 h-3.5" />
-                                                                        </button>
-                                                                    </div>
-                                                                    <div className="flex items-center gap-1 flex-wrap">
-                                                                        <button
-                                                                            type="button"
-                                                                            onClick={() => setSubHabits((prev) => prev.map((x) => x.id === sh.id ? { ...x, activeDays: [] } : x))}
-                                                                            className={`px-2 py-0.5 rounded-md text-[10px] font-bold transition-colors cursor-pointer ${
-                                                                                isDaily
+                                                    {subHabits.length > 0 && (
+                                                        <div className="space-y-2 max-h-52 overflow-y-auto pr-1">
+                                                            {subHabits.map((sh) => {
+                                                                const dayLabels = language === 'es'
+                                                                    ? [{ d: 1, l: 'L' }, { d: 2, l: 'M' }, { d: 3, l: 'X' }, { d: 4, l: 'J' }, { d: 5, l: 'V' }, { d: 6, l: 'S' }, { d: 0, l: 'D' }]
+                                                                    : [{ d: 1, l: 'M' }, { d: 2, l: 'T' }, { d: 3, l: 'W' }, { d: 4, l: 'T' }, { d: 5, l: 'F' }, { d: 6, l: 'S' }, { d: 0, l: 'S' }]
+                                                                const days = sh.activeDays || []
+                                                                const isDaily = days.length === 0 || days.length === 7
+                                                                return (
+                                                                    <div key={sh.id} className="p-2.5 rounded-xl border border-zinc-200 dark:border-white/10 bg-background/60 space-y-2">
+                                                                        <div className="flex items-center gap-2">
+                                                                            <input
+                                                                                type="text"
+                                                                                value={sh.title}
+                                                                                onChange={(e) => setSubHabits((prev) => prev.map((x) => x.id === sh.id ? { ...x, title: e.target.value } : x))}
+                                                                                className="flex-1 bg-transparent text-xs font-bold text-foreground outline-none"
+                                                                            />
+                                                                            <button
+                                                                                type="button"
+                                                                                onClick={() => setSubHabits((prev) => prev.filter((x) => x.id !== sh.id))}
+                                                                                className="p-1 rounded-lg text-muted-foreground hover:text-red-500 hover:bg-red-500/10 transition-colors cursor-pointer"
+                                                                                title={lt(language, "Quitar subhábito", "Remove subhabit")}
+                                                                            >
+                                                                                <Trash2 className="w-3.5 h-3.5" />
+                                                                            </button>
+                                                                        </div>
+                                                                        <div className="flex items-center gap-1 flex-wrap">
+                                                                            <button
+                                                                                type="button"
+                                                                                onClick={() => setSubHabits((prev) => prev.map((x) => x.id === sh.id ? { ...x, activeDays: [] } : x))}
+                                                                                className={`px-2 py-0.5 rounded-md text-[10px] font-bold transition-colors cursor-pointer ${isDaily
                                                                                     ? 'bg-primary text-primary-foreground'
                                                                                     : 'bg-zinc-200/70 dark:bg-white/10 text-muted-foreground'
-                                                                            }`}
-                                                                        >
-                                                                            {lt(language, "Diario", "Daily")}
-                                                                        </button>
-                                                                        {dayLabels.map(({ d, l }) => {
-                                                                            const selected = !isDaily && days.includes(d)
-                                                                            return (
-                                                                                <button
-                                                                                    key={d}
-                                                                                    type="button"
-                                                                                    onClick={() => {
-                                                                                        setSubHabits((prev) => prev.map((x) => {
-                                                                                            if (x.id !== sh.id) return x
-                                                                                            const cur = x.activeDays || []
-                                                                                            const next = cur.includes(d) ? cur.filter((v) => v !== d) : [...cur, d]
-                                                                                            return { ...x, activeDays: next }
-                                                                                        }))
-                                                                                    }}
-                                                                                    className={`w-6 h-6 rounded-md text-[10px] font-bold transition-colors cursor-pointer ${
-                                                                                        selected
+                                                                                    }`}
+                                                                            >
+                                                                                {lt(language, "Diario", "Daily")}
+                                                                            </button>
+                                                                            {dayLabels.map(({ d, l }) => {
+                                                                                const selected = !isDaily && days.includes(d)
+                                                                                return (
+                                                                                    <button
+                                                                                        key={d}
+                                                                                        type="button"
+                                                                                        onClick={() => {
+                                                                                            setSubHabits((prev) => prev.map((x) => {
+                                                                                                if (x.id !== sh.id) return x
+                                                                                                const cur = x.activeDays || []
+                                                                                                const next = cur.includes(d) ? cur.filter((v) => v !== d) : [...cur, d]
+                                                                                                return { ...x, activeDays: next }
+                                                                                            }))
+                                                                                        }}
+                                                                                        className={`w-6 h-6 rounded-md text-[10px] font-bold transition-colors cursor-pointer ${selected
                                                                                             ? 'bg-primary text-primary-foreground'
                                                                                             : 'bg-zinc-200/60 dark:bg-white/10 text-muted-foreground hover:text-foreground'
-                                                                                    }`}
-                                                                                >
-                                                                                    {l}
-                                                                                </button>
-                                                                            )
-                                                                        })}
+                                                                                            }`}
+                                                                                    >
+                                                                                        {l}
+                                                                                    </button>
+                                                                                )
+                                                                            })}
+                                                                        </div>
                                                                     </div>
-                                                                </div>
-                                                            )
-                                                        })}
-                                                    </div>
-                                                )}
+                                                                )
+                                                            })}
+                                                        </div>
+                                                    )}
+                                                </div>
                                             </div>
                                         </div>
-                                    </div>
 
-                                    {/* Botones de acción inferiores */}
-                                    <div className="flex gap-4 pt-6 border-t border-zinc-200 dark:border-white/10 mt-4 justify-end items-center">
-                                        <button
-                                            type="button"
-                                            onClick={() => {
-                                                setShowCreator(false)
-                                                setEditingHabit(null)
-                                                setHabitType('good')
-                                                if (tourStep !== null) {
-                                                    endTour()
-                                                }
-                                            }}
-                                            className="px-6 h-12 rounded-xl text-xs font-black uppercase tracking-widest hover:bg-black/5 dark:hover:bg-white/5 transition-all text-muted-foreground hover:text-foreground animate-none"
-                                        >
-                                            {common.cancel || "Cancelar"}
-                                        </button>
-                                        <div className="relative">
-                                            <div className={`relative transition-all duration-300 ${tourStep === 7 ? 'p-1 border-2 border-dashed border-green-500 rounded-2xl' : ''}`}>
-                                                <button
-                                                    type="submit"
-                                                    onClick={(e) => {
-                                                        if (tourStep === 7) {
-                                                            e.preventDefault();
-                                                            nextTourStep();
-                                                            handleCreateHabit(e);
-                                                        }
-                                                    }}
-                                                    className={`px-8 h-12 text-primary-foreground rounded-xl font-bold text-xs uppercase tracking-widest transition-all shadow-md flex items-center justify-center whitespace-nowrap ${tourStep === 7
+                                        {/* Botones de acción inferiores */}
+                                        <div className="flex gap-4 pt-6 border-t border-zinc-200 dark:border-white/10 mt-4 justify-end items-center">
+                                            <button
+                                                type="button"
+                                                onClick={() => {
+                                                    setShowCreator(false)
+                                                    setEditingHabit(null)
+                                                    setHabitType('good')
+                                                    if (tourStep !== null) {
+                                                        endTour()
+                                                    }
+                                                }}
+                                                className="px-6 h-12 rounded-xl text-xs font-black uppercase tracking-widest hover:bg-black/5 dark:hover:bg-white/5 transition-all text-muted-foreground hover:text-foreground animate-none"
+                                            >
+                                                {common.cancel || "Cancelar"}
+                                            </button>
+                                            <div className="relative">
+                                                <div className={`relative transition-all duration-300 ${tourStep === 7 ? 'p-1 border-2 border-dashed border-green-500 rounded-2xl' : ''}`}>
+                                                    <button
+                                                        type="submit"
+                                                        onClick={(e) => {
+                                                            if (tourStep === 7) {
+                                                                e.preventDefault();
+                                                                nextTourStep();
+                                                                handleCreateHabit(e);
+                                                            }
+                                                        }}
+                                                        className={`px-8 h-12 text-primary-foreground rounded-xl font-bold text-xs uppercase tracking-widest transition-all shadow-md flex items-center justify-center whitespace-nowrap ${tourStep === 7
                                                             ? 'animate-pulse-purple-green scale-[1.02] border-none'
                                                             : 'bg-primary hover:bg-primary/90 hover:scale-[1.02] active:scale-[0.98]'
-                                                        }`}
-                                                >
-                                                    {editingHabit
-                                                        ? (lt(language, 'Guardar Cambios', 'Save Changes'))
-                                                        : t.startRoutine}
-                                                </button>
-                                            </div>
-                                            <AnimatePresence>
-                                                {isMounted && tourStep === 7 && (
-                                                    <div className="absolute bottom-full right-0 mb-4 z-[120] w-48" onClick={(e) => e.stopPropagation()}>
-                                                        <motion.div
-                                                            initial={{ opacity: 0, scale: 0.95, y: 10 }}
-                                                            animate={{ opacity: 1, scale: 1, y: 0 }}
-                                                            exit={{ opacity: 0, scale: 0.95 }}
-                                                            transition={{ duration: 1.0, ease: [0.16, 1, 0.3, 1] }}
-                                                            className="p-4 rounded-3xl bg-white border border-zinc-200 shadow-[0_20px_50px_rgba(0,0,0,0.5)] flex flex-col gap-2 text-center items-center justify-center relative w-full will-change-[transform,opacity,filter]"
-                                                        >
-                                                            {/* Arrow pointing down to the green dashed area */}
-                                                            <svg className="absolute top-full left-[80%] h-6 w-4 overflow-visible pointer-events-none">
-                                                                <path d="M 8 0 L 8 16" stroke="#22c55e" strokeWidth="2.5" strokeDasharray="3 3" fill="none" />
-                                                                <path d="M 4 10 L 8 16 L 12 10" stroke="#22c55e" strokeWidth="2.5" fill="none" />
-                                                            </svg>
+                                                            }`}
+                                                    >
+                                                        {editingHabit
+                                                            ? (lt(language, 'Guardar Cambios', 'Save Changes'))
+                                                            : t.startRoutine}
+                                                    </button>
+                                                </div>
+                                                <AnimatePresence>
+                                                    {isMounted && tourStep === 7 && (
+                                                        <div className="absolute bottom-full right-0 mb-4 z-[120] w-48" onClick={(e) => e.stopPropagation()}>
+                                                            <motion.div
+                                                                initial={{ opacity: 0, scale: 0.95, y: 10 }}
+                                                                animate={{ opacity: 1, scale: 1, y: 0 }}
+                                                                exit={{ opacity: 0, scale: 0.95 }}
+                                                                transition={{ duration: 1.0, ease: [0.16, 1, 0.3, 1] }}
+                                                                className="p-4 rounded-3xl bg-white border border-zinc-200 shadow-[0_20px_50px_rgba(0,0,0,0.5)] flex flex-col gap-2 text-center items-center justify-center relative w-full will-change-[transform,opacity,filter]"
+                                                            >
+                                                                {/* Arrow pointing down to the green dashed area */}
+                                                                <svg className="absolute top-full left-[80%] h-6 w-4 overflow-visible pointer-events-none">
+                                                                    <path d="M 8 0 L 8 16" stroke="#22c55e" strokeWidth="2.5" strokeDasharray="3 3" fill="none" />
+                                                                    <path d="M 4 10 L 8 16 L 12 10" stroke="#22c55e" strokeWidth="2.5" fill="none" />
+                                                                </svg>
 
-                                                            <span className="font-dancing text-3xl text-black leading-none py-1 select-none" style={{ fontFamily: 'var(--font-dancing-script), cursive' }}>
-                                                                ¡Listo!
-                                                            </span>
-                                                        </motion.div>
-                                                    </div>
-                                                )}
-                                            </AnimatePresence>
+                                                                <span className="font-dancing text-3xl text-black leading-none py-1 select-none" style={{ fontFamily: 'var(--font-dancing-script), cursive' }}>
+                                                                    ¡Listo!
+                                                                </span>
+                                                            </motion.div>
+                                                        </div>
+                                                    )}
+                                                </AnimatePresence>
+                                            </div>
                                         </div>
-                                    </div>
-                                </form>
+                                    </form>
                                 </div>
                             </GlassSurface>
                         </div>
@@ -2572,7 +2573,7 @@ const HabitCard = memo(({
             }}
             onDelete={() => setIsDeleting(habit.id)}
         >
-            <div className="relative rounded-xl select-none animate-in fade-in zoom-in-95 duration-200">
+            <div className="relative rounded-xl select-none">
                 {isHighPriorityHighlighted && priority === 'High' && (
                     <svg className="absolute inset-0 w-full h-full pointer-events-none z-20 rounded-xl" style={{ overflow: 'visible' }}>
                         <rect
@@ -2624,15 +2625,15 @@ const HabitCard = memo(({
                                 <div
                                     className={`w-8 h-8 rounded-full border-2 flex items-center justify-center transition-transform transition-colors duration-200 active:scale-90 relative z-10
                                     ${!isTodayActive
-                                        ? 'bg-zinc-500/10 border-zinc-500/35 text-zinc-400 opacity-60 cursor-not-allowed'
-                                        : displayCompleted
-                                            ? 'bg-green-500 border-green-500 text-black shadow-[0_0_16px_rgba(34,197,94,0.38)] habit-check-pop'
-                                            : isPartialToday
-                                                ? 'bg-amber-400 border-amber-400 text-black shadow-[0_0_14px_rgba(251,191,36,0.42)]'
-                                                : habit.habitType === 'bad'
-                                                    ? 'bg-transparent hover:border-white border-white/80 text-white'
-                                                    : 'bg-transparent border-zinc-500 hover:border-primary'
-                                    }`}
+                                            ? 'bg-zinc-500/10 border-zinc-500/35 text-zinc-400 opacity-60 cursor-not-allowed'
+                                            : displayCompleted
+                                                ? 'bg-green-500 border-green-500 text-black shadow-[0_0_16px_rgba(34,197,94,0.38)] habit-check-pop'
+                                                : isPartialToday
+                                                    ? 'bg-amber-400 border-amber-400 text-black shadow-[0_0_14px_rgba(251,191,36,0.42)]'
+                                                    : habit.habitType === 'bad'
+                                                        ? 'bg-transparent hover:border-white border-white/80 text-white'
+                                                        : 'bg-transparent border-zinc-500 hover:border-primary'
+                                        }`}
                                 >
                                     {!isTodayActive ? (
                                         <div className="w-3 h-0.5 bg-zinc-400 dark:bg-zinc-500 rounded-full" />
@@ -2685,11 +2686,10 @@ const HabitCard = memo(({
                                                 }
                                             }}
                                             title={`${habit.timerDurationMinutes || 30} min`}
-                                            className={`inline-flex items-center justify-center p-0.5 rounded-full transition-colors ${
-                                                habit.habitType === 'bad' && !displayCompleted
-                                                    ? 'text-white/90 hover:text-white'
-                                                    : 'text-zinc-600 dark:text-zinc-300 hover:text-foreground'
-                                            }`}
+                                            className={`inline-flex items-center justify-center p-0.5 rounded-full transition-colors ${habit.habitType === 'bad' && !displayCompleted
+                                                ? 'text-white/90 hover:text-white'
+                                                : 'text-zinc-600 dark:text-zinc-300 hover:text-foreground'
+                                                }`}
                                         >
                                             <Clock className="w-3.5 h-3.5" strokeWidth={2} />
                                         </button>
@@ -2800,11 +2800,10 @@ const HabitCard = memo(({
                                                     e.stopPropagation()
                                                     toggleSubHabit(habit.id, sh.id, todayStr)
                                                 }}
-                                                className={`w-7 h-7 rounded-full border-2 flex items-center justify-center shrink-0 transition-all active:scale-90 cursor-pointer ${
-                                                    shDone
-                                                        ? 'bg-green-500 border-green-500 text-black shadow-sm'
-                                                        : 'bg-transparent border-zinc-500 dark:border-zinc-400 text-zinc-500 hover:border-primary'
-                                                }`}
+                                                className={`w-7 h-7 rounded-full border-2 flex items-center justify-center shrink-0 transition-all active:scale-90 cursor-pointer ${shDone
+                                                    ? 'bg-green-500 border-green-500 text-black shadow-sm'
+                                                    : 'bg-transparent border-zinc-500 dark:border-zinc-400 text-zinc-500 hover:border-primary'
+                                                    }`}
                                                 title={shDone ? lt(language, "Desmarcar subhábito", "Uncheck subhabit") : lt(language, "Completar subhábito", "Complete subhabit")}
                                             >
                                                 <Check className={`w-4 h-4 stroke-[2.8] ${shDone ? 'opacity-100' : 'opacity-40'}`} />
@@ -2820,8 +2819,8 @@ const HabitCard = memo(({
                                         {completedSubCount >= visibleSubHabits.length
                                             ? lt(language, "100% Completado", "100% Completed")
                                             : completedSubCount >= visibleSubHabits.length / 2
-                                              ? lt(language, "Progreso parcial", "Partial progress")
-                                              : lt(language, "En curso", "In progress")}
+                                                ? lt(language, "Progreso parcial", "Partial progress")
+                                                : lt(language, "En curso", "In progress")}
                                     </span>
                                 </div>
                             </div>

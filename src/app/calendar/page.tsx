@@ -387,13 +387,14 @@ export default function CalendarPage() {
                                     <motion.div
                                         key={item.id}
                                         data-event-id={item.id}
-                                        layout
-                                        layoutId={`cal-evt-${item.id}`}
-                                        initial={isAiEvent ? { opacity: 0, scale: 0.85 } : false}
-                                        animate={{ opacity: 1, scale: isAiEvent ? [1, 1.08, 1] : 1 }}
+                                        layout={aiAffectedEventIds.size > 0 ? "position" : false}
+                                        layoutId={aiAffectedEventIds.size > 0 ? `cal-evt-${item.id}` : undefined}
+                                        initial={isAiEvent ? { opacity: 0, scale: 0.86, y: 10 } : false}
+                                        animate={{ opacity: 1, scale: 1, y: 0 }}
                                         transition={{
-                                            layout: { type: "spring", stiffness: 210, damping: 24, mass: 0.9 },
-                                            duration: 0.35,
+                                            layout: { duration: 0.42, ease: [0.22, 1, 0.36, 1] },
+                                            duration: 0.38,
+                                            ease: [0.22, 1, 0.36, 1],
                                         }}
                                         className={`text-[8px] md:text-[9px] font-bold px-1 md:px-2 py-0.5 md:py-1 rounded-md md:rounded border break-all md:break-words [overflow-wrap:anywhere] leading-tight flex items-center justify-center gap-0.5 md:gap-1 shrink-0 w-full md:w-fit max-w-full text-center shadow-sm overflow-hidden box-border
                                         ${item.status === 'completed' || item.status === 'attendance' ? 'bg-green-500/20 text-green-300 border-green-500/30' :
