@@ -613,6 +613,28 @@ const normalizeMediaRef = (val: any): any => {
 const stripVolatileForCompare = (item: any, kind: 'note' | 'task' | 'goal' | 'expense'): any => {
     if (!item || typeof item !== 'object') return item;
     const { lastUpdated, lastMissedCheckDate, ...rest } = item;
+    if (kind === 'task') {
+        // Progress fields on habits are always auto-combinable (union of dates / max streak)
+        // and must NEVER trigger a blocking conflict modal.
+        const {
+            completed,
+            completedDates,
+            partialCompletedDates,
+            streak,
+            missedDaysCount,
+            timerProgressByDate,
+            ...taskCore
+        } = rest;
+        if (Array.isArray(taskCore.photos)) {
+            taskCore.photos = taskCore.photos.map(normalizeMediaRef);
+        }
+        if (Array.isArray(taskCore.subHabits)) {
+            taskCore.subHabits = taskCore.subHabits.map((sh: any) =>
+                sh && typeof sh === 'object' ? { id: sh.id, title: sh.title, recurrence: sh.recurrence } : sh
+            );
+        }
+        return taskCore;
+    }
     if (kind === 'note' && Array.isArray(rest.blocks)) {
         return {
             ...rest,
@@ -634,7 +656,7 @@ const stripVolatileForCompare = (item: any, kind: 'note' | 'task' | 'goal' | 'ex
             })
         };
     }
-    if ((kind === 'goal' || kind === 'task') && Array.isArray(rest.photos)) {
+    if (kind === 'goal' && Array.isArray(rest.photos)) {
         rest.photos = rest.photos.map(normalizeMediaRef);
     }
     if (kind === 'goal' && Array.isArray(rest.objectives)) {
@@ -697,6 +719,14 @@ export const detectSyncConflicts = (
             const reconnectLocalWouldOverwrite = lastSyncedAt === 0 && localTime >= remoteTime;
 
             if (bothModifiedSinceSync || tiedTimestamps || reconnectLocalWouldOverwrite) {
+                // If it's a note and one version is a clean superset of the other, auto-combine without modal
+                if (kind === 'note') {
+                    const lText = (localItem.blocks || []).map((b: any) => typeof b?.content === 'string' ? stripHtmlText(b.content) : '').join(' ').trim();
+                    const rText = (remoteItem.blocks || []).map((b: any) => typeof b?.content === 'string' ? stripHtmlText(b.content) : '').join(' ').trim();
+                    if (!lText || !rText || lText === rText || lText.includes(rText) || rText.includes(lText)) {
+                        return;
+                    }
+                }
                 conflictingCount += 1;
                 const label = typeof localItem.title === 'string' && localItem.title.trim()
                     ? localItem.title.trim()
@@ -725,7 +755,11 @@ export const detectSyncConflicts = (
 };
 
 const stripHtmlText = (html: string): string =>
-    html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+    html
+        .replace(/&nbsp;/gi, ' ')
+        .replace(/<[^>]+>/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim();
 
 const mergeTextContent = (olderRaw: any, newerRaw: any): string => {
     const older = typeof olderRaw === 'string' ? olderRaw : '';
@@ -738,13 +772,19 @@ const mergeTextContent = (olderRaw: any, newerRaw: any): string => {
     if (newerPlain.includes(olderPlain)) return newer;
     if (olderPlain.includes(newerPlain)) return older;
 
-    const olderLines = new Set(olderPlain.split(/\r?\n/).map(l => l.trim()).filter(Boolean));
-    const newUniqueLines = newer
-        .split(/\r?\n/)
-        .filter(line => {
-            const p = stripHtmlText(line);
-            return p && !olderLines.has(p);
-        });
+    const splitLines = (raw: string) =>
+        raw
+            .replace(/<\/(p|div|li|h[1-6])>/gi, '\n')
+            .replace(/<br\s*\/?>/gi, '\n')
+            .split(/\r?\n/)
+            .map(l => l.trim())
+            .filter(Boolean);
+
+    const olderLines = new Set(splitLines(older).map(l => stripHtmlText(l).toLowerCase()).filter(Boolean));
+    const newUniqueLines = splitLines(newer).filter(line => {
+        const p = stripHtmlText(line).toLowerCase();
+        return p && !olderLines.has(p);
+    });
 
     if (newUniqueLines.length === 0) return newer;
     const sep = older.includes('<') || newer.includes('<') ? '<br/>' : '\n';
@@ -871,10 +911,27 @@ const combineSingleNote = (localNote: any, remoteNote: any): any => {
         }
     }
 
-    // 2. Bloques nuevos añadidos solo en la versión más reciente
+    // 2. Bloques nuevos añadidos solo en la versión más reciente (sin duplicar contenido idéntico)
+    const getBlockContentKey = (b: any): string => {
+        if (!b || typeof b !== 'object') return '';
+        if (b.driveFileId) return `${b.type}:drive:${b.driveFileId}`;
+        if (b.type === 'text' && typeof b.content === 'string') {
+            const txt = stripHtmlText(b.content).toLowerCase();
+            return txt ? `text:${txt}` : '';
+        }
+        if (typeof b.content === 'string' && b.content.trim()) {
+            return `${b.type}:${b.content.trim()}`;
+        }
+        return '';
+    };
+    const seenContentKeys = new Set(combinedEntries.map(e => getBlockContentKey(e.block)).filter(Boolean));
+
     for (const nb of newerBlocks) {
         if (!nb) continue;
         if (nb.id && olderMap.has(nb.id)) continue;
+        const cKey = getBlockContentKey(nb);
+        if (cKey && seenContentKeys.has(cKey)) continue;
+        if (cKey) seenContentKeys.add(cKey);
         combinedEntries.push({
             block: nb,
             time: Number(nb.lastUpdated) || newerTime,
@@ -936,9 +993,41 @@ export const combineBackupData = (local: SyncBackupData, remote: SyncBackupData)
                     ...(Array.isArray(rt.completedDates) ? rt.completedDates : [])
                 ])
             ).sort();
+            const partialDates = Array.from(
+                new Set([
+                    ...(Array.isArray(lt.partialCompletedDates) ? lt.partialCompletedDates : []),
+                    ...(Array.isArray(rt.partialCompletedDates) ? rt.partialCompletedDates : [])
+                ])
+            ).sort();
+            // Combine subHabits without duplicating by id
+            const subMap = new Map<string, any>();
+            for (const sh of Array.isArray(lt.subHabits) ? lt.subHabits : []) {
+                if (sh?.id) subMap.set(sh.id, { ...sh });
+            }
+            for (const sh of Array.isArray(rt.subHabits) ? rt.subHabits : []) {
+                if (!sh?.id) continue;
+                const prev = subMap.get(sh.id);
+                if (prev) {
+                    const shDates = Array.from(new Set([
+                        ...(Array.isArray(prev.completedDates) ? prev.completedDates : []),
+                        ...(Array.isArray(sh.completedDates) ? sh.completedDates : [])
+                    ])).sort();
+                    subMap.set(sh.id, {
+                        ...prev,
+                        ...sh,
+                        completed: Boolean(prev.completed || sh.completed),
+                        completedDates: shDates,
+                    });
+                } else {
+                    subMap.set(sh.id, { ...sh });
+                }
+            }
             return {
                 ...t,
+                completed: Boolean(lt.completed || rt.completed),
                 completedDates: dates,
+                ...(partialDates.length > 0 ? { partialCompletedDates: partialDates } : {}),
+                ...(subMap.size > 0 ? { subHabits: Array.from(subMap.values()) } : {}),
                 streak: Math.max(lt.streak || 0, rt.streak || 0),
                 lastUpdated: Math.max(Date.now(), getItemModifiedTime(lt), getItemModifiedTime(rt))
             };
