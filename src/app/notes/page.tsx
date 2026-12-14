@@ -13,6 +13,7 @@ import { isNoteEmpty } from "@/lib/note-utils"
 import dynamic from "next/dynamic"
 
 const NoteEditor = dynamic(() => import("@/components/notes/note-editor").then(m => m.NoteEditor), { ssr: false })
+import type { NoteSourceRect } from "@/components/notes/note-editor"
 import { Reveal } from "@/components/ui/reveal"
 import { translations } from "@/lib/translations"
 import { PageDescription } from "@/components/ui/page-description"
@@ -20,6 +21,11 @@ import { ConfirmationDialog } from "@/components/ui/confirmation-dialog"
 import { MobileContextMenu } from "@/components/ui/mobile-context-menu"
 import { getLocalImageSrc } from "@/lib/image-utils"
 import { useLocalUrl } from "@/hooks/use-local-url"
+import { useDeferredBlur } from "@/hooks/use-deferred-blur"
+import { useMotion } from "@/hooks/use-motion-tier"
+import { computeMenuOrigin, type AnchoredMenuOrigin } from "@/lib/motion/menu-origin"
+import { useListFirstVisit } from "@/lib/motion/list-session"
+import { computeCardOriginPercent, runNoteCardViewTransition } from "@/lib/motion/view-transition"
 import { lt } from "@/lib/i18n-inline"
 
 export default function NotesPage() {
@@ -63,10 +69,26 @@ export default function NotesPage() {
     const t = translations[language].pages.notes
     const common = translations[language].common
     const [editingNote, setEditingNote] = useState<Note | null>(null)
+    const [editorSourceRect, setEditorSourceRect] = useState<NoteSourceRect | null>(null)
+    const [editorOrigin, setEditorOrigin] = useState<string>("50% 50%")
+    const [isEditorMorphing, setIsEditorMorphing] = useState(false)
+    const [usedViewTransition, setUsedViewTransition] = useState(false)
     const [mounted, setMounted] = useState(false)
+    const [shouldCascadeNotes] = useState(() => {
+        if (typeof window === "undefined") return false
+        const w = window as Window & { __mynotesNotesCascadeDone?: boolean }
+        if (w.__mynotesNotesCascadeDone) return false
+        w.__mynotesNotesCascadeDone = true
+        return true
+    })
     const [isDeleting, setIsDeleting] = useState<string | null>(null)
     const [sortBy, setSortBy] = useState<'recent' | 'oldest' | 'az' | 'za'>('recent')
     const [isSortOpen, setIsSortOpen] = useState(false)
+    const sortMenuBlur = useDeferredBlur(isSortOpen, 180)
+    const motionSys = useMotion()
+    const isFirstNotesVisit = useListFirstVisit("/notes")
+    const sortTriggerRef = useRef<HTMLButtonElement>(null)
+    const [sortMenuOrigin, setSortMenuOrigin] = useState<AnchoredMenuOrigin>({ transformOrigin: "right top", originY: -6 })
     const searchParams = useSearchParams()
 
     const sortedNotes = useMemo(() => {
@@ -116,7 +138,7 @@ export default function NotesPage() {
                     }, 350)
                 }
             }
-        } catch {}
+        } catch { }
         return () => {
             unloadNotes()
         }
@@ -139,7 +161,7 @@ export default function NotesPage() {
     useEffect(() => {
         if (!notes || hasCleanedUp.current) return;
         hasCleanedUp.current = true;
-        
+
         notes.forEach(note => {
             if (isNoteEmpty(note.title || '', note.blocks || [])) {
                 deleteNote(note.id);
@@ -190,8 +212,34 @@ export default function NotesPage() {
     // Or just iterate notes to find the one with title "Untitled Note" and recent date.
 
     const handleEditNote = React.useCallback((note: Note) => {
-        setEditingNote(note)
-    }, [])
+        if (typeof document !== "undefined") {
+            const cardEl = document.querySelector(`[data-note-id="${note.id}"]`)
+            if (cardEl) {
+                const r = cardEl.getBoundingClientRect()
+                setEditorSourceRect({ left: r.left, top: r.top, width: r.width, height: r.height })
+            } else {
+                setEditorSourceRect(null)
+            }
+        }
+        const cardEl = typeof document !== "undefined"
+            ? (document.querySelector(`[data-note-id="${note.id}"]`) as HTMLElement | null)
+            : null
+        setEditorOrigin(computeCardOriginPercent(cardEl))
+        const started = runNoteCardViewTransition({
+            cardEl,
+            allowMorph: motionSys.allowMorph,
+            onStart: () => {
+                setUsedViewTransition(true)
+                setIsEditorMorphing(true)
+            },
+            onUpdate: () => setEditingNote(note),
+            onFinish: () => setIsEditorMorphing(false),
+        })
+        if (!started) {
+            setUsedViewTransition(false)
+            setIsEditorMorphing(false)
+        }
+    }, [motionSys.allowMorph])
 
     const handleDeleteNote = React.useCallback((id: string) => {
         setIsDeleting(id)
@@ -214,7 +262,13 @@ export default function NotesPage() {
                     {/* Premium Sorting Dropdown Menu */}
                     <div className="relative self-end md:self-auto">
                         <button
-                            onClick={() => setIsSortOpen(!isSortOpen)}
+                            ref={sortTriggerRef}
+                            onClick={() => {
+                                if (!isSortOpen) {
+                                    setSortMenuOrigin(computeMenuOrigin(sortTriggerRef.current, { preferredSide: "bottom", preferredAlign: "right" }))
+                                }
+                                setIsSortOpen(!isSortOpen)
+                            }}
                             className="p-2 text-zinc-400 dark:text-zinc-500 hover:text-zinc-600 dark:hover:text-zinc-300 transition-all duration-300 active:scale-95 cursor-pointer rounded-lg hover:bg-black/5 dark:hover:bg-white/5 flex items-center justify-center"
                             aria-label="Sort Notes"
                         >
@@ -229,52 +283,37 @@ export default function NotesPage() {
                                     {/* Overlay to close the menu on clicking outside */}
                                     <div className="fixed inset-0 z-10" onClick={() => setIsSortOpen(false)} />
                                     <motion.div
-                                        initial={{ opacity: 0, scale: 0.95, y: 10 }}
+                                        initial={{ opacity: 0, scale: 0.86, y: -8 }}
                                         animate={{ opacity: 1, scale: 1, y: 0 }}
-                                        exit={{ opacity: 0, scale: 0.95, y: 10 }}
-                                        transition={{ duration: 0.15 }}
-                                        className="absolute right-0 mt-2 w-48 bg-white/95 dark:bg-zinc-900/95 backdrop-blur-md border border-zinc-200 dark:border-white/10 rounded-xl shadow-xl dark:shadow-2xl p-1.5 z-20 flex flex-col gap-0.5 animate-in fade-in slide-in-from-top-2 duration-200"
+                                        exit={{ opacity: 0, scale: 0.9, y: -6 }}
+                                        transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
+                                        style={{ transformOrigin: "top right" }}
+                                        className="absolute right-0 mt-2 w-48 bg-white/95 dark:bg-zinc-900/95 border border-zinc-200 dark:border-white/10 rounded-xl shadow-xl dark:shadow-2xl p-1.5 z-20 flex flex-col gap-0.5"
                                     >
-                                        <button
-                                            onClick={() => { setSortBy('recent'); setIsSortOpen(false); }}
-                                            className={`flex items-center gap-2 w-full px-3 py-2 text-left text-xs font-bold rounded-lg transition-colors cursor-pointer ${sortBy === 'recent'
-                                                ? 'bg-zinc-200 text-zinc-900 dark:bg-primary dark:text-primary-foreground font-semibold'
-                                                : 'text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-white/5'
-                                                }`}
-                                        >
-                                            <Calendar className="w-3.5 h-3.5" />
-                                            {lt(language, 'Más reciente primero', 'Most recent first')}
-                                        </button>
-                                        <button
-                                            onClick={() => { setSortBy('oldest'); setIsSortOpen(false); }}
-                                            className={`flex items-center gap-2 w-full px-3 py-2 text-left text-xs font-bold rounded-lg transition-colors cursor-pointer ${sortBy === 'oldest'
-                                                ? 'bg-zinc-200 text-zinc-900 dark:bg-primary dark:text-primary-foreground font-semibold'
-                                                : 'text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-white/5'
-                                                }`}
-                                        >
-                                            <Calendar className="w-3.5 h-3.5" />
-                                            {lt(language, 'Más antiguo primero', 'Oldest first')}
-                                        </button>
-                                        <button
-                                            onClick={() => { setSortBy('az'); setIsSortOpen(false); }}
-                                            className={`flex items-center gap-2 w-full px-3 py-2 text-left text-xs font-bold rounded-lg transition-colors cursor-pointer ${sortBy === 'az'
-                                                ? 'bg-zinc-200 text-zinc-900 dark:bg-primary dark:text-primary-foreground font-semibold'
-                                                : 'text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-white/5'
-                                                }`}
-                                        >
-                                            <ArrowUpAZ className="w-3.5 h-3.5" />
-                                            A-Z
-                                        </button>
-                                        <button
-                                            onClick={() => { setSortBy('za'); setIsSortOpen(false); }}
-                                            className={`flex items-center gap-2 w-full px-3 py-2 text-left text-xs font-bold rounded-lg transition-colors cursor-pointer ${sortBy === 'za'
-                                                ? 'bg-zinc-200 text-zinc-900 dark:bg-primary dark:text-primary-foreground font-semibold'
-                                                : 'text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-white/5'
-                                                }`}
-                                        >
-                                            <ArrowDownAZ className="w-3.5 h-3.5" />
-                                            Z-A
-                                        </button>
+                                        {[
+                                            { key: 'recent' as const, label: lt(language, 'Más reciente primero', 'Most recent first'), Icon: Calendar },
+                                            { key: 'oldest' as const, label: lt(language, 'Más antiguo primero', 'Oldest first'), Icon: Calendar },
+                                            { key: 'az' as const, label: 'A-Z', Icon: ArrowUpAZ },
+                                            { key: 'za' as const, label: 'Z-A', Icon: ArrowDownAZ },
+                                        ].map((opt, idx) => {
+                                            const Icon = opt.Icon
+                                            return (
+                                                <motion.button
+                                                    key={opt.key}
+                                                    initial={{ opacity: 0, y: 6 }}
+                                                    animate={{ opacity: 1, y: 0 }}
+                                                    transition={{ duration: 0.22, delay: idx * 0.035, ease: [0.22, 1, 0.36, 1] }}
+                                                    onClick={() => { setSortBy(opt.key); setIsSortOpen(false); }}
+                                                    className={`flex items-center gap-2 w-full px-3 py-2 text-left text-xs font-bold rounded-lg transition-colors cursor-pointer ${sortBy === opt.key
+                                                        ? 'bg-zinc-200 text-zinc-900 dark:bg-primary dark:text-primary-foreground font-semibold'
+                                                        : 'text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-white/5'
+                                                        }`}
+                                                >
+                                                    <Icon className="w-3.5 h-3.5" />
+                                                    {opt.label}
+                                                </motion.button>
+                                            )
+                                        })}
                                     </motion.div>
                                 </>
                             )}
@@ -284,40 +323,45 @@ export default function NotesPage() {
             </Reveal>
 
             <div className="relative z-10">
-                    {!mounted ? (
-                        <div className="grid grid-cols-1 md:grid-cols-3 gap-6 w-full">
-                            <div className="glass-panel p-6 rounded-2xl border-dashed border-white/20 flex flex-col items-center justify-center min-h-[200px]" />
-                            <NoteCardSkeleton />
-                            <NoteCardSkeleton />
-                        </div>
-                    ) : (
-                        <div className="grid grid-cols-1 md:grid-cols-3 gap-6 w-full">
-                            {/* Create new note button */}
-                            <div
-                                onClick={() => {
-                                    const newNote = addNote({ title: "", blocks: [{ id: Math.random().toString(36).substring(7), type: 'text', content: '' }], tags: [] })
-                                    setEditingNote(newNote)
-                                    showToast(lt(language, "Nota creada", "Note created"), "success")
-                                }}
-                                className="glass-panel p-6 rounded-2xl border-dashed border-white/20 hover:border-primary/50 hover:scale-[1.02] active:scale-[0.98] transition-all duration-150 flex flex-col items-center justify-center text-center cursor-pointer min-h-[200px] group relative overflow-hidden"
-                            >
-                                <div className="absolute inset-0 bg-primary/5 opacity-0 group-hover:opacity-100 transition-opacity" />
-                                <div className={`w-12 h-12 rounded-full ${appColor === 'black' ? 'bg-transparent text-foreground' : 'bg-white/5 group-hover:bg-primary/20 group-hover:text-primary'} flex items-center justify-center mb-4 mx-auto transition-all`}>
-                                    <Plus className="w-6 h-6" />
-                                </div>
-                                <span className="font-medium">{t.create}</span>
+                {!mounted ? (
+                    <div className="grid grid-cols-1 md:grid-cols-3 gap-6 w-full">
+                        <div className="glass-panel p-6 rounded-2xl border-dashed border-white/20 flex flex-col items-center justify-center min-h-[200px]" />
+                        <NoteCardSkeleton />
+                        <NoteCardSkeleton />
+                    </div>
+                ) : (
+                    <div className="grid grid-cols-1 md:grid-cols-3 gap-6 w-full">
+                        {/* Create new note button */}
+                        <div
+                            onClick={() => {
+                                const newNote = addNote({ title: "", blocks: [{ id: Math.random().toString(36).substring(7), type: 'text', content: '' }], tags: [] })
+                                setEditingNote(newNote)
+                                showToast(lt(language, "Nota creada", "Note created"), "success")
+                            }}
+                            className="glass-panel p-6 rounded-2xl border-dashed border-white/20 hover:border-primary/50 hover:scale-[1.02] active:scale-[0.98] transition-all duration-150 flex flex-col items-center justify-center text-center cursor-pointer min-h-[200px] group relative overflow-hidden"
+                        >
+                            <div className="absolute inset-0 bg-primary/5 opacity-0 group-hover:opacity-100 transition-opacity" />
+                            <div className={`w-12 h-12 rounded-full ${appColor === 'black' ? 'bg-transparent text-foreground' : 'bg-white/5 group-hover:bg-primary/20 group-hover:text-primary'} flex items-center justify-center mb-4 mx-auto transition-all`}>
+                                <Plus className="w-6 h-6" />
                             </div>
+                            <span className="font-medium">{t.create}</span>
+                        </div>
 
-                            {sortedNotes.map((note) => (
-                                <NoteCard
+                            {sortedNotes.map((note, idx) => (
+                                <div
                                     key={note.id}
-                                    note={note}
-                                    onEdit={handleEditNote}
-                                    onDelete={handleDeleteNote}
-                                    onTogglePin={handleTogglePin}
-                                    isAiCreated={aiCreatedNoteIds.has(note.id)}
-                                    t={t}
-                                />
+                                    className={shouldCascadeNotes && idx < 8 ? "animate-note-card-cascade" : undefined}
+                                    style={shouldCascadeNotes && idx < 8 ? { animationDelay: `${idx * 45}ms` } : undefined}
+                                >
+                                    <NoteCard
+                                        note={note}
+                                        onEdit={handleEditNote}
+                                        onDelete={handleDeleteNote}
+                                        onTogglePin={handleTogglePin}
+                                        isAiCreated={aiCreatedNoteIds.has(note.id)}
+                                        t={t}
+                                    />
+                                </div>
                             ))}
                         </div>
                     )}
@@ -327,7 +371,11 @@ export default function NotesPage() {
             {editingNote && (
                 <NoteEditor
                     note={editingNote}
-                    onClose={() => setEditingNote(null)}
+                    sourceRect={editorSourceRect}
+                    onClose={() => {
+                        setEditingNote(null)
+                        setEditorSourceRect(null)
+                    }}
                 />
             )}
 
@@ -459,8 +507,8 @@ const NoteThumbnail = memo(({ media, noteId }: { media: NotePreviewMedia | null;
     const effectiveImageUrl = resolvedFetchedUrl || resolvedImageUrl;
     const driveIdToLazyLoad =
         media?.kind === 'image' &&
-        !effectiveImageUrl &&
-        (media.driveFileId || (media.src.startsWith('drive://') ? media.src.replace('drive://', '') : ''))
+            !effectiveImageUrl &&
+            (media.driveFileId || (media.src.startsWith('drive://') ? media.src.replace('drive://', '') : ''))
             ? (media.driveFileId || media.src.replace('drive://', ''))
             : '';
 
@@ -489,7 +537,7 @@ const NoteThumbnail = memo(({ media, noteId }: { media: NotePreviewMedia | null;
                                 setViewportFetchedUri(res.uri);
                             }
                         })
-                        .catch(() => {});
+                        .catch(() => { });
                 }
             },
             { rootMargin: '120px' }

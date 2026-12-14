@@ -5,7 +5,7 @@ import { getBlobFromIndexedDB } from "@/lib/blob-storage"
 import { useLocalUrl } from "@/hooks/use-local-url"
 import { getEditorThumbUri } from "@/lib/image-utils"
 import { getFileIcon } from "@/lib/file-icons"
-import React, { useState, useRef, useEffect, useCallback } from "react"
+import React, { useState, useRef, useEffect, useLayoutEffect, useCallback } from "react"
 import { createPortal } from "react-dom"
 import { useStore, Note, NoteBlock, BlockType } from "@/lib/store"
 import { shareNoteAsFile, shareNoteAsJpg } from "@/lib/share-package"
@@ -59,13 +59,26 @@ function detectLightImageEdges(img: HTMLImageElement | null): boolean {
     }
 }
 
+export interface NoteSourceRect {
+    left: number
+    top: number
+    width: number
+    height: number
+}
+
 interface NoteEditorProps {
     note: Note
     onClose: () => void
+    sourceRect?: NoteSourceRect | null
 }
 
-export function NoteEditor({ note, onClose }: NoteEditorProps) {
-    const scrimBlur = useDeferredBlur(true)
+export function NoteEditor({ note, onClose, sourceRect }: NoteEditorProps) {
+    const [isClosing, setIsClosing] = useState(false)
+    const scrimBlur = useDeferredBlur(!isClosing, 380)
+    const scrimRef = useRef<HTMLDivElement>(null)
+    const panelRef = useRef<HTMLDivElement>(null)
+    const flipDeltaRef = useRef<{ dx: number; dy: number; sx: number; sy: number } | null>(null)
+    const closingRef = useRef(false)
     const updateNote = useStore(state => state.updateNote)
     const deleteNote = useStore(state => state.deleteNote)
     const language = useStore(state => state.language)
@@ -221,7 +234,57 @@ export function NoteEditor({ note, onClose }: NoteEditorProps) {
     const [isLandscape, setIsLandscape] = useState(false)
     const [showHeader, setShowHeader] = useState(true)
     const [mounted, setMounted] = useState(false)
+    const didRunEnterFlipRef = useRef(false)
     useEffect(() => setMounted(true), [])
+
+    useLayoutEffect(() => {
+        if (!mounted || didRunEnterFlipRef.current) return
+        const panelEl = panelRef.current
+        const scrimEl = scrimRef.current
+        if (!panelEl) return
+        didRunEnterFlipRef.current = true
+
+        if (scrimEl) {
+            scrimEl.animate(
+                [{ opacity: 0 }, { opacity: 1 }],
+                { duration: 280, easing: "cubic-bezier(0.22, 1, 0.36, 1)", fill: "both" }
+            )
+        }
+
+        if (sourceRect && sourceRect.width > 0 && sourceRect.height > 0) {
+            const panelRect = panelEl.getBoundingClientRect()
+            if (panelRect.width > 0 && panelRect.height > 0) {
+                const dx = (sourceRect.left + sourceRect.width / 2) - (panelRect.left + panelRect.width / 2)
+                const dy = (sourceRect.top + sourceRect.height / 2) - (panelRect.top + panelRect.height / 2)
+                const sx = Math.max(0.25, Math.min(0.95, sourceRect.width / panelRect.width))
+                const sy = Math.max(0.2, Math.min(0.95, sourceRect.height / panelRect.height))
+                flipDeltaRef.current = { dx, dy, sx, sy }
+
+                panelEl.animate(
+                    [
+                        {
+                            transform: `translate3d(${dx}px, ${dy}px, 0) scale(${sx}, ${sy})`,
+                            opacity: 0.45,
+                        },
+                        {
+                            transform: "translate3d(0, 0, 0) scale(1, 1)",
+                            opacity: 1,
+                        },
+                    ],
+                    { duration: 360, easing: "cubic-bezier(0.22, 1, 0.36, 1)", fill: "both" }
+                )
+                return
+            }
+        }
+
+        panelEl.animate(
+            [
+                { transform: "translate3d(0, 22px, 0) scale(0.92)", opacity: 0 },
+                { transform: "translate3d(0, 0, 0) scale(1, 1)", opacity: 1 },
+            ],
+            { duration: 340, easing: "cubic-bezier(0.22, 1, 0.36, 1)", fill: "both" }
+        )
+    }, [mounted, sourceRect])
     const contentContainerRef = useRef<HTMLDivElement>(null)
     const headerGlassRef = useRef<HTMLDivElement>(null)
     const contentScrollRafRef = useRef<number | null>(null)
@@ -500,8 +563,44 @@ export function NoteEditor({ note, onClose }: NoteEditorProps) {
             deleteNote(note.id)
             showToast(lt(language, "Nota vacía eliminada", "Empty note deleted"), "info")
         }
-        onClose()
+        requestClose()
     }
+
+    const requestClose = useCallback(() => {
+        if (closingRef.current) return
+        closingRef.current = true
+        setIsClosing(true)
+
+        const panelEl = panelRef.current
+        const scrimEl = scrimRef.current
+
+        if (scrimEl) {
+            scrimEl.animate(
+                [{ opacity: 1 }, { opacity: 0 }],
+                { duration: 220, easing: "cubic-bezier(0.32, 0.72, 0, 1)", fill: "forwards" }
+            )
+        }
+
+        if (panelEl) {
+            const delta = flipDeltaRef.current
+            const targetTransform = delta
+                ? `translate3d(${delta.dx}px, ${delta.dy}px, 0) scale(${delta.sx}, ${delta.sy})`
+                : "translate3d(0, 18px, 0) scale(0.92)"
+
+            const anim = panelEl.animate(
+                [
+                    { transform: "translate3d(0, 0, 0) scale(1, 1)", opacity: 1 },
+                    { transform: targetTransform, opacity: 0 },
+                ],
+                { duration: 240, easing: "cubic-bezier(0.32, 0.72, 0, 1)", fill: "forwards" }
+            )
+            anim.onfinish = () => onClose()
+            anim.oncancel = () => onClose()
+            return
+        }
+
+        onClose()
+    }, [onClose])
 
     // Save on unmount or when the window/app is closed (unload/beforeunload)
     useEffect(() => {
@@ -657,13 +756,17 @@ export function NoteEditor({ note, onClose }: NoteEditorProps) {
 
     return createPortal(
         <div
-            className={`fixed inset-0 z-[99999] bg-black/60 ${scrimBlur ? "backdrop-blur-xl" : ""} flex items-center justify-center p-4 animate-in fade-in duration-200`}
+            ref={scrimRef}
+            className={`fixed inset-0 z-[99999] bg-black/60 ${scrimBlur ? "backdrop-blur-xl" : ""} flex items-center justify-center p-4`}
             style={scrimBlur ? {
                 backdropFilter: 'blur(20px) saturate(1.2)',
                 WebkitBackdropFilter: 'blur(20px) saturate(1.2)'
             } : undefined}
         >
-            <div className="w-full max-w-4xl h-[90vh] bg-white dark:bg-[#0c0c0e] border border-zinc-200 dark:border-white/10 rounded-2xl flex flex-col relative overflow-hidden shadow-2xl animate-note-expand-in transform-gpu will-change-transform">
+            <div
+                ref={panelRef}
+                className="w-full max-w-4xl h-[90vh] bg-white dark:bg-[#0c0c0e] border border-zinc-200 dark:border-white/10 rounded-2xl flex flex-col relative overflow-hidden shadow-2xl"
+            >
 
                 {/* PREMIUM GLASS HEADER - Floating above content with bar-top progressive blur & dead zone */}
                 <GlassSurface
@@ -1056,7 +1159,7 @@ export function NoteEditor({ note, onClose }: NoteEditorProps) {
                     skipSaveRef.current = true
                     deleteNote(note.id)
                     showToast(lt(language, "Nota eliminada", "Note deleted"), "info")
-                    onClose()
+                    requestClose()
                 }}
                 title={lt(language, '¿Eliminar esta nota?', 'Delete this note?')}
                 message={lt(language, 'Esta nota se eliminará permanentemente.', 'This note will be permanently deleted.')}
