@@ -6,20 +6,23 @@ import { useTheme } from "next-themes"
 import { motion, AnimatePresence } from "framer-motion"
 import { useStore } from "@/lib/store"
 import { lt } from "@/lib/i18n-inline"
-import { Sparkles, X, Settings2, Send, Trash2, CheckCircle2, Eye, EyeOff, Loader2, FileText, Images, RefreshCw, Mic } from "lucide-react"
+import { Sparkles, X, Settings2, Send, Trash2, CheckCircle2, Eye, EyeOff, Loader2, FileText, Images, RefreshCw, Mic, Database } from "lucide-react"
 import { getFileIcon } from "@/lib/file-icons"
 import { FloatingLiveDictationButton } from "@/components/notes/voice-note"
 import { captureChoreoSnapshot, playChoreographyFLIP } from "@/lib/ai-choreography"
 import {
     AI_PROVIDER_PRESETS,
     type AIAssistantStatus,
+    type AIScopeKey,
     type AIChoreoMeta,
     type AIConfig,
     type AIProviderId,
     type ChatTurn,
+    type PendingAccessRequest,
     type PendingAttachment,
     type PendingPermissionAction,
     type RemoteModelOption,
+    DEFAULT_PARTIAL_PERMISSIONS,
     loadAIConfig,
     saveAIConfig,
     fetchAvailableModels,
@@ -154,6 +157,9 @@ export function AiAssistantPanel() {
     const [unreadCount, setUnreadCount] = useState(0)
     const [isDictatingChat, setIsDictatingChat] = useState(false)
     const [pendingPermissions, setPendingPermissions] = useState<PendingPermissionAction[]>([])
+    const [pendingAccessRequest, setPendingAccessRequest] = useState<PendingAccessRequest | null>(null)
+    const [showPartialSetup, setShowPartialSetup] = useState(false)
+    const lastBlockedQueryRef = useRef<{ text: string; attachments: PendingAttachment[] } | null>(null)
     const pendingPermissionMetaRef = useRef<AIChoreoMeta | null>(null)
     const isOpenRef = useRef(isOpen)
     isOpenRef.current = isOpen
@@ -490,6 +496,12 @@ export function AiAssistantPanel() {
                 onStatusChange: (status) => setAiStatus(status),
             })
 
+            if (result.pendingAccessRequest) {
+                lastBlockedQueryRef.current = { text, attachments: currentAttachments }
+                setPendingAccessRequest(result.pendingAccessRequest)
+                return
+            }
+
             setMessages((prev) => [
                 ...prev,
                 {
@@ -638,7 +650,23 @@ export function AiAssistantPanel() {
                                     <img src="/images/ai-avatar.jpg" alt="MyNotes IA" className="w-full h-full object-cover dark:invert" />
                                 </div>
                                 <div className="min-w-0">
-                                    <div className="text-sm font-bold leading-tight">MyNotes IA</div>
+                                    <div className="text-sm font-bold leading-tight flex items-center gap-1.5">
+                                        <span>MyNotes IA</span>
+                                        {config.privacyAccepted && config.accessMode && (
+                                            <button
+                                                type="button"
+                                                onClick={() => setShowSettings((v) => !v)}
+                                                className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300 hover:bg-zinc-200 dark:hover:bg-zinc-700 transition-colors cursor-pointer"
+                                                title="Cambiar nivel de acceso de la IA"
+                                            >
+                                                {config.accessMode === "full"
+                                                    ? "Completo"
+                                                    : config.accessMode === "partial"
+                                                    ? "Parcial"
+                                                    : "Solo chat"}
+                                            </button>
+                                        )}
+                                    </div>
                                     <div className="text-[11px] text-zinc-500 dark:text-zinc-400 truncate">
                                         {activePreset.name} · {config.model || "sin modelo"}
                                     </div>
@@ -769,6 +797,69 @@ export function AiAssistantPanel() {
                                     />
                                 </div>
 
+                                <div className="pt-1 border-t border-zinc-200 dark:border-zinc-800 space-y-2">
+                                    <div className="font-semibold text-zinc-700 dark:text-zinc-300">Nivel de acceso a tus datos</div>
+                                    <div className="grid grid-cols-3 gap-1.5">
+                                        {([
+                                            { id: "full", label: "Completo" },
+                                            { id: "partial", label: "Parcial" },
+                                            { id: "none", label: "Anular" },
+                                        ] as const).map((opt) => (
+                                            <button
+                                                key={opt.id}
+                                                type="button"
+                                                onClick={() => {
+                                                    const next: AIConfig = { ...config, privacyAccepted: true, accessMode: opt.id }
+                                                    setConfig(next)
+                                                    saveAIConfig(next)
+                                                }}
+                                                className={`py-1.5 rounded-xl font-semibold border transition-colors cursor-pointer ${
+                                                    (config.accessMode || "full") === opt.id
+                                                        ? "bg-zinc-900 text-white border-zinc-900 dark:bg-white dark:text-zinc-900 dark:border-white"
+                                                        : "bg-white dark:bg-zinc-800 border-zinc-200 dark:border-zinc-700"
+                                                }`}
+                                            >
+                                                {opt.label}
+                                            </button>
+                                        ))}
+                                    </div>
+                                    {config.accessMode === "partial" && (
+                                        <div className="flex flex-wrap gap-1.5 pt-1">
+                                            {([
+                                                { key: "tasks", label: "Hábitos" },
+                                                { key: "notes", label: "Notas" },
+                                                { key: "balance", label: "Balance" },
+                                                { key: "goals", label: "Metas" },
+                                                { key: "calendar", label: "Calendario" },
+                                            ] as Array<{ key: AIScopeKey; label: string }>).map((sc) => {
+                                                const active = Boolean((config.partialPermissions || DEFAULT_PARTIAL_PERMISSIONS)[sc.key])
+                                                return (
+                                                    <button
+                                                        key={sc.key}
+                                                        type="button"
+                                                        onClick={() => {
+                                                            const cur = config.partialPermissions || DEFAULT_PARTIAL_PERMISSIONS
+                                                            const next: AIConfig = {
+                                                                ...config,
+                                                                partialPermissions: { ...cur, [sc.key]: !active },
+                                                            }
+                                                            setConfig(next)
+                                                            saveAIConfig(next)
+                                                        }}
+                                                        className={`px-2.5 py-1 rounded-full text-[11px] font-medium border cursor-pointer transition-colors ${
+                                                            active
+                                                                ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30"
+                                                                : "bg-zinc-100 dark:bg-zinc-800 text-zinc-500 border-zinc-200 dark:border-zinc-700"
+                                                        }`}
+                                                    >
+                                                        {active ? "✓ " : ""}{sc.label}
+                                                    </button>
+                                                )
+                                            })}
+                                        </div>
+                                    )}
+                                </div>
+
                                 <div className="flex items-center justify-between pt-1">
                                     <span className="text-[11px] text-zinc-500">Cada proveedor guarda su propia API Key localmente.</span>
                                     <button
@@ -781,6 +872,150 @@ export function AiAssistantPanel() {
                                 </div>
                             </div>
                         )}
+
+                        {/* Privacy Onboarding Gate (Step 1: Data Notice, Step 2: Access Mode) */}
+                        {!config.privacyAccepted ? (
+                            <div className="flex-1 min-h-0 overflow-y-auto p-6 flex flex-col items-center justify-center text-center">
+                                <div className="w-12 h-12 rounded-2xl bg-zinc-100 dark:bg-zinc-800 flex items-center justify-center mb-3 text-zinc-900 dark:text-white">
+                                    <Database className="w-6 h-6" strokeWidth={1.8} />
+                                </div>
+                                <h3
+                                    className="text-2xl text-zinc-900 dark:text-white mb-3 select-none"
+                                    style={{ fontFamily: "var(--font-dancing), 'Dancing Script', cursive" }}
+                                >
+                                    Atención con tus datos personales
+                                </h3>
+                                <p className="text-xs sm:text-[13px] text-zinc-600 dark:text-zinc-300 leading-relaxed max-w-xs mb-6">
+                                    La inteligencia artificial de MyNotes está potenciada por proveedores externos de IA. Ten en cuenta que la información necesaria sale momentáneamente de la App mientras la IA te ayuda; pensamos que es importante recordarte eso. Si eres menor de edad, necesitas autorización de tus padres o de plano no usarla.
+                                </p>
+                                <div className="w-full max-w-[220px] space-y-2.5">
+                                    <button
+                                        type="button"
+                                        onClick={() => {
+                                            const next: AIConfig = { ...config, privacyAccepted: true }
+                                            setConfig(next)
+                                            saveAIConfig(next)
+                                        }}
+                                        className="w-full h-11 rounded-xl bg-black dark:bg-white text-white dark:text-black text-sm font-bold hover:opacity-90 active:scale-[0.98] transition-all cursor-pointer"
+                                    >
+                                        Usar
+                                    </button>
+                                    <button
+                                        type="button"
+                                        onClick={() => setIsOpen(false)}
+                                        className="w-full h-10 rounded-xl bg-zinc-200/80 dark:bg-zinc-800 text-zinc-800 dark:text-zinc-200 text-sm font-semibold hover:bg-zinc-200 dark:hover:bg-zinc-700 active:scale-[0.98] transition-all cursor-pointer"
+                                    >
+                                        No usar
+                                    </button>
+                                </div>
+                            </div>
+                        ) : !config.accessMode ? (
+                            <div className="flex-1 min-h-0 overflow-y-auto p-6 flex flex-col items-center justify-center text-center">
+                                <div
+                                    className="text-4xl font-bold text-zinc-900 dark:text-white mb-2 select-none"
+                                    style={{ fontFamily: "var(--font-dancing), 'Dancing Script', cursive" }}
+                                >
+                                    n
+                                </div>
+                                <div className="w-full max-w-xs border-t border-zinc-200 dark:border-zinc-800 my-2" />
+                                <p className="text-xs sm:text-[13px] text-zinc-600 dark:text-zinc-300 leading-relaxed max-w-xs mb-5">
+                                    La IA necesita trabajar con tus datos para realizar funciones importantes para ti; sin su permiso no podrás sacarle su máximo potencial, pero si eres cauteloso puedes darle acceso parcial o nulo.
+                                </p>
+
+                                {!showPartialSetup ? (
+                                    <div className="w-full max-w-[260px] space-y-2.5">
+                                        <button
+                                            type="button"
+                                            onClick={() => {
+                                                const next: AIConfig = { ...config, accessMode: "full" }
+                                                setConfig(next)
+                                                saveAIConfig(next)
+                                            }}
+                                            className="w-full py-2.5 px-4 rounded-xl bg-black dark:bg-white text-white dark:text-black text-sm font-bold hover:opacity-90 active:scale-[0.98] transition-all cursor-pointer"
+                                        >
+                                            <div>Acceso Completo</div>
+                                            <div className="text-[10px] font-normal opacity-75">Recomendado · Todas las funciones activas</div>
+                                        </button>
+                                        <button
+                                            type="button"
+                                            onClick={() => setShowPartialSetup(true)}
+                                            className="w-full py-2.5 px-4 rounded-xl bg-zinc-600 dark:bg-zinc-700 text-white text-sm font-bold hover:opacity-90 active:scale-[0.98] transition-all cursor-pointer"
+                                        >
+                                            <div>Acceso Parcial</div>
+                                            <div className="text-[10px] font-normal opacity-80">Elige qué apartados puede ver</div>
+                                        </button>
+                                        <button
+                                            type="button"
+                                            onClick={() => {
+                                                const next: AIConfig = { ...config, accessMode: "none" }
+                                                setConfig(next)
+                                                saveAIConfig(next)
+                                            }}
+                                            className="w-full py-2.5 px-4 rounded-xl bg-zinc-500/85 dark:bg-zinc-800 text-white dark:text-zinc-200 text-sm font-bold hover:opacity-90 active:scale-[0.98] transition-all cursor-pointer"
+                                        >
+                                            <div>Anular acceso</div>
+                                            <div className="text-[10px] font-normal opacity-80">Solo chat IA sin datos de la app</div>
+                                        </button>
+                                    </div>
+                                ) : (
+                                    <div className="w-full max-w-xs space-y-2.5 text-left">
+                                        <p className="text-xs font-bold text-center text-zinc-700 dark:text-zinc-300">
+                                            Selecciona a qué apartados tiene acceso directo:
+                                        </p>
+                                        {([
+                                            { key: "tasks", label: "Hábitos y Tareas" },
+                                            { key: "notes", label: "Notas y Archivos" },
+                                            { key: "balance", label: "Balance y Gastos" },
+                                            { key: "goals", label: "Metas" },
+                                            { key: "calendar", label: "Calendario y Recordatorios" },
+                                        ] as Array<{ key: AIScopeKey; label: string }>).map((sc) => {
+                                            const cur = config.partialPermissions || DEFAULT_PARTIAL_PERMISSIONS
+                                            const checked = Boolean(cur[sc.key])
+                                            return (
+                                                <label key={sc.key} className="flex items-center justify-between px-3 py-2 rounded-xl bg-zinc-100 dark:bg-zinc-800/80 text-xs font-semibold cursor-pointer">
+                                                    <span>{sc.label}</span>
+                                                    <input
+                                                        type="checkbox"
+                                                        checked={checked}
+                                                        onChange={() => {
+                                                            const next: AIConfig = {
+                                                                ...config,
+                                                                partialPermissions: { ...cur, [sc.key]: !checked },
+                                                            }
+                                                            setConfig(next)
+                                                            saveAIConfig(next)
+                                                        }}
+                                                        className="accent-black dark:accent-white"
+                                                    />
+                                                </label>
+                                            )
+                                        })}
+                                        <div className="flex gap-2 pt-1">
+                                            <button
+                                                type="button"
+                                                onClick={() => setShowPartialSetup(false)}
+                                                className="flex-1 h-10 rounded-xl bg-zinc-200 dark:bg-zinc-800 text-xs font-bold cursor-pointer"
+                                            >
+                                                Atrás
+                                            </button>
+                                            <button
+                                                type="button"
+                                                onClick={() => {
+                                                    const next: AIConfig = { ...config, accessMode: "partial" }
+                                                    setConfig(next)
+                                                    saveAIConfig(next)
+                                                    setShowPartialSetup(false)
+                                                }}
+                                                className="flex-1 h-10 rounded-xl bg-black dark:bg-white text-white dark:text-black text-xs font-bold cursor-pointer"
+                                            >
+                                                Confirmar Parcial
+                                            </button>
+                                        </div>
+                                    </div>
+                                )}
+                            </div>
+                        ) : (
+                        <>
 
                         {/* Chat Messages */}
                         <div ref={scrollRef} className="flex-1 min-h-0 overflow-y-auto p-4 space-y-3">
@@ -1123,9 +1358,144 @@ export function AiAssistantPanel() {
                                 <Send className="w-4 h-4" />
                             </button>
                         </div>
+                        </>
+                        )}
                     </div>
                 </div>
             )}
+
+            {/* Partial Access 3-Button Authorization Modal */}
+            <AnimatePresence>
+                {pendingAccessRequest && (
+                    <motion.div
+                        initial={{ opacity: 0 }}
+                        animate={{ opacity: 1 }}
+                        exit={{ opacity: 0 }}
+                        onClick={() => {
+                            setPendingAccessRequest(null)
+                            lastBlockedQueryRef.current = null
+                        }}
+                        className="fixed inset-0 z-[135] flex items-center justify-center p-4 bg-black/45 backdrop-blur-sm"
+                    >
+                        <motion.div
+                            initial={{ opacity: 0, scale: 0.92, y: 16 }}
+                            animate={{ opacity: 1, scale: 1, y: 0 }}
+                            exit={{ opacity: 0, scale: 0.94, y: 10 }}
+                            transition={{ duration: 0.25, ease: [0.22, 1, 0.36, 1] }}
+                            onClick={(e) => e.stopPropagation()}
+                            className="w-full max-w-md bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-white/10 rounded-[26px] shadow-2xl p-6"
+                        >
+                            <div className="flex items-center gap-3 mb-2">
+                                <span
+                                    className="text-3xl font-bold text-zinc-900 dark:text-white leading-none select-none"
+                                    style={{ fontFamily: "var(--font-dancing), 'Dancing Script', cursive" }}
+                                >
+                                    n
+                                </span>
+                                <h3 className="text-base font-extrabold text-zinc-900 dark:text-white">
+                                    ¿Conceder acceso a {pendingAccessRequest.scopeLabel}?
+                                </h3>
+                            </div>
+                            <p className="text-xs sm:text-sm text-zinc-600 dark:text-zinc-300 leading-relaxed mb-5">
+                                {pendingAccessRequest.detail} Puedes negarlo o permitirle hacerlo.
+                            </p>
+                            <div className="flex flex-wrap items-center gap-2">
+                                <button
+                                    type="button"
+                                    onClick={() => {
+                                        const label = pendingAccessRequest.scopeLabel
+                                        setPendingAccessRequest(null)
+                                        lastBlockedQueryRef.current = null
+                                        setMessages((prev) => [
+                                            ...prev,
+                                            {
+                                                id: `a_deny_${Date.now()}`,
+                                                role: "assistant",
+                                                content: `Entendido, mantendré bloqueado el acceso a ${label}.`,
+                                            },
+                                        ])
+                                    }}
+                                    className="flex-1 min-w-[72px] h-10 rounded-full bg-zinc-200 dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 text-xs font-bold hover:opacity-90 active:scale-95 transition-all cursor-pointer"
+                                >
+                                    No
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={async () => {
+                                        const scope = pendingAccessRequest.scope
+                                        const cur = config.partialPermissions || DEFAULT_PARTIAL_PERMISSIONS
+                                        const next: AIConfig = {
+                                            ...config,
+                                            accessMode: "partial",
+                                            partialPermissions: { ...cur, [scope]: true },
+                                        }
+                                        setConfig(next)
+                                        saveAIConfig(next)
+                                        setPendingAccessRequest(null)
+                                        const replay = lastBlockedQueryRef.current
+                                        lastBlockedQueryRef.current = null
+                                        if (replay?.text) {
+                                            setIsLoading(true)
+                                            try {
+                                                const res2 = await runAIAssistantTurn({
+                                                    config: next,
+                                                    history: messages,
+                                                    userText: replay.text,
+                                                    attachments: replay.attachments,
+                                                    onStatusChange: (s) => setAiStatus(s),
+                                                })
+                                                setMessages((prev) => [
+                                                    ...prev,
+                                                    { id: `a_${Date.now()}`, role: "assistant", content: res2.reply, actions: res2.actions },
+                                                ])
+                                                if (res2.pendingCommits.length > 0) runShowcaseChoreography(res2.pendingCommits, res2.choreoMeta)
+                                            } finally {
+                                                setIsLoading(false)
+                                            }
+                                        }
+                                    }}
+                                    className="flex-1 min-w-[96px] h-10 rounded-full bg-black dark:bg-white text-white dark:text-black text-xs font-bold hover:opacity-90 active:scale-95 transition-all cursor-pointer"
+                                >
+                                    Sí, permitir
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={async () => {
+                                        const next: AIConfig = { ...config, accessMode: "full" }
+                                        setConfig(next)
+                                        saveAIConfig(next)
+                                        setPendingAccessRequest(null)
+                                        const replay = lastBlockedQueryRef.current
+                                        lastBlockedQueryRef.current = null
+                                        if (replay?.text) {
+                                            setIsLoading(true)
+                                            try {
+                                                const res2 = await runAIAssistantTurn({
+                                                    config: next,
+                                                    history: messages,
+                                                    userText: replay.text,
+                                                    attachments: replay.attachments,
+                                                    onStatusChange: (s) => setAiStatus(s),
+                                                })
+                                                setMessages((prev) => [
+                                                    ...prev,
+                                                    { id: `a_${Date.now()}`, role: "assistant", content: res2.reply, actions: res2.actions },
+                                                ])
+                                                if (res2.pendingCommits.length > 0) runShowcaseChoreography(res2.pendingCommits, res2.choreoMeta)
+                                            } finally {
+                                                setIsLoading(false)
+                                            }
+                                        }
+                                    }}
+                                    className="px-3.5 h-10 rounded-full border border-zinc-300 dark:border-zinc-700 text-zinc-700 dark:text-zinc-300 text-xs font-semibold hover:bg-zinc-100 dark:hover:bg-zinc-800 active:scale-95 transition-all cursor-pointer"
+                                >
+                                    Acceso Completo
+                                </button>
+                            </div>
+                        </motion.div>
+                    </motion.div>
+                )}
+            </AnimatePresence>
 
             {/* AI Action Permission Confirmation Modal ("hello sir") */}
             <AnimatePresence>

@@ -45,6 +45,8 @@ import { WhatsAppIcon } from "@/components/ui/whatsapp-icon"
 import {
     AI_PROVIDER_PRESETS,
     type AIConfig,
+    type AIScopeKey,
+    DEFAULT_PARTIAL_PERMISSIONS,
     type AIProviderId,
     type RemoteModelOption,
     loadAIConfig,
@@ -323,6 +325,79 @@ function AISettingsSection({ language }: { language: string }) {
                                 className="w-full px-3 py-2 rounded-xl bg-white/70 dark:bg-zinc-900/70 border border-black/10 dark:border-white/10 outline-none"
                             />
                         </div>
+                    </div>
+                )}
+            </div>
+
+            {/* AI Access Level & Privacy Controls */}
+            <div className="glass-card rounded-2xl p-4 space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                    <div>
+                        <p className="font-bold text-sm">{lt(language, "Acceso y privacidad de la IA", "AI access & privacy")}</p>
+                        <p className="text-xs text-muted-foreground">
+                            {lt(language, "Controla qué datos de la app puede leer o editar el asistente", "Control which app data the assistant can read or edit")}
+                        </p>
+                    </div>
+                </div>
+
+                <div className="grid grid-cols-3 gap-2 text-xs">
+                    {([
+                        { id: "full", label: lt(language, "Completo", "Full") },
+                        { id: "partial", label: lt(language, "Parcial", "Partial") },
+                        { id: "none", label: lt(language, "Anular", "Disabled") },
+                    ] as const).map((opt) => (
+                        <button
+                            key={opt.id}
+                            type="button"
+                            onClick={() => {
+                                const next: AIConfig = { ...config, privacyAccepted: true, accessMode: opt.id }
+                                setConfig(next)
+                                saveAIConfig(next)
+                            }}
+                            className={`py-2 px-2 rounded-xl font-bold border transition-colors cursor-pointer ${
+                                (config.accessMode || "full") === opt.id
+                                    ? "bg-black text-white border-black dark:bg-white dark:text-black dark:border-white"
+                                    : "bg-transparent border-black/15 dark:border-white/15 hover:bg-black/5 dark:hover:bg-white/5"
+                            }`}
+                        >
+                            {opt.label}
+                        </button>
+                    ))}
+                </div>
+
+                {config.accessMode === "partial" && (
+                    <div className="flex flex-wrap gap-1.5 pt-1">
+                        {([
+                            { key: "tasks", label: lt(language, "Hábitos", "Habits") },
+                            { key: "notes", label: lt(language, "Notas y archivos", "Notes & files") },
+                            { key: "balance", label: lt(language, "Balance", "Balance") },
+                            { key: "goals", label: lt(language, "Metas", "Goals") },
+                            { key: "calendar", label: lt(language, "Calendario", "Calendar") },
+                        ] as Array<{ key: AIScopeKey; label: string }>).map((sc) => {
+                            const cur = config.partialPermissions || DEFAULT_PARTIAL_PERMISSIONS
+                            const active = Boolean(cur[sc.key])
+                            return (
+                                <button
+                                    key={sc.key}
+                                    type="button"
+                                    onClick={() => {
+                                        const next: AIConfig = {
+                                            ...config,
+                                            partialPermissions: { ...cur, [sc.key]: !active },
+                                        }
+                                        setConfig(next)
+                                        saveAIConfig(next)
+                                    }}
+                                    className={`px-3 py-1 rounded-full text-xs font-semibold border transition-colors cursor-pointer ${
+                                        active
+                                            ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30"
+                                            : "bg-black/5 dark:bg-white/5 text-muted-foreground border-black/10 dark:border-white/10"
+                                    }`}
+                                >
+                                    {active ? "✓ " : ""}{sc.label}
+                                </button>
+                            )
+                        })}
                     </div>
                 )}
             </div>

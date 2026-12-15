@@ -63,6 +63,32 @@ export const AI_PROVIDER_PRESETS: Record<AIProviderId, AIProviderPreset> = {
     },
 };
 
+export type AIAccessMode = 'full' | 'partial' | 'none';
+export type AIScopeKey = 'tasks' | 'notes' | 'balance' | 'goals' | 'calendar';
+
+export interface AIPartialPermissions {
+    tasks: boolean;
+    notes: boolean;
+    balance: boolean;
+    goals: boolean;
+    calendar: boolean;
+}
+
+export const DEFAULT_PARTIAL_PERMISSIONS: AIPartialPermissions = {
+    tasks: true,
+    notes: false,
+    balance: false,
+    goals: true,
+    calendar: true,
+};
+
+export interface PendingAccessRequest {
+    id: string;
+    scope: AIScopeKey;
+    scopeLabel: string;
+    detail: string;
+}
+
 export interface AIConfig {
     enabled?: boolean;
     provider: AIProviderId;
@@ -71,6 +97,9 @@ export interface AIConfig {
     customEndpoint: string;
     apiKeys?: Partial<Record<AIProviderId, string>>;
     models?: Partial<Record<AIProviderId, string>>;
+    privacyAccepted?: boolean;
+    accessMode?: AIAccessMode;
+    partialPermissions?: AIPartialPermissions;
 }
 
 export interface RemoteModelOption {
@@ -117,6 +146,9 @@ export function loadAIConfig(): AIConfig {
         customEndpoint: '',
         apiKeys: {},
         models: {},
+        privacyAccepted: false,
+        accessMode: undefined,
+        partialPermissions: { ...DEFAULT_PARTIAL_PERMISSIONS },
     };
     if (typeof window === 'undefined') return defaults;
     try {
@@ -144,6 +176,16 @@ export function loadAIConfig(): AIConfig {
             models[provider] = activeModel;
         }
 
+        const accessMode: AIAccessMode | undefined =
+            parsed.accessMode === 'full' || parsed.accessMode === 'partial' || parsed.accessMode === 'none'
+                ? parsed.accessMode
+                : undefined;
+
+        const partialPermissions: AIPartialPermissions = {
+            ...DEFAULT_PARTIAL_PERMISSIONS,
+            ...(parsed.partialPermissions && typeof parsed.partialPermissions === 'object' ? parsed.partialPermissions : {}),
+        };
+
         return {
             enabled: parsed.enabled !== undefined ? Boolean(parsed.enabled) : true,
             provider,
@@ -152,6 +194,9 @@ export function loadAIConfig(): AIConfig {
             customEndpoint: typeof parsed.customEndpoint === 'string' ? parsed.customEndpoint : '',
             apiKeys,
             models,
+            privacyAccepted: Boolean(parsed.privacyAccepted),
+            accessMode,
+            partialPermissions,
         };
     } catch {
         return defaults;
@@ -249,6 +294,7 @@ export interface AITurnResult {
     actions: string[];
     pendingCommits: Array<() => void>;
     pendingPermissions: PendingPermissionAction[];
+    pendingAccessRequest?: PendingAccessRequest;
     choreoMeta: AIChoreoMeta;
 }
 
@@ -2086,52 +2132,170 @@ export async function runAIAssistantTurn(params: {
         throw new Error('Falta especificar el nombre del modelo.');
     }
 
+    const accessMode: AIAccessMode = config.accessMode || 'full';
+    const partialPerms: AIPartialPermissions = {
+        ...DEFAULT_PARTIAL_PERMISSIONS,
+        ...(config.partialPermissions || {}),
+    };
+    const isScopeAllowed = (scope: AIScopeKey): boolean => {
+        if (accessMode === 'none') return false;
+        if (accessMode === 'full') return true;
+        return Boolean(partialPerms[scope]);
+    };
+
     const stSnapshot = useStore.getState();
     const todayStr = getTodayStr();
-    const compactTasks = (stSnapshot.tasks || [])
-        .slice(0, 40)
-        .map((t) => {
-            const subs = Array.isArray(t.subHabits) && t.subHabits.length > 0
-                ? ` | Subhábitos: ${t.subHabits.map((sh) => `${sh.title}[${(sh.completedDates || []).includes(todayStr) ? '✓' : ' '}]`).join(', ')}`
-                : '';
-            return `- ${t.title} [${t.energyLevel}${t.isHabit ? ', Hábito' : ', Tarea'}${t.completed || (t.completedDates || []).includes(todayStr) ? ', Hecho' : (t.partialCompletedDates || []).includes(todayStr) ? ', Parcial 50%' : ''}]${subs}`;
-        })
-        .join('\n');
-    const compactNotes = (stSnapshot.notes || [])
-        .slice(0, 25)
-        .map((n) => `- ${n.title || 'Sin título'}${n.isPinned ? ' [Fijada]' : ''}`)
-        .join('\n');
-    const compactGoals = (stSnapshot.goals || [])
-        .slice(0, 15)
-        .map((g) => `- ${g.title} (${g.progress}%)`)
-        .join('\n');
-    const compactExpenseNotes = (stSnapshot.expenseNotes || [])
-        .slice(0, 25)
-        .map((en) => `- ${en.title} ($${en.amount}${en.description ? ` — ${en.description}` : ''})`)
-        .join('\n');
-    const netBal = computeNetBalance(stSnapshot.transactions || []);
 
-    const activeTools = selectToolsForPrompt(userText, attachments.length > 0, {
-        tasks: stSnapshot.tasks,
-        notes: stSnapshot.notes,
-        goals: stSnapshot.goals,
-        expenseNotes: stSnapshot.expenseNotes,
+    // If Partial mode is active and the user explicitly asks to inspect/modify a blocked scope,
+    // ask for permission via the 3-button modal BEFORE sending any private data to the external LLM.
+    if (accessMode === 'partial') {
+        const q = (userText || '').toLowerCase();
+        const scopeChecks: Array<{ scope: AIScopeKey; label: string; detail: string; regex: RegExp }> = [
+            {
+                scope: 'notes',
+                label: 'Notas y Archivos',
+                detail: 'La IA solicita acceso para revisar o modificar tus notas y archivos guardados.',
+                regex: /nota|apunte|archivo|word|excel|powerpoint|docx|xlsx|pptx|pdf|documento|revisa.*nota|lee.*nota/,
+            },
+            {
+                scope: 'balance',
+                label: 'Balance y Gastos',
+                detail: 'La IA solicita acceso para consultar o registrar datos de tu balance y gastos.',
+                regex: /balance|gasto|ingreso|dinero|salario|ahorro|presupuesto|transacci/,
+            },
+            {
+                scope: 'tasks',
+                label: 'Hábitos y Tareas',
+                detail: 'La IA solicita acceso para consultar, crear o priorizar tus hábitos y tareas.',
+                regex: /h[aá]bito|subh[aá]bito|tarea|rutina|racha|prioridad/,
+            },
+            {
+                scope: 'goals',
+                label: 'Metas',
+                detail: 'La IA solicita acceso para consultar o actualizar tus metas.',
+                regex: /meta|objetivo|progreso/,
+            },
+            {
+                scope: 'calendar',
+                label: 'Calendario y Recordatorios',
+                detail: 'La IA solicita acceso para ver o programar eventos y recordatorios en tu calendario.',
+                regex: /calendario|evento|cita|agenda|recordatorio|ma[ñn]ana|semana|fecha/,
+            },
+        ];
+        for (const check of scopeChecks) {
+            if (!partialPerms[check.scope] && check.regex.test(q)) {
+                return {
+                    reply: '',
+                    actions: [],
+                    pendingCommits: [],
+                    pendingPermissions: [],
+                    pendingAccessRequest: {
+                        id: `acc_${check.scope}_${Date.now()}`,
+                        scope: check.scope,
+                        scopeLabel: check.label,
+                        detail: check.detail,
+                    },
+                    choreoMeta: {
+                        movedTaskIds: [],
+                        typewriteTaskIds: [],
+                        createdNoteIds: [],
+                        affectedEventIds: [],
+                        affectedGoalIds: [],
+                        affectedTransactionIds: [],
+                    },
+                };
+            }
+        }
+    }
+
+    const compactTasks = isScopeAllowed('tasks')
+        ? (stSnapshot.tasks || [])
+              .slice(0, 40)
+              .map((t) => {
+                  const subs = Array.isArray(t.subHabits) && t.subHabits.length > 0
+                      ? ` | Subhábitos: ${t.subHabits.map((sh) => `${sh.title}[${(sh.completedDates || []).includes(todayStr) ? '✓' : ' '}]`).join(', ')}`
+                      : '';
+                  return `- ${t.title} [${t.energyLevel}${t.isHabit ? ', Hábito' : ', Tarea'}${t.completed || (t.completedDates || []).includes(todayStr) ? ', Hecho' : (t.partialCompletedDates || []).includes(todayStr) ? ', Parcial 50%' : ''}]${subs}`;
+              })
+              .join('\n')
+        : '';
+    const compactNotes = isScopeAllowed('notes')
+        ? (stSnapshot.notes || [])
+              .slice(0, 25)
+              .map((n) => `- ${n.title || 'Sin título'}${n.isPinned ? ' [Fijada]' : ''}`)
+              .join('\n')
+        : '';
+    const compactGoals = isScopeAllowed('goals')
+        ? (stSnapshot.goals || [])
+              .slice(0, 15)
+              .map((g) => `- ${g.title} (${g.progress}%)`)
+              .join('\n')
+        : '';
+    const compactExpenseNotes = isScopeAllowed('balance')
+        ? (stSnapshot.expenseNotes || [])
+              .slice(0, 25)
+              .map((en) => `- ${en.title} ($${en.amount}${en.description ? ` — ${en.description}` : ''})`)
+              .join('\n')
+        : '';
+    const netBal = isScopeAllowed('balance') ? computeNetBalance(stSnapshot.transactions || []) : 0;
+
+    const toolScopeMap: Record<string, AIScopeKey> = {
+        list_tasks: 'tasks',
+        create_task: 'tasks',
+        update_task: 'tasks',
+        reprioritize_tasks: 'tasks',
+        toggle_task: 'tasks',
+        delete_task: 'tasks',
+        list_notes: 'notes',
+        read_note: 'notes',
+        read_attached_file: 'notes',
+        create_note: 'notes',
+        update_note: 'notes',
+        delete_note: 'notes',
+        create_office_document: 'notes',
+        search_and_insert_web_image: 'notes',
+        get_balance_summary: 'balance',
+        list_expense_notes: 'balance',
+        add_balance_transaction: 'balance',
+        list_goals: 'goals',
+        create_goal: 'goals',
+        update_goal_progress: 'goals',
+        add_goal_image: 'goals',
+        list_events: 'calendar',
+        create_event: 'calendar',
+        update_event: 'calendar',
+        delete_event: 'calendar',
+        schedule_reminder: 'calendar',
+    };
+
+    const rawActiveTools = accessMode === 'none'
+        ? []
+        : selectToolsForPrompt(userText, attachments.length > 0, {
+              tasks: isScopeAllowed('tasks') ? stSnapshot.tasks : [],
+              notes: isScopeAllowed('notes') ? stSnapshot.notes : [],
+              goals: isScopeAllowed('goals') ? stSnapshot.goals : [],
+              expenseNotes: isScopeAllowed('balance') ? stSnapshot.expenseNotes : [],
+          });
+    const activeTools = rawActiveTools.filter((t) => {
+        const tScope = toolScopeMap[t?.function?.name];
+        return !tScope || isScopeAllowed(tScope);
     });
     const includeGuide = needsAppGuideContext(userText);
     const includeHealth = needsHealthScienceContext(userText);
     const includeHabitMethod = needsHabitMethodContext(userText);
-    const isSmallTalk = activeTools.length === 0 && attachments.length === 0 && !includeGuide && !includeHealth && !includeHabitMethod;
+    const isSmallTalk = accessMode === 'none' || (activeTools.length === 0 && attachments.length === 0 && !includeGuide && !includeHealth && !includeHabitMethod);
 
-    const baseSystemPrompt = isSmallTalk
+    const baseSystemPrompt = accessMode === 'none'
+        ? `Eres el asistente de MyNotes en modo Solo Chat (el usuario anuló el acceso a sus datos de la app). Responde de forma cordial, breve y útil a sus preguntas generales, sin afirmar ni inventar que puedes ver o modificar sus notas, hábitos, balance, metas ni calendario.${AI_CORE_BEHAVIOR_RULES}${includeHealth ? `\n${AI_HEALTH_SCIENCE_RULES}` : ''}`
+        : isSmallTalk
         ? `Eres el asistente de MyNotes, una app de notas, hábitos y balance personal. Responde en 1-2 frases breves, cercano y en el idioma del usuario.${AI_CORE_BEHAVIOR_RULES}`
         : `Eres el asistente de MyNotes (notas, hábitos y balance personal). Hoy es ${todayStr}.
 Estado actual:
-Balance neto: $${netBal} (Meta ahorro: $${stSnapshot.savingsGoal || 0})
-Notas de gastos (productos en Balance): ${compactExpenseNotes || 'ninguna'}
-Hábitos/Tareas: ${compactTasks || 'ninguno'}
-Notas generales (/notes): ${compactNotes || 'ninguna'}
-Metas: ${compactGoals || 'ninguna'}
-${AI_CORE_BEHAVIOR_RULES}${includeHealth ? `\n${AI_HEALTH_SCIENCE_RULES}` : ''}${includeHabitMethod ? `\n${AI_HABIT_METHOD_RULES}` : ''}
+${isScopeAllowed('balance') ? `Balance neto: $${netBal} (Meta ahorro: $${stSnapshot.savingsGoal || 0})\nNotas de gastos (productos en Balance): ${compactExpenseNotes || 'ninguna'}` : 'Balance y Gastos: [Sin acceso por privacidad]'}
+${isScopeAllowed('tasks') ? `Hábitos/Tareas: ${compactTasks || 'ninguno'}` : 'Hábitos/Tareas: [Sin acceso por privacidad]'}
+${isScopeAllowed('notes') ? `Notas generales (/notes): ${compactNotes || 'ninguna'}` : 'Notas generales: [Sin acceso por privacidad]'}
+${isScopeAllowed('goals') ? `Metas: ${compactGoals || 'ninguna'}` : 'Metas: [Sin acceso por privacidad]'}${includeHealth ? `\n${AI_HEALTH_SCIENCE_RULES}` : ''}${includeHabitMethod ? `\n${AI_HABIT_METHOD_RULES}` : ''}
+${AI_CORE_BEHAVIOR_RULES}
 
 Reglas operativas:
 - NUNCA digas que ya renombraste, creaste, editaste o borraste un hábito/nota/evento si NO ejecutaste la herramienta real (update_task, create_task, update_note, etc.) en este turno.
