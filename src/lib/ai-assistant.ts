@@ -548,21 +548,26 @@ const AI_TOOLS = [
         type: 'function',
         function: {
             name: 'create_goal',
-            description: 'Crea una nueva meta. Para retos de constancia diaria de X días usa type: "calendar" y totalDays. Si además tiene mini tareas/objetivos, usa type: "checklist_calendar" con objectives y totalDays.',
+            description: 'Crea una nueva meta. Tipos: general, checklist (mini tareas), calendar (check diario de X días), checklist_calendar (mini tareas + check diario), time (horas acumuladas, targetValue en minutos), streak (racha de días consecutivos con totalDays), milestone (etapas en línea de tiempo con objectives), limit (límite máximo a no superar, con targetValue y unit), collection (libros/cursos con objectives), habit_linked (automática por hábitos con linkedHabitNames y targetValue).',
             parameters: {
                 type: 'object',
                 properties: {
                     title: { type: 'string' },
                     description: { type: 'string' },
-                    type: { type: 'string', enum: ['general', 'checklist', 'calendar', 'checklist_calendar'], description: 'Tipo de meta' },
-                    totalDays: { type: 'number', description: 'Cantidad de días para calendar o checklist_calendar (ej. 30)' },
+                    type: { type: 'string', enum: ['general', 'checklist', 'calendar', 'checklist_calendar', 'time', 'streak', 'milestone', 'limit', 'collection', 'habit_linked'], description: 'Tipo de meta' },
+                    totalDays: { type: 'number', description: 'Cantidad de días para calendar, checklist_calendar o streak (ej. 21 o 30)' },
                     objectives: {
                         type: 'array',
                         items: { type: 'string' },
-                        description: 'Lista de mini tareas/objetivos para checklist o checklist_calendar',
+                        description: 'Lista de pasos/etapas/elementos para checklist, checklist_calendar, milestone o collection',
+                    },
+                    linkedHabitNames: {
+                        type: 'array',
+                        items: { type: 'string' },
+                        description: 'Títulos o IDs de hábitos existentes para habit_linked',
                     },
                     targetDate: { type: 'string', description: 'YYYY-MM-DD' },
-                    targetValue: { type: 'number', description: 'Solo si es meta monetaria/presupuesto' },
+                    targetValue: { type: 'number', description: 'Meta numérica: presupuesto, minutos (para time), límite (para limit) o completados (para habit_linked)' },
                     unit: { type: 'string' },
                 },
                 required: ['title'],
@@ -1355,16 +1360,19 @@ async function executeTool(
         }
         case 'create_goal': {
             const rawType = String(args?.type || '').trim();
+            const isSpecializedDirect = ['time', 'streak', 'milestone', 'limit', 'collection', 'habit_linked'].includes(rawType);
             const isChecklistCal = rawType === 'checklist_calendar';
-            const isCalendar = isChecklistCal || rawType === 'calendar' || (typeof args?.totalDays === 'number' && args.totalDays > 0) || (typeof args?.unit === 'string' && /d[ií]as|days/i.test(args.unit));
-            const isChecklist = isChecklistCal || rawType === 'checklist' || (Array.isArray(args?.objectives) && args.objectives.length > 0 && !isCalendar);
-            const totalDays = isCalendar ? Math.max(1, Number(args?.totalDays || args?.targetValue || 30)) : undefined;
+            const isCalendar = isChecklistCal || rawType === 'calendar' || rawType === 'streak' || (!isSpecializedDirect && ((typeof args?.totalDays === 'number' && args.totalDays > 0) || (typeof args?.unit === 'string' && /d[ií]as|days/i.test(args.unit))));
+            const isChecklist = isChecklistCal || rawType === 'checklist' || rawType === 'milestone' || rawType === 'collection' || (!isSpecializedDirect && Array.isArray(args?.objectives) && args.objectives.length > 0 && !isCalendar);
+            const totalDays = isCalendar ? Math.max(1, Number(args?.totalDays || args?.targetValue || (rawType === 'streak' ? 21 : 30))) : undefined;
             const parsedObjectives = Array.isArray(args?.objectives)
                 ? args.objectives
                       .map((o: any, i: number) => ({
                           id: `obj_${Date.now()}_${i}`,
                           title: String(typeof o === 'string' ? o : o?.title || '').trim(),
                           completed: false,
+                          ...(typeof o === 'object' && o?.dueDate ? { dueDate: String(o.dueDate) } : {}),
+                          ...(typeof o === 'object' && o?.target ? { target: Number(o.target), current: 0 } : {}),
                       }))
                       .filter((o: any) => o.title)
                 : [];
@@ -1374,7 +1382,9 @@ async function executeTool(
                 d.setDate(d.getDate() + totalDays - 1);
                 computedTargetDate = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
             }
-            const resolvedType = isChecklistCal
+            const resolvedType = isSpecializedDirect
+                ? rawType
+                : isChecklistCal
                 ? 'checklist_calendar'
                 : isCalendar
                 ? 'calendar'
@@ -1383,6 +1393,29 @@ async function executeTool(
                 : args?.targetValue
                 ? 'numeric'
                 : 'general';
+
+            const linkedHabitIds: string[] = [];
+            if (resolvedType === 'habit_linked' && Array.isArray(args?.linkedHabitNames)) {
+                for (const rawName of args.linkedHabitNames) {
+                    const q = String(rawName || '').trim().toLowerCase();
+                    if (!q) continue;
+                    const found = (st.tasks || []).find(
+                        (tk) => tk.id === rawName || tk.title.toLowerCase().trim() === q || tk.title.toLowerCase().includes(q)
+                    );
+                    if (found && !linkedHabitIds.includes(found.id)) linkedHabitIds.push(found.id);
+                }
+            }
+
+            const numericTarget = args?.targetValue
+                ? Number(args.targetValue)
+                : resolvedType === 'time'
+                ? 1200
+                : resolvedType === 'limit'
+                ? 150
+                : resolvedType === 'habit_linked'
+                ? 30
+                : undefined;
+
             const goalPayload: any = {
                 title: String(args?.title || 'Nueva meta'),
                 description: String(args?.description || ''),
@@ -1392,9 +1425,10 @@ async function executeTool(
                 ...(parsedObjectives.length > 0 ? { objectives: parsedObjectives } : {}),
                 ...(isCalendar
                     ? { totalDays, completedDates: [] }
-                    : args?.targetValue
-                    ? { targetValue: Number(args.targetValue), currentValue: 0, unit: String(args?.unit || '') }
+                    : numericTarget !== undefined
+                    ? { targetValue: numericTarget, currentValue: 0, unit: resolvedType === 'time' ? 'min' : String(args?.unit || '') }
                     : {}),
+                ...(resolvedType === 'habit_linked' ? { linkedHabitIds } : {}),
             };
             pendingCommits.push(() => {
                 const beforeIds = new Set((useStore.getState().goals || []).map((g) => g.id));

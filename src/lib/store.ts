@@ -1106,13 +1106,29 @@ export interface Note {
     isPinned?: boolean
 }
 
-export type GoalType = 'general' | 'checklist' | 'numeric' | 'weight' | 'budget' | 'calendar' | 'checklist_calendar';
+export type GoalType =
+    | 'general'
+    | 'checklist'
+    | 'numeric'
+    | 'weight'
+    | 'budget'
+    | 'calendar'
+    | 'checklist_calendar'
+    | 'time'
+    | 'streak'
+    | 'milestone'
+    | 'limit'
+    | 'collection'
+    | 'habit_linked';
 
 export interface GoalObjective {
     id: string;
     title: string;
     completed: boolean;
     image?: string;
+    dueDate?: string;
+    current?: number;
+    target?: number;
 }
 export interface GoalReport {
     id: string;
@@ -1137,6 +1153,7 @@ export interface Goal {
     reports?: GoalReport[]
     completedDates?: string[]
     totalDays?: number
+    linkedHabitIds?: string[]
     pinned?: boolean
     lastUpdated?: number
 }
@@ -1149,6 +1166,42 @@ export function computeNetBalance(transactions: Transaction[]): number {
     return Math.abs(raw) < 1e-9 ? 0 : Number(raw.toFixed(2));
 }
 
+export function computeStreakStats(completedDates?: string[], todayStr?: string): { current: number; best: number } {
+    const valid = Array.from(new Set((completedDates || []).filter(Boolean))).sort();
+    if (valid.length === 0) return { current: 0, best: 0 };
+
+    const toDayNum = (iso: string) => {
+        const [y, m, d] = iso.slice(0, 10).split('-').map(Number);
+        return Math.floor(Date.UTC(y || 2026, (m || 1) - 1, d || 1) / 86400000);
+    };
+
+    let best = 1;
+    let run = 1;
+    for (let i = 1; i < valid.length; i++) {
+        if (toDayNum(valid[i]) - toDayNum(valid[i - 1]) === 1) {
+            run += 1;
+            if (run > best) best = run;
+        } else {
+            run = 1;
+        }
+    }
+
+    const today = todayStr || (() => {
+        const now = new Date();
+        return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+    })();
+    const todayNum = toDayNum(today);
+    const setNums = new Set(valid.map(toDayNum));
+    let cursor = setNums.has(todayNum) ? todayNum : setNums.has(todayNum - 1) ? todayNum - 1 : -1;
+    let current = 0;
+    while (cursor >= 0 && setNums.has(cursor)) {
+        current += 1;
+        cursor -= 1;
+    }
+
+    return { current, best };
+}
+
 export function computeGoalProgress(params: {
     type?: GoalType;
     objectives?: GoalObjective[];
@@ -1157,11 +1210,17 @@ export function computeGoalProgress(params: {
     manualProgress?: number;
     completedDates?: string[];
     totalDays?: number;
+    linkedHabitCompletions?: number;
 }): number {
     if (params.type === 'calendar') {
         const total = Math.max(1, params.totalDays || params.targetValue || 30);
         const done = Array.isArray(params.completedDates) ? params.completedDates.length : 0;
         return Math.min(100, Math.round((done / total) * 100));
+    }
+    if (params.type === 'streak') {
+        const total = Math.max(1, params.totalDays || params.targetValue || 21);
+        const { current } = computeStreakStats(params.completedDates);
+        return Math.min(100, Math.round((current / total) * 100));
     }
     if (params.type === 'checklist_calendar') {
         const total = Math.max(1, params.totalDays || params.targetValue || 30);
@@ -1174,7 +1233,29 @@ export function computeGoalProgress(params: {
         }
         return Math.min(100, Math.round(calRatio * 100));
     }
-    const hasSteps = params.type === 'checklist';
+    if (params.type === 'time' || params.type === 'limit') {
+        const target = Math.max(1, params.targetValue || 1);
+        const current = Math.max(0, params.currentValue || 0);
+        return Math.min(100, Math.round((current / target) * 100));
+    }
+    if (params.type === 'habit_linked') {
+        const target = Math.max(1, params.targetValue || 30);
+        const done = Math.max(0, params.linkedHabitCompletions ?? params.currentValue ?? 0);
+        return Math.min(100, Math.round((done / target) * 100));
+    }
+    if (params.type === 'collection') {
+        const items = params.objectives || [];
+        if (items.length === 0) return 0;
+        const sum = items.reduce((acc, item) => {
+            if (item.completed) return acc + 1;
+            if (item.target && item.target > 0) {
+                return acc + Math.min(1, Math.max(0, (item.current || 0) / item.target));
+            }
+            return acc;
+        }, 0);
+        return Math.min(100, Math.round((sum / items.length) * 100));
+    }
+    const hasSteps = params.type === 'checklist' || params.type === 'milestone';
     const hasBudget = params.targetValue !== undefined && params.targetValue > 0;
     const objectives = params.objectives || [];
     const stepsRatio = objectives.length > 0

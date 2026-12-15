@@ -6,7 +6,7 @@ import { Reveal } from "@/components/ui/reveal"
 import { useStore, GoalType, GoalObjective } from "@/lib/store"
 import { translations } from "@/lib/translations"
 import { useState, useEffect, useMemo } from "react"
-import { Plus, Target, X, Camera, TrendingUp, ListChecks, CalendarDays, CalendarCheck2 } from "lucide-react"
+import { Plus, Target, X, Camera, TrendingUp, ListChecks, CalendarDays, CalendarCheck2, Clock, Flame, Flag, ShieldAlert, BookOpen, Repeat } from "lucide-react"
 import { GoalCard } from "@/components/dashboard/goal-card"
 import { motion, AnimatePresence } from "framer-motion"
 import { PageDescription } from "@/components/ui/page-description"
@@ -22,6 +22,7 @@ export default function GoalsPage() {
     const currency = useStore(state => state.currency) || (language === 'zh' ? '¥' : '$')
     const appColor = useStore(state => state.appColor ?? 'black')
     const goals = useStore(state => state.goals)
+    const tasks = useStore(state => state.tasks)
     const addGoal = useStore(state => state.addGoal)
     const showToast = useStore(state => state.showToast)
     const t = (translations[language]?.pages?.goals || translations['en'].pages.goals) as any
@@ -69,12 +70,32 @@ export default function GoalsPage() {
     const [hasBudget, setHasBudget] = useState(false)
     const [syncWithBalance, setSyncWithBalance] = useState(false)
     const [totalDays, setTotalDays] = useState("30")
+    const [targetHours, setTargetHours] = useState("20")
+    const [limitMax, setLimitMax] = useState("150")
+    const [limitUnit, setLimitUnit] = useState("")
+    const [habitTarget, setHabitTarget] = useState("30")
+    const [selectedHabitIds, setSelectedHabitIds] = useState<string[]>([])
+    const [newObjectiveDueDate, setNewObjectiveDueDate] = useState("")
+    const [newObjectiveTarget, setNewObjectiveTarget] = useState("")
 
     const handleAddObjective = () => {
         if (!newObjectiveTitle.trim()) return
-        setObjectives([...objectives, { title: newObjectiveTitle.trim(), completed: false, image: tempObjectivePhoto || undefined }])
+        const parsedTarget = type === 'collection' && newObjectiveTarget ? Math.max(1, parseInt(newObjectiveTarget, 10) || 0) : undefined
+        setObjectives([
+            ...objectives,
+            {
+                title: newObjectiveTitle.trim(),
+                completed: false,
+                image: tempObjectivePhoto || undefined,
+                dueDate: type === 'milestone' && newObjectiveDueDate ? newObjectiveDueDate : undefined,
+                target: parsedTarget || undefined,
+                current: parsedTarget ? 0 : undefined,
+            },
+        ])
         setNewObjectiveTitle("")
         setTempObjectivePhoto(null)
+        setNewObjectiveDueDate("")
+        setNewObjectiveTarget("")
     }
 
     const handleRemoveObjective = (index: number) => {
@@ -85,19 +106,44 @@ export default function GoalsPage() {
         e.preventDefault()
         if (!title.trim()) return
 
-        const goalObjectives = type === 'checklist'
+        const supportsObjectives = type === 'checklist' || type === 'checklist_calendar' || type === 'milestone' || type === 'collection'
+        const goalObjectives = supportsObjectives
             ? objectives.map(obj => ({
                 id: Math.random().toString(36).substring(7),
                 title: obj.title,
                 completed: obj.completed,
-                image: obj.image
+                image: obj.image,
+                ...(obj.dueDate ? { dueDate: obj.dueDate } : {}),
+                ...(obj.target ? { target: obj.target, current: obj.current || 0 } : {}),
             }))
             : []
 
-        const isCalType = type === 'calendar' || type === 'checklist_calendar'
-        const finalTargetValue = !isCalType && hasBudget ? parseFloat(targetBudget) : undefined
-        const finalCurrentValue = !isCalType && hasBudget ? 0 : undefined
-        const parsedDays = isCalType ? Math.max(1, Math.min(365, parseInt(totalDays, 10) || 30)) : undefined
+        const isCalType = type === 'calendar' || type === 'checklist_calendar' || type === 'streak'
+        const parsedDays = isCalType ? Math.max(1, Math.min(365, parseInt(totalDays, 10) || (type === 'streak' ? 21 : 30))) : undefined
+
+        let finalTargetValue: number | undefined = undefined
+        let finalCurrentValue: number | undefined = undefined
+        let finalUnit: string | undefined = undefined
+        let finalSyncWithBalance = false
+
+        if (type === 'time') {
+            const hrs = Math.max(0.5, parseFloat(targetHours) || 20)
+            finalTargetValue = Math.round(hrs * 60)
+            finalCurrentValue = 0
+            finalUnit = 'min'
+        } else if (type === 'limit') {
+            finalTargetValue = Math.max(1, parseFloat(limitMax) || 150)
+            finalCurrentValue = 0
+            finalUnit = (limitUnit || currency).trim()
+        } else if (type === 'habit_linked') {
+            finalTargetValue = Math.max(1, parseInt(habitTarget, 10) || 30)
+            finalCurrentValue = 0
+        } else if (!isCalType && hasBudget) {
+            finalTargetValue = parseFloat(targetBudget)
+            finalCurrentValue = 0
+            finalUnit = currency
+            finalSyncWithBalance = syncWithBalance
+        }
 
         let finalDate = date
         if (isCalType && !finalDate && parsedDays) {
@@ -115,9 +161,10 @@ export default function GoalsPage() {
             objectives: goalObjectives,
             targetValue: finalTargetValue,
             currentValue: finalCurrentValue,
-            unit: !isCalType && hasBudget ? currency : undefined,
-            syncWithBalance: !isCalType && hasBudget ? syncWithBalance : false,
-            ...(isCalType ? { totalDays: parsedDays, completedDates: [] } : {})
+            unit: finalUnit,
+            syncWithBalance: finalSyncWithBalance,
+            ...(isCalType ? { totalDays: parsedDays, completedDates: [] } : {}),
+            ...(type === 'habit_linked' ? { linkedHabitIds: selectedHabitIds } : {}),
         })
 
         showToast(lt(language, "Meta creada correctamente", "Goal created successfully"), "success")
@@ -130,10 +177,17 @@ export default function GoalsPage() {
         setType("checklist")
         setObjectives([])
         setNewObjectiveTitle("")
+        setNewObjectiveDueDate("")
+        setNewObjectiveTarget("")
         setTempObjectivePhoto(null)
         setTargetBudget("")
         setHasBudget(false)
         setTotalDays("30")
+        setTargetHours("20")
+        setLimitMax("150")
+        setLimitUnit("")
+        setHabitTarget("30")
+        setSelectedHabitIds([])
         setSyncWithBalance(false)
         setIsCreating(false)
     }
@@ -264,16 +318,48 @@ export default function GoalsPage() {
                                                                 value: "checklist_calendar",
                                                                 icon: <CalendarCheck2 className="w-4 h-4 text-foreground/75" />,
                                                             },
+                                                            {
+                                                                label: lt(language, "Tiempo / Horas acumuladas", "Time / Accumulated Hours"),
+                                                                value: "time",
+                                                                icon: <Clock className="w-4 h-4 text-foreground/75" />,
+                                                            },
+                                                            {
+                                                                label: lt(language, "Racha / Días consecutivos", "Streak / Consecutive Days"),
+                                                                value: "streak",
+                                                                icon: <Flame className="w-4 h-4 text-foreground/75" />,
+                                                            },
+                                                            {
+                                                                label: lt(language, "Etapas / Hitos (Línea de tiempo)", "Milestones / Phases (Timeline)"),
+                                                                value: "milestone",
+                                                                icon: <Flag className="w-4 h-4 text-foreground/75" />,
+                                                            },
+                                                            {
+                                                                label: lt(language, "Límite / Reducción (No pasar de X)", "Limit / Cap (Stay under X)"),
+                                                                value: "limit",
+                                                                icon: <ShieldAlert className="w-4 h-4 text-foreground/75" />,
+                                                            },
+                                                            {
+                                                                label: lt(language, "Colección (Libros, cursos, etc.)", "Collection (Books, courses, etc.)"),
+                                                                value: "collection",
+                                                                icon: <BookOpen className="w-4 h-4 text-foreground/75" />,
+                                                            },
+                                                            {
+                                                                label: lt(language, "Automática por hábitos", "Habit-Linked (Auto)"),
+                                                                value: "habit_linked",
+                                                                icon: <Repeat className="w-4 h-4 text-foreground/75" />,
+                                                            },
                                                         ]}
                                                         value={type}
                                                         onChange={(val) => setType(val as GoalType)}
                                                     />
                                                 </div>
 
-                                                {(type === 'calendar' || type === 'checklist_calendar') && (
+                                                {(type === 'calendar' || type === 'checklist_calendar' || type === 'streak') && (
                                                     <div className="space-y-2 glass-card p-4 rounded-2xl">
                                                         <label className="block text-xs font-black uppercase tracking-widest text-muted-foreground/60">
-                                                            {lt(language, "Duración (Días)", "Duration (Days)")}
+                                                            {type === 'streak'
+                                                                ? lt(language, "Días consecutivos objetivo", "Target consecutive days")
+                                                                : lt(language, "Duración (Días)", "Duration (Days)")}
                                                         </label>
                                                         <input
                                                             type="number"
@@ -281,13 +367,102 @@ export default function GoalsPage() {
                                                             max="365"
                                                             value={totalDays}
                                                             onChange={(e) => setTotalDays(e.target.value)}
-                                                            placeholder="30"
+                                                            placeholder={type === 'streak' ? "21" : "30"}
                                                             className="w-full px-4 py-3 bg-white/5 border border-white/10 rounded-xl focus:outline-none focus:ring-2 focus:ring-primary/50 text-sm"
                                                         />
                                                     </div>
                                                 )}
 
-                                                {type !== 'calendar' && type !== 'checklist_calendar' && (
+                                                {type === 'time' && (
+                                                    <div className="space-y-2 glass-card p-4 rounded-2xl">
+                                                        <label className="block text-xs font-black uppercase tracking-widest text-muted-foreground/60">
+                                                            {lt(language, "Horas objetivo", "Target hours")}
+                                                        </label>
+                                                        <input
+                                                            type="number"
+                                                            min="0.5"
+                                                            step="0.5"
+                                                            value={targetHours}
+                                                            onChange={(e) => setTargetHours(e.target.value)}
+                                                            placeholder="20"
+                                                            className="w-full px-4 py-3 bg-white/5 border border-white/10 rounded-xl focus:outline-none focus:ring-2 focus:ring-primary/50 text-sm"
+                                                        />
+                                                    </div>
+                                                )}
+
+                                                {type === 'limit' && (
+                                                    <div className="grid grid-cols-2 gap-3 glass-card p-4 rounded-2xl">
+                                                        <div className="space-y-1.5">
+                                                            <label className="block text-xs font-black uppercase tracking-widest text-muted-foreground/60">
+                                                                {lt(language, "Límite máximo", "Maximum cap")}
+                                                            </label>
+                                                            <input
+                                                                type="number"
+                                                                min="1"
+                                                                step="any"
+                                                                value={limitMax}
+                                                                onChange={(e) => setLimitMax(e.target.value)}
+                                                                placeholder="150"
+                                                                className="w-full px-3 py-2.5 bg-white/5 border border-white/10 rounded-xl focus:outline-none focus:ring-2 focus:ring-primary/50 text-sm"
+                                                            />
+                                                        </div>
+                                                        <div className="space-y-1.5">
+                                                            <label className="block text-xs font-black uppercase tracking-widest text-muted-foreground/60">
+                                                                {lt(language, "Unidad", "Unit")}
+                                                            </label>
+                                                            <input
+                                                                type="text"
+                                                                value={limitUnit}
+                                                                onChange={(e) => setLimitUnit(e.target.value)}
+                                                                placeholder={currency}
+                                                                className="w-full px-3 py-2.5 bg-white/5 border border-white/10 rounded-xl focus:outline-none focus:ring-2 focus:ring-primary/50 text-sm"
+                                                            />
+                                                        </div>
+                                                    </div>
+                                                )}
+
+                                                {type === 'habit_linked' && (
+                                                    <div className="space-y-3 glass-card p-4 rounded-2xl">
+                                                        <div>
+                                                            <label className="block text-xs font-black uppercase tracking-widest text-muted-foreground/60 mb-1.5">
+                                                                {lt(language, "Total de completados objetivo", "Target completions")}
+                                                            </label>
+                                                            <input
+                                                                type="number"
+                                                                min="1"
+                                                                value={habitTarget}
+                                                                onChange={(e) => setHabitTarget(e.target.value)}
+                                                                placeholder="30"
+                                                                className="w-full px-3 py-2.5 bg-white/5 border border-white/10 rounded-xl focus:outline-none focus:ring-2 focus:ring-primary/50 text-sm"
+                                                            />
+                                                        </div>
+                                                        <div>
+                                                            <label className="block text-xs font-black uppercase tracking-widest text-muted-foreground/60 mb-1.5">
+                                                                {lt(language, "Vincular hábitos", "Link habits")}
+                                                            </label>
+                                                            <div className="max-h-36 overflow-y-auto space-y-1.5 pr-1">
+                                                                {(tasks || []).length === 0 ? (
+                                                                    <p className="text-xs text-muted-foreground italic">{lt(language, "No tienes hábitos creados todavía.", "No habits created yet.")}</p>
+                                                                ) : (tasks || []).map((tk) => {
+                                                                    const checked = selectedHabitIds.includes(tk.id)
+                                                                    return (
+                                                                        <label key={tk.id} className="flex items-center gap-2.5 px-3 py-2 rounded-xl glass-field cursor-pointer text-sm">
+                                                                            <input
+                                                                                type="checkbox"
+                                                                                checked={checked}
+                                                                                onChange={() => setSelectedHabitIds(prev => checked ? prev.filter(id => id !== tk.id) : [...prev, tk.id])}
+                                                                                className="accent-primary"
+                                                                            />
+                                                                            <span className="truncate">{tk.title}</span>
+                                                                        </label>
+                                                                    )
+                                                                })}
+                                                            </div>
+                                                        </div>
+                                                    </div>
+                                                )}
+
+                                                {!['calendar', 'checklist_calendar', 'streak', 'time', 'limit', 'habit_linked'].includes(type) && (
                                                     <div className="flex items-center gap-3 glass-card p-4 rounded-2xl">
                                                         <input
                                                             type="checkbox"
@@ -302,7 +477,7 @@ export default function GoalsPage() {
                                                     </div>
                                                 )}
 
-                                                {type !== 'calendar' && type !== 'checklist_calendar' && hasBudget && (
+                                                {!['calendar', 'checklist_calendar', 'streak', 'time', 'limit', 'habit_linked'].includes(type) && hasBudget && (
                                                     <div className="space-y-4 glass-card p-4 rounded-2xl motion-list-enter">
                                                         <div>
                                                             <label className="block text-xs font-black uppercase tracking-widest text-muted-foreground/60 mb-2">
@@ -359,25 +534,38 @@ export default function GoalsPage() {
                                                     </div>
                                                 )}
 
-                                                {(type === 'checklist' || type === 'checklist_calendar') && (
+                                                {(type === 'checklist' || type === 'checklist_calendar' || type === 'milestone' || type === 'collection') && (
                                                     <div className="space-y-3 glass-card p-4 rounded-2xl">
-                                                        <label className="block text-xs font-black uppercase tracking-widest text-muted-foreground/60 text-left">{t.stepsToComplete || "Pasos para completar"}</label>
+                                                        <label className="block text-xs font-black uppercase tracking-widest text-muted-foreground/60 text-left">
+                                                            {type === 'milestone'
+                                                                ? lt(language, "Etapas / Hitos", "Milestones / Phases")
+                                                                : type === 'collection'
+                                                                    ? lt(language, "Elementos de la colección", "Collection items")
+                                                                    : (t.stepsToComplete || "Pasos para completar")}
+                                                        </label>
 
                                                         {/* List of current temp objectives */}
                                                         {objectives.length > 0 && (
                                                             <div className="space-y-2 max-h-40 overflow-y-auto custom-scrollbar pr-1">
                                                                 {objectives.map((obj, index) => (
                                                                     <div key={index} className="flex items-center justify-between glass-field px-3 py-2 rounded-xl">
-                                                                        <div className="flex items-center gap-3">
+                                                                        <div className="flex items-center gap-3 min-w-0">
                                                                             {obj.image && (
                                                                                 <LocalImage src={obj.image} alt="" className="w-8 h-8 rounded object-cover border border-white/10 shrink-0" />
                                                                             )}
-                                                                            <span className="text-sm opacity-90 text-left">{obj.title}</span>
+                                                                            <div className="min-w-0 text-left">
+                                                                                <span className="text-sm opacity-90 block truncate">{obj.title}</span>
+                                                                                {(obj.dueDate || obj.target) && (
+                                                                                    <span className="text-[11px] text-muted-foreground">
+                                                                                        {obj.dueDate ? obj.dueDate : `${obj.target} ${lt(language, "unidades", "units")}`}
+                                                                                    </span>
+                                                                                )}
+                                                                            </div>
                                                                         </div>
                                                                         <button
                                                                             type="button"
                                                                             onClick={() => handleRemoveObjective(index)}
-                                                                            className="text-muted-foreground hover:text-red-400 p-1 rounded-full transition-colors"
+                                                                            className="text-muted-foreground hover:text-red-400 p-1 rounded-full transition-colors shrink-0"
                                                                         >
                                                                             <X className="w-4 h-4" />
                                                                         </button>
@@ -401,7 +589,7 @@ export default function GoalsPage() {
                                                         )}
 
                                                         {/* Input to add a new objective */}
-                                                        <div className="flex items-center gap-2">
+                                                        <div className="flex flex-wrap items-center gap-2">
                                                             <input
                                                                 type="text"
                                                                 value={newObjectiveTitle}
@@ -412,9 +600,35 @@ export default function GoalsPage() {
                                                                         handleAddObjective();
                                                                     }
                                                                 }}
-                                                                placeholder={t.addStepPlaceholder || "Agrega un paso..."}
-                                                                className="flex-1 glass-field rounded-xl px-3 py-2 text-sm focus:outline-none focus:border-primary/50 transition-colors"
+                                                                placeholder={
+                                                                    type === 'milestone'
+                                                                        ? lt(language, "Nombre de la etapa...", "Phase name...")
+                                                                        : type === 'collection'
+                                                                            ? lt(language, "Ej: Libro o curso...", "e.g. Book or course...")
+                                                                            : (t.addStepPlaceholder || "Agrega un paso...")
+                                                                }
+                                                                className="flex-1 min-w-[140px] glass-field rounded-xl px-3 py-2 text-sm focus:outline-none focus:border-primary/50 transition-colors"
                                                             />
+
+                                                            {type === 'milestone' && (
+                                                                <input
+                                                                    type="date"
+                                                                    value={newObjectiveDueDate}
+                                                                    onChange={(e) => setNewObjectiveDueDate(e.target.value)}
+                                                                    className="glass-field rounded-xl px-2.5 py-2 text-xs focus:outline-none"
+                                                                />
+                                                            )}
+
+                                                            {type === 'collection' && (
+                                                                <input
+                                                                    type="number"
+                                                                    min="1"
+                                                                    value={newObjectiveTarget}
+                                                                    onChange={(e) => setNewObjectiveTarget(e.target.value)}
+                                                                    placeholder={lt(language, "Págs/Cap", "Pages")}
+                                                                    className="w-24 glass-field rounded-xl px-2.5 py-2 text-xs focus:outline-none"
+                                                                />
+                                                            )}
 
                                                             {/* Camera upload button */}
                                                             <label className="p-2 bg-primary/10 text-primary rounded-xl hover:bg-primary/20 cursor-pointer transition-all shrink-0">

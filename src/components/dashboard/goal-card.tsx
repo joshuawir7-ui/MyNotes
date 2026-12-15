@@ -2,9 +2,9 @@
 import { getLocalImageSrc } from "@/lib/image-utils"
 import { LocalImage } from "@/components/ui/local-image"
 
-import { Goal, GoalObjective, useStore, computeNetBalance, computeGoalProgress, getLocalDateString } from "@/lib/store"
+import { Goal, GoalObjective, useStore, computeNetBalance, computeGoalProgress, computeStreakStats, getLocalDateString } from "@/lib/store"
 import { motion, AnimatePresence } from "framer-motion"
-import { Trash2, Camera, Target, Plus, Check, X, FileText, Pin, RotateCcw, Pencil, ChevronDown, MoreVertical, Share2, Lock, Calendar } from "lucide-react"
+import { Trash2, Camera, Target, Plus, Check, X, FileText, Pin, RotateCcw, Pencil, ChevronDown, MoreVertical, Share2, Lock, Calendar, Clock, Flame, Flag, ShieldAlert, BookOpen, Repeat } from "lucide-react"
 import { shareGoalAsFile } from "@/lib/share-package"
 import { shareGoalToWhatsApp } from "@/lib/whatsapp-share"
 import { WhatsAppIcon } from "@/components/ui/whatsapp-icon"
@@ -25,6 +25,8 @@ export const GoalCard = memo(function GoalCard({ goal }: { goal: Goal }) {
     const addGoalPhoto = useStore(state => state.addGoalPhoto)
     const rawTransactions = useStore(useShallow(state => state.transactions ?? []))
     const transactions = Array.isArray(rawTransactions) ? rawTransactions : []
+    const rawTasks = useStore(useShallow(state => state.tasks ?? []))
+    const tasks = Array.isArray(rawTasks) ? rawTasks : []
     const language = useStore(state => state.language)
     const currency = useStore(state => state.currency) || (language === 'zh' ? '¥' : '$')
     const appColor = useStore(state => state.appColor ?? 'black')
@@ -44,21 +46,37 @@ export const GoalCard = memo(function GoalCard({ goal }: { goal: Goal }) {
         setLocalProgress(goal.progress)
     }, [goal.progress])
 
+    const linkedHabitCompletions = useMemo(() => {
+        if (goal.type !== 'habit_linked') return 0
+        const ids = new Set(goal.linkedHabitIds || [])
+        if (ids.size === 0) return 0
+        const createdIso = (goal.createdAt || '').slice(0, 10)
+        return tasks.reduce((sum, tk) => {
+            if (!ids.has(tk.id)) return sum
+            const dates = Array.isArray(tk.completedDates) ? tk.completedDates : []
+            const relevant = createdIso ? dates.filter(d => d >= createdIso).length : dates.length
+            return sum + relevant + (relevant === 0 && tk.completed ? 1 : 0)
+        }, 0)
+    }, [goal.type, goal.linkedHabitIds, goal.createdAt, tasks])
+
     const effectiveProgress = useMemo(() => computeGoalProgress({
         type: goal.type,
         objectives: goal.objectives,
         targetValue: goal.targetValue,
         currentValue: effectiveMoney,
         manualProgress: localProgress,
-    }), [goal.type, goal.objectives, goal.targetValue, effectiveMoney, localProgress])
+        completedDates: goal.completedDates,
+        totalDays: goal.totalDays,
+        linkedHabitCompletions,
+    }), [goal.type, goal.objectives, goal.targetValue, effectiveMoney, localProgress, goal.completedDates, goal.totalDays, linkedHabitCompletions])
 
     const prevProgressRef = useRef<number>(effectiveProgress)
     useEffect(() => {
-        if (prevProgressRef.current < 100 && effectiveProgress >= 100) {
+        if (goal.type !== 'limit' && prevProgressRef.current < 100 && effectiveProgress >= 100) {
             setShowCongratsModal(true)
         }
         prevProgressRef.current = effectiveProgress
-    }, [effectiveProgress])
+    }, [effectiveProgress, goal.type])
 
     const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
         const file = e.target.files?.[0]
@@ -555,7 +573,16 @@ export const GoalCard = memo(function GoalCard({ goal }: { goal: Goal }) {
             {(() => {
                 const hasChecklist = goal.type === 'checklist' || goal.type === 'checklist_calendar'
                 const isCalendarGoal = goal.type === 'calendar' || goal.type === 'checklist_calendar' || Boolean(goal.unit && /d[ií]as|days|天/i.test(goal.unit))
-                const hasBudgetSection = !isCalendarGoal && goal.targetValue !== undefined && goal.targetValue > 0
+                const isTimeGoal = goal.type === 'time'
+                const isStreakGoal = goal.type === 'streak'
+                const isMilestoneGoal = goal.type === 'milestone'
+                const isLimitGoal = goal.type === 'limit'
+                const isCollectionGoal = goal.type === 'collection'
+                const isHabitLinkedGoal = goal.type === 'habit_linked'
+                const isSpecializedGoal = isTimeGoal || isStreakGoal || isMilestoneGoal || isLimitGoal || isCollectionGoal || isHabitLinkedGoal
+                const hasBudgetSection = !isCalendarGoal && !isSpecializedGoal && goal.targetValue !== undefined && goal.targetValue > 0
+                const limitRatio = isLimitGoal ? ((goal.currentValue || 0) / Math.max(1, goal.targetValue || 1)) : 0
+                const limitBarColor = limitRatio > 1 ? 'bg-rose-500' : limitRatio > 0.7 ? 'bg-amber-500' : 'bg-emerald-500'
                 const landscapeRowsClass = hasChecklist
                     ? ((hasBudgetSection || isCalendarGoal) ? "sm:landscape:grid-rows-[auto_1fr_auto]" : "sm:landscape:grid-rows-[auto_1fr]")
                     : ((hasBudgetSection || isCalendarGoal) ? "sm:landscape:grid-rows-[auto_1fr]" : "")
@@ -565,18 +592,24 @@ export const GoalCard = memo(function GoalCard({ goal }: { goal: Goal }) {
                         {/* Progress Tracking (Top-Left in landscape, 1st in portrait) */}
                         <div className="space-y-4 sm:landscape:col-start-1 sm:landscape:row-start-1">
                             <div className="flex justify-between items-center text-sm">
-                                <span className="font-medium">{pick(language, { es: 'Progreso', en: 'Progress', zh: '进度' })}</span>
-                                <span className="text-primary font-bold">{effectiveProgress}%</span>
+                                <span className="font-medium">
+                                    {isLimitGoal
+                                        ? lt(language, 'Uso del límite', 'Limit usage')
+                                        : pick(language, { es: 'Progreso', en: 'Progress', zh: '进度' })}
+                                </span>
+                                <span className={`font-bold ${isLimitGoal ? (limitRatio > 1 ? 'text-rose-500' : limitRatio > 0.7 ? 'text-amber-500' : 'text-emerald-500') : 'text-primary'}`}>
+                                    {isLimitGoal ? `${Math.round(limitRatio * 100)}%` : `${effectiveProgress}%`}
+                                </span>
                             </div>
                             <div className="h-3 bg-black/10 dark:bg-white/10 rounded-full overflow-hidden">
                                 <div
-                                    style={{ transform: `scaleX(${Math.max(0, Math.min(100, effectiveProgress)) / 100})` }}
-                                    className={`h-full w-full origin-left transition-transform duration-300 ease-out ${appColor === 'black' ? 'bg-black dark:bg-white' : 'bg-gradient-to-r from-primary to-purple-500 neon-glow'}`}
+                                    style={{ transform: `scaleX(${Math.max(0, Math.min(100, isLimitGoal ? Math.round(limitRatio * 100) : effectiveProgress)) / 100})` }}
+                                    className={`h-full w-full origin-left transition-transform duration-300 ease-out ${isLimitGoal ? limitBarColor : (appColor === 'black' ? 'bg-black dark:bg-white' : 'bg-gradient-to-r from-primary to-purple-500 neon-glow')}`}
                                 />
                             </div>
 
-                            {/* Manual slider (only when not checklist and no budget) */}
-                            {goal.type !== 'checklist' && !hasBudgetSection && !isCalendarGoal && (
+                            {/* Manual slider (only when general manual goal) */}
+                            {goal.type !== 'checklist' && !hasBudgetSection && !isCalendarGoal && !isSpecializedGoal && (
                                 <input
                                     type="range"
                                     min="0"
@@ -723,6 +756,294 @@ export const GoalCard = memo(function GoalCard({ goal }: { goal: Goal }) {
                                                 </div>
                                             </button>
                                         ))}
+                                    </div>
+                                </div>
+                            )
+                        })()}
+
+                        {/* Time Goal (Accumulated Hours/Minutes) */}
+                        {isTimeGoal && (() => {
+                            const curMin = Math.max(0, Math.round(goal.currentValue || 0))
+                            const tgtMin = Math.max(1, Math.round(goal.targetValue || 1200))
+                            const fmt = (m: number) => {
+                                const h = Math.floor(m / 60)
+                                const rem = m % 60
+                                return rem > 0 ? `${h}h ${rem}m` : `${h}h`
+                            }
+                            const addMinutes = (delta: number) => {
+                                const nextVal = Math.max(0, curMin + delta)
+                                const nextProg = Math.min(100, Math.round((nextVal / tgtMin) * 100))
+                                updateGoal(goal.id, { currentValue: nextVal, progress: nextProg })
+                            }
+                            return (
+                                <div className="space-y-3 bg-black/[0.02] dark:bg-white/[0.03] border border-black/10 dark:border-white/10 rounded-2xl p-4 sm:landscape:col-start-1">
+                                    <div className="flex items-center justify-between">
+                                        <span className="text-xs font-black uppercase tracking-widest text-muted-foreground/70 flex items-center gap-1.5">
+                                            <Clock className="w-3.5 h-3.5" />
+                                            {lt(language, "Tiempo acumulado", "Time logged")}
+                                        </span>
+                                        <span className="text-sm font-bold font-mono">{fmt(curMin)} / {fmt(tgtMin)}</span>
+                                    </div>
+                                    <div className="flex flex-wrap gap-2">
+                                        {[15, 30, 60].map((m) => (
+                                            <button
+                                                key={m}
+                                                type="button"
+                                                onClick={() => addMinutes(m)}
+                                                className="px-3 py-1.5 rounded-xl bg-primary/10 hover:bg-primary/20 text-primary text-xs font-bold transition-all active:scale-95 cursor-pointer"
+                                            >
+                                                +{m === 60 ? '1 h' : `${m} min`}
+                                            </button>
+                                        ))}
+                                        <button
+                                            type="button"
+                                            onClick={() => addMinutes(-15)}
+                                            disabled={curMin === 0}
+                                            className="px-3 py-1.5 rounded-xl bg-black/5 dark:bg-white/5 hover:bg-black/10 dark:hover:bg-white/10 text-muted-foreground text-xs font-bold transition-all active:scale-95 disabled:opacity-40 cursor-pointer ml-auto"
+                                        >
+                                            -15 min
+                                        </button>
+                                    </div>
+                                </div>
+                            )
+                        })()}
+
+                        {/* Streak Goal (Consecutive Days) */}
+                        {isStreakGoal && (() => {
+                            const todayStr = getLocalDateString()
+                            const completedSet = new Set(Array.isArray(goal.completedDates) ? goal.completedDates : [])
+                            const isTodayDone = completedSet.has(todayStr)
+                            const targetStreak = Math.max(1, goal.totalDays || goal.targetValue || 21)
+                            const { current, best } = computeStreakStats(goal.completedDates, todayStr)
+                            const toggleStreakToday = () => {
+                                const nextDates = isTodayDone
+                                    ? Array.from(completedSet).filter(d => d !== todayStr)
+                                    : [...Array.from(completedSet), todayStr]
+                                const stats = computeStreakStats(nextDates, todayStr)
+                                updateGoal(goal.id, {
+                                    completedDates: nextDates,
+                                    progress: Math.min(100, Math.round((stats.current / targetStreak) * 100)),
+                                })
+                                showToast(
+                                    isTodayDone ? lt(language, "Racha de hoy desmarcada", "Today unmarked") : lt(language, "¡Día sumado a tu racha!", "Day added to streak!"),
+                                    isTodayDone ? "info" : "success"
+                                )
+                            }
+                            return (
+                                <div className="space-y-3 bg-black/[0.02] dark:bg-white/[0.03] border border-black/10 dark:border-white/10 rounded-2xl p-4 sm:landscape:col-start-1">
+                                    <div className="flex items-center justify-between gap-2">
+                                        <div className="flex items-center gap-2">
+                                            <Flame className={`w-4 h-4 ${current > 0 ? 'text-amber-500' : 'text-muted-foreground'}`} />
+                                            <span className="text-sm font-bold">
+                                                {current} / {targetStreak} {lt(language, "días seguidos", "day streak")}
+                                            </span>
+                                        </div>
+                                        <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-black/5 dark:bg-white/10 text-muted-foreground">
+                                            {lt(language, "Récord", "Best")}: {best}d
+                                        </span>
+                                    </div>
+                                    <button
+                                        type="button"
+                                        onClick={toggleStreakToday}
+                                        className={`w-full py-2 rounded-xl text-xs font-bold transition-all active:scale-[0.98] cursor-pointer ${
+                                            isTodayDone
+                                                ? "bg-emerald-500/15 text-emerald-600 dark:text-emerald-300 border border-emerald-500/30"
+                                                : "bg-primary/15 hover:bg-primary/25 text-primary border border-primary/25"
+                                        }`}
+                                    >
+                                        {isTodayDone
+                                            ? lt(language, "✓ Hoy completado (toca para desmarcar)", "✓ Completed today (tap to undo)")
+                                            : lt(language, "Marcar día de hoy", "Check in today")}
+                                    </button>
+                                </div>
+                            )
+                        })()}
+
+                        {/* Limit / Cap Goal (Stay under X) */}
+                        {isLimitGoal && (() => {
+                            const cur = Number(goal.currentValue || 0)
+                            const max = Math.max(1, Number(goal.targetValue || 150))
+                            const unitStr = goal.unit || currency
+                            const exceeded = cur > max
+                            const near = !exceeded && cur / max > 0.7
+                            const adjustLimit = (delta: number) => {
+                                const next = Math.max(0, Number((cur + delta).toFixed(2)))
+                                updateGoal(goal.id, { currentValue: next })
+                            }
+                            return (
+                                <div className="space-y-3 bg-black/[0.02] dark:bg-white/[0.03] border border-black/10 dark:border-white/10 rounded-2xl p-4 sm:landscape:col-start-1">
+                                    <div className="flex items-center justify-between gap-2">
+                                        <span className="text-xs font-black uppercase tracking-widest text-muted-foreground/70 flex items-center gap-1.5">
+                                            <ShieldAlert className="w-3.5 h-3.5" />
+                                            {exceeded
+                                                ? lt(language, "Límite superado", "Over limit")
+                                                : near
+                                                    ? lt(language, "Cerca del límite", "Near limit")
+                                                    : lt(language, "Dentro del límite", "Within limit")}
+                                        </span>
+                                        <span className={`text-sm font-bold font-mono ${exceeded ? 'text-rose-500' : near ? 'text-amber-500' : 'text-emerald-500'}`}>
+                                            {cur} / {max} {unitStr}
+                                        </span>
+                                    </div>
+                                    <div className="flex flex-wrap gap-2">
+                                        {[1, 5, 10].map((v) => (
+                                            <button
+                                                key={v}
+                                                type="button"
+                                                onClick={() => adjustLimit(v)}
+                                                className="px-3 py-1.5 rounded-xl bg-black/5 dark:bg-white/10 hover:bg-black/10 dark:hover:bg-white/15 text-xs font-bold transition-all active:scale-95 cursor-pointer"
+                                            >
+                                                +{v}
+                                            </button>
+                                        ))}
+                                        <button
+                                            type="button"
+                                            onClick={() => adjustLimit(-1)}
+                                            disabled={cur <= 0}
+                                            className="px-3 py-1.5 rounded-xl bg-black/5 dark:bg-white/5 text-muted-foreground text-xs font-bold transition-all active:scale-95 disabled:opacity-40 cursor-pointer ml-auto"
+                                        >
+                                            -1
+                                        </button>
+                                    </div>
+                                </div>
+                            )
+                        })()}
+
+                        {/* Habit-Linked Goal (Auto-synced with Habits) */}
+                        {isHabitLinkedGoal && (() => {
+                            const linkedIds = goal.linkedHabitIds || []
+                            const linkedTasks = tasks.filter(tk => linkedIds.includes(tk.id))
+                            const targetTotal = Math.max(1, goal.targetValue || 30)
+                            return (
+                                <div className="space-y-2.5 bg-black/[0.02] dark:bg-white/[0.03] border border-black/10 dark:border-white/10 rounded-2xl p-4 sm:landscape:col-start-1">
+                                    <div className="flex items-center justify-between">
+                                        <span className="text-xs font-black uppercase tracking-widest text-muted-foreground/70 flex items-center gap-1.5">
+                                            <Repeat className="w-3.5 h-3.5" />
+                                            {lt(language, "Hábitos vinculados", "Linked habits")}
+                                        </span>
+                                        <span className="text-sm font-bold font-mono">{linkedHabitCompletions} / {targetTotal}</span>
+                                    </div>
+                                    <div className="flex flex-wrap gap-1.5">
+                                        {linkedTasks.length === 0 ? (
+                                            <span className="text-xs text-muted-foreground italic">{lt(language, "Sin hábitos vinculados", "No habits linked")}</span>
+                                        ) : linkedTasks.map(tk => (
+                                            <span key={tk.id} className="text-xs px-2.5 py-1 rounded-full bg-primary/10 text-primary font-medium">
+                                                {tk.title}
+                                            </span>
+                                        ))}
+                                    </div>
+                                </div>
+                            )
+                        })()}
+
+                        {/* Milestone Timeline Goal */}
+                        {isMilestoneGoal && (() => {
+                            const items = goal.objectives || []
+                            const toggleMilestone = (objId: string) => {
+                                const next = items.map(o => o.id === objId ? { ...o, completed: !o.completed } : o)
+                                const nextProg = computeGoalProgress({ type: 'milestone', objectives: next })
+                                updateGoal(goal.id, { objectives: next, progress: nextProg })
+                            }
+                            return (
+                                <div className="space-y-3 bg-black/[0.02] dark:bg-white/[0.03] border border-black/10 dark:border-white/10 rounded-2xl p-4 sm:landscape:col-start-1">
+                                    <span className="text-xs font-black uppercase tracking-widest text-muted-foreground/70 flex items-center gap-1.5">
+                                        <Flag className="w-3.5 h-3.5" />
+                                        {lt(language, "Etapas", "Milestones")}
+                                    </span>
+                                    <div className="relative pl-5 space-y-3 before:content-[''] before:absolute before:left-[9px] before:top-2 before:bottom-2 before:w-[2px] before:bg-black/10 dark:before:bg-white/15">
+                                        {items.map((obj, idx) => (
+                                            <button
+                                                key={obj.id}
+                                                type="button"
+                                                onClick={() => toggleMilestone(obj.id)}
+                                                className="relative w-full text-left flex items-center justify-between gap-2 group cursor-pointer"
+                                            >
+                                                <span className={`absolute -left-5 w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-bold border transition-colors ${
+                                                    obj.completed
+                                                        ? "bg-emerald-500 border-emerald-500 text-white"
+                                                        : "bg-background border-black/25 dark:border-white/30 text-muted-foreground"
+                                                }`}>
+                                                    {obj.completed ? <Check className="w-3 h-3 stroke-[3]" /> : idx + 1}
+                                                </span>
+                                                <span className={`text-sm font-medium transition-opacity ${obj.completed ? 'line-through opacity-50' : ''}`}>
+                                                    {obj.title}
+                                                </span>
+                                                {obj.dueDate && (
+                                                    <span className="text-[11px] text-muted-foreground shrink-0">{obj.dueDate}</span>
+                                                )}
+                                            </button>
+                                        ))}
+                                    </div>
+                                </div>
+                            )
+                        })()}
+
+                        {/* Collection Goal (Books, Courses, etc.) */}
+                        {isCollectionGoal && (() => {
+                            const items = goal.objectives || []
+                            const updateItem = (objId: string, updater: (o: GoalObjective) => GoalObjective) => {
+                                const next = items.map(o => o.id === objId ? updater(o) : o)
+                                const nextProg = computeGoalProgress({ type: 'collection', objectives: next })
+                                updateGoal(goal.id, { objectives: next, progress: nextProg })
+                            }
+                            return (
+                                <div className="space-y-2.5 bg-black/[0.02] dark:bg-white/[0.03] border border-black/10 dark:border-white/10 rounded-2xl p-4 sm:landscape:col-start-1">
+                                    <span className="text-xs font-black uppercase tracking-widest text-muted-foreground/70 flex items-center gap-1.5">
+                                        <BookOpen className="w-3.5 h-3.5" />
+                                        {lt(language, "Colección", "Collection")} ({items.filter(i => i.completed).length}/{items.length})
+                                    </span>
+                                    <div className="space-y-2">
+                                        {items.map((obj) => {
+                                            const hasTarget = Boolean(obj.target && obj.target > 0)
+                                            const cur = obj.current || 0
+                                            const tgt = obj.target || 1
+                                            return (
+                                                <div key={obj.id} className="p-2.5 rounded-xl bg-black/[0.03] dark:bg-white/[0.04] border border-black/10 dark:border-white/10 space-y-1.5">
+                                                    <div className="flex items-center justify-between gap-2">
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => updateItem(obj.id, (o) => ({ ...o, completed: !o.completed, current: !o.completed && o.target ? o.target : o.current }))}
+                                                            className="flex items-center gap-2 text-left min-w-0 cursor-pointer"
+                                                        >
+                                                            <span className={`w-4 h-4 rounded flex items-center justify-center border shrink-0 ${obj.completed ? 'bg-emerald-500 border-emerald-500 text-white' : 'border-black/25 dark:border-white/30'}`}>
+                                                                {obj.completed && <Check className="w-3 h-3 stroke-[3]" />}
+                                                            </span>
+                                                            <span className={`text-sm font-medium truncate ${obj.completed ? 'line-through opacity-55' : ''}`}>{obj.title}</span>
+                                                        </button>
+                                                        {hasTarget && (
+                                                            <span className="text-[11px] font-mono text-muted-foreground shrink-0">{cur}/{tgt}</span>
+                                                        )}
+                                                    </div>
+                                                    {hasTarget && (
+                                                        <div className="flex items-center gap-1.5 pl-6">
+                                                            {[1, 10].map(step => (
+                                                                <button
+                                                                    key={step}
+                                                                    type="button"
+                                                                    onClick={() => updateItem(obj.id, (o) => {
+                                                                        const nextCur = Math.min(tgt, (o.current || 0) + step)
+                                                                        return { ...o, current: nextCur, completed: nextCur >= tgt }
+                                                                    })}
+                                                                    className="px-2 py-0.5 rounded-lg bg-primary/10 hover:bg-primary/20 text-primary text-[11px] font-bold cursor-pointer"
+                                                                >
+                                                                    +{step}
+                                                                </button>
+                                                            ))}
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => updateItem(obj.id, (o) => {
+                                                                    const nextCur = Math.max(0, (o.current || 0) - 1)
+                                                                    return { ...o, current: nextCur, completed: nextCur >= tgt }
+                                                                })}
+                                                                className="px-2 py-0.5 rounded-lg bg-black/5 dark:bg-white/10 text-muted-foreground text-[11px] font-bold cursor-pointer"
+                                                            >
+                                                                -1
+                                                            </button>
+                                                        </div>
+                                                    )}
+                                                </div>
+                                            )
+                                        })}
                                     </div>
                                 </div>
                             )
