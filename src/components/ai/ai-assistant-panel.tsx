@@ -259,6 +259,21 @@ export function AiAssistantPanel() {
     const chatTextareaRef = useRef<HTMLTextAreaElement>(null)
     const [composerHeight, setComposerHeight] = useState(40)
     const [composerOverflow, setComposerOverflow] = useState(false)
+    const [chatOpenCount, setChatOpenCount] = useState(0)
+    const [showComposerIconGifs, setShowComposerIconGifs] = useState(false)
+
+    useEffect(() => {
+        if (!isOpen) {
+            setShowComposerIconGifs(false)
+            return
+        }
+        setChatOpenCount((c) => c + 1)
+        setShowComposerIconGifs(true)
+        const t = setTimeout(() => {
+            setShowComposerIconGifs(false)
+        }, 2900)
+        return () => clearTimeout(t)
+    }, [isOpen])
 
     useEffect(() => {
         const el = chatTextareaRef.current
@@ -1019,7 +1034,26 @@ export function AiAssistantPanel() {
                                 title={lt(language, "Adjuntar documento o audio", "Attach document or audio")}
                                 aria-label={lt(language, "Adjuntar documento o audio", "Attach document or audio")}
                             >
-                                <FileText className="w-[19px] h-[19px]" strokeWidth={1.8} />
+                                <span className="relative w-[19px] h-[19px] flex items-center justify-center overflow-visible">
+                                    {showComposerIconGifs ? (
+                                        <>
+                                            <img
+                                                key={`file-gif-l-${chatOpenCount}`}
+                                                src={`/images/ai-gifs/chat-file-light.gif?v=${chatOpenCount}`}
+                                                alt=""
+                                                className="w-[26px] h-[26px] max-w-none object-contain pointer-events-none select-none dark:hidden mix-blend-multiply"
+                                            />
+                                            <img
+                                                key={`file-gif-d-${chatOpenCount}`}
+                                                src={`/images/ai-gifs/chat-file-dark.gif?v=${chatOpenCount}`}
+                                                alt=""
+                                                className="w-[26px] h-[26px] max-w-none object-contain pointer-events-none select-none hidden dark:block mix-blend-screen"
+                                            />
+                                        </>
+                                    ) : (
+                                        <FileText className="w-[19px] h-[19px]" strokeWidth={1.8} />
+                                    )}
+                                </span>
                             </button>
                             <button
                                 type="button"
@@ -1028,7 +1062,26 @@ export function AiAssistantPanel() {
                                 title={lt(language, "Seleccionar imágenes", "Select images")}
                                 aria-label={lt(language, "Seleccionar imágenes", "Select images")}
                             >
-                                <Images className="w-[19px] h-[19px]" strokeWidth={1.8} />
+                                <span className="relative w-[19px] h-[19px] flex items-center justify-center overflow-visible">
+                                    {showComposerIconGifs ? (
+                                        <>
+                                            <img
+                                                key={`img-gif-l-${chatOpenCount}`}
+                                                src={`/images/ai-gifs/chat-images-light.gif?v=${chatOpenCount}`}
+                                                alt=""
+                                                className="w-[26px] h-[26px] max-w-none object-contain pointer-events-none select-none dark:hidden mix-blend-multiply"
+                                            />
+                                            <img
+                                                key={`img-gif-d-${chatOpenCount}`}
+                                                src={`/images/ai-gifs/chat-images-dark.gif?v=${chatOpenCount}`}
+                                                alt=""
+                                                className="w-[26px] h-[26px] max-w-none object-contain pointer-events-none select-none hidden dark:block mix-blend-screen"
+                                            />
+                                        </>
+                                    ) : (
+                                        <Images className="w-[19px] h-[19px]" strokeWidth={1.8} />
+                                    )}
+                                </span>
                             </button>
 
                             <motion.div
