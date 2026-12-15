@@ -1041,13 +1041,13 @@ export function AiAssistantPanel() {
                                                 key={`file-gif-l-${chatOpenCount}`}
                                                 src={`/images/ai-gifs/chat-file-light.gif?v=${chatOpenCount}`}
                                                 alt=""
-                                                className="w-[24px] h-[24px] max-w-none object-contain pointer-events-none select-none dark:hidden mix-blend-multiply"
+                                                className="w-[19px] h-[19px] object-contain pointer-events-none select-none dark:hidden"
                                             />
                                             <img
                                                 key={`file-gif-d-${chatOpenCount}`}
                                                 src={`/images/ai-gifs/chat-file-dark.gif?v=${chatOpenCount}`}
                                                 alt=""
-                                                className="w-[24px] h-[24px] max-w-none object-contain pointer-events-none select-none hidden dark:block mix-blend-screen"
+                                                className="w-[19px] h-[19px] object-contain pointer-events-none select-none hidden dark:block"
                                             />
                                         </>
                                     ) : (
@@ -1069,13 +1069,13 @@ export function AiAssistantPanel() {
                                                 key={`img-gif-l-${chatOpenCount}`}
                                                 src={`/images/ai-gifs/chat-images-light.gif?v=${chatOpenCount}`}
                                                 alt=""
-                                                className="w-[24px] h-[24px] max-w-none object-contain pointer-events-none select-none dark:hidden mix-blend-multiply"
+                                                className="w-[19px] h-[19px] object-contain pointer-events-none select-none dark:hidden"
                                             />
                                             <img
                                                 key={`img-gif-d-${chatOpenCount}`}
                                                 src={`/images/ai-gifs/chat-images-dark.gif?v=${chatOpenCount}`}
                                                 alt=""
-                                                className="w-[24px] h-[24px] max-w-none object-contain pointer-events-none select-none hidden dark:block mix-blend-screen"
+                                                className="w-[19px] h-[19px] object-contain pointer-events-none select-none hidden dark:block"
                                             />
                                         </>
                                     ) : (

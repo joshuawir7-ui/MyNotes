@@ -7,12 +7,12 @@ export default function Loading() {
         <img
           src="/images/ai-gifs/loading-n-light.gif"
           alt="MyNotes"
-          className="w-28 h-28 sm:w-32 sm:h-32 md:w-36 md:h-36 object-contain dark:hidden select-none mix-blend-multiply"
+          className="w-28 h-28 sm:w-32 sm:h-32 md:w-36 md:h-36 object-contain dark:hidden select-none"
         />
         <img
           src="/images/ai-gifs/loading-n-dark.gif"
           alt="MyNotes"
-          className="w-28 h-28 sm:w-32 sm:h-32 md:w-36 md:h-36 object-contain hidden dark:block select-none mix-blend-screen"
+          className="w-28 h-28 sm:w-32 sm:h-32 md:w-36 md:h-36 object-contain hidden dark:block select-none"
         />
       </div>
     </div>
