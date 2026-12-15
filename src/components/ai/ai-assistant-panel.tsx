@@ -6,7 +6,7 @@ import { useTheme } from "next-themes"
 import { motion, AnimatePresence } from "framer-motion"
 import { useStore } from "@/lib/store"
 import { lt } from "@/lib/i18n-inline"
-import { Sparkles, X, Settings2, Send, Trash2, CheckCircle2, Eye, EyeOff, Loader2, FileText, Images, RefreshCw, Mic, Database } from "lucide-react"
+import { Sparkles, X, Settings2, Send, Trash2, CheckCircle2, Eye, EyeOff, Loader2, FileText, Images, RefreshCw, Mic, Database, Wallet, Target, CalendarDays } from "lucide-react"
 import { getFileIcon } from "@/lib/file-icons"
 import { FloatingLiveDictationButton } from "@/components/notes/voice-note"
 import { captureChoreoSnapshot, playChoreographyFLIP } from "@/lib/ai-choreography"
@@ -302,8 +302,21 @@ export function AiAssistantPanel() {
         setMounted(true)
         setConfig(loadAIConfig())
         const onCfgChange = () => setConfig(loadAIConfig())
+        const onOpenPrivacyPreview = () => {
+            const cur = loadAIConfig()
+            const resetCfg: AIConfig = { ...cur, privacyAccepted: false, accessMode: undefined }
+            saveAIConfig(resetCfg)
+            setConfig(resetCfg)
+            setShowPartialSetup(false)
+            setShowSettings(false)
+            setIsOpen(true)
+        }
         window.addEventListener("mynotes:ai-config-changed", onCfgChange)
-        return () => window.removeEventListener("mynotes:ai-config-changed", onCfgChange)
+        window.addEventListener("openAiPrivacyOnboarding", onOpenPrivacyPreview)
+        return () => {
+            window.removeEventListener("mynotes:ai-config-changed", onCfgChange)
+            window.removeEventListener("openAiPrivacyOnboarding", onOpenPrivacyPreview)
+        }
     }, [])
 
     useEffect(() => {
@@ -876,19 +889,17 @@ export function AiAssistantPanel() {
                         {/* Privacy Onboarding Gate (Step 1: Data Notice, Step 2: Access Mode) */}
                         {!config.privacyAccepted ? (
                             <div className="flex-1 min-h-0 overflow-y-auto p-6 flex flex-col items-center justify-center text-center">
-                                <div className="w-12 h-12 rounded-2xl bg-zinc-100 dark:bg-zinc-800 flex items-center justify-center mb-3 text-zinc-900 dark:text-white">
-                                    <Database className="w-6 h-6" strokeWidth={1.8} />
-                                </div>
+                                <Database className="w-14 h-14 text-zinc-900 dark:text-white mb-2" strokeWidth={1.6} />
                                 <h3
-                                    className="text-2xl text-zinc-900 dark:text-white mb-3 select-none"
-                                    style={{ fontFamily: "var(--font-dancing), 'Dancing Script', cursive" }}
+                                    className="font-dancing text-[28px] leading-tight text-zinc-900 dark:text-white mb-3 select-none"
+                                    style={{ fontFamily: "var(--font-dancing-script), 'Dancing Script', cursive" }}
                                 >
                                     Atención con tus datos personales
                                 </h3>
-                                <p className="text-xs sm:text-[13px] text-zinc-600 dark:text-zinc-300 leading-relaxed max-w-xs mb-6">
+                                <p className="text-xs sm:text-[13px] text-zinc-700 dark:text-zinc-300 leading-relaxed max-w-xs mb-6">
                                     La inteligencia artificial de MyNotes está potenciada por proveedores externos de IA. Ten en cuenta que la información necesaria sale momentáneamente de la App mientras la IA te ayuda; pensamos que es importante recordarte eso. Si eres menor de edad, necesitas autorización de tus padres o de plano no usarla.
                                 </p>
-                                <div className="w-full max-w-[220px] space-y-2.5">
+                                <div className="w-full max-w-[210px] space-y-2.5">
                                     <button
                                         type="button"
                                         onClick={() => {
@@ -903,7 +914,7 @@ export function AiAssistantPanel() {
                                     <button
                                         type="button"
                                         onClick={() => setIsOpen(false)}
-                                        className="w-full h-10 rounded-xl bg-zinc-200/80 dark:bg-zinc-800 text-zinc-800 dark:text-zinc-200 text-sm font-semibold hover:bg-zinc-200 dark:hover:bg-zinc-700 active:scale-[0.98] transition-all cursor-pointer"
+                                        className="w-full h-10 rounded-xl bg-zinc-200 dark:bg-zinc-800 text-zinc-800 dark:text-zinc-200 text-sm font-medium hover:bg-zinc-300/80 dark:hover:bg-zinc-700 active:scale-[0.98] transition-all cursor-pointer"
                                     >
                                         No usar
                                     </button>
@@ -912,18 +923,18 @@ export function AiAssistantPanel() {
                         ) : !config.accessMode ? (
                             <div className="flex-1 min-h-0 overflow-y-auto p-6 flex flex-col items-center justify-center text-center">
                                 <div
-                                    className="text-4xl font-bold text-zinc-900 dark:text-white mb-2 select-none"
-                                    style={{ fontFamily: "var(--font-dancing), 'Dancing Script', cursive" }}
+                                    className="font-dancing text-[52px] font-bold leading-none text-zinc-900 dark:text-white mb-3 select-none"
+                                    style={{ fontFamily: "var(--font-dancing-script), 'Dancing Script', cursive" }}
                                 >
                                     n
                                 </div>
-                                <div className="w-full max-w-xs border-t border-zinc-200 dark:border-zinc-800 my-2" />
-                                <p className="text-xs sm:text-[13px] text-zinc-600 dark:text-zinc-300 leading-relaxed max-w-xs mb-5">
-                                    La IA necesita trabajar con tus datos para realizar funciones importantes para ti; sin su permiso no podrás sacarle su máximo potencial, pero si eres cauteloso puedes darle acceso parcial o nulo.
+                                <div className="w-full max-w-xs border-t border-zinc-200 dark:border-zinc-800 mb-4" />
+                                <p className="text-xs sm:text-[13px] text-zinc-700 dark:text-zinc-300 leading-relaxed max-w-xs mb-6">
+                                    La IA necesita trabajar con tus datos para realizar ciertas funciones que son importantes para ella; sin su permiso no podrás sacarle su máximo potencial, pero si eres cauteloso puedes darle acceso parcial o nulo.
                                 </p>
 
                                 {!showPartialSetup ? (
-                                    <div className="w-full max-w-[260px] space-y-2.5">
+                                    <div className="w-full max-w-[230px] space-y-2.5">
                                         <button
                                             type="button"
                                             onClick={() => {
@@ -931,18 +942,16 @@ export function AiAssistantPanel() {
                                                 setConfig(next)
                                                 saveAIConfig(next)
                                             }}
-                                            className="w-full py-2.5 px-4 rounded-xl bg-black dark:bg-white text-white dark:text-black text-sm font-bold hover:opacity-90 active:scale-[0.98] transition-all cursor-pointer"
+                                            className="w-full h-10 rounded-xl bg-black dark:bg-white text-white dark:text-black text-sm font-bold hover:opacity-90 active:scale-[0.98] transition-all cursor-pointer"
                                         >
-                                            <div>Acceso Completo</div>
-                                            <div className="text-[10px] font-normal opacity-75">Recomendado · Todas las funciones activas</div>
+                                            Acceso Completo
                                         </button>
                                         <button
                                             type="button"
                                             onClick={() => setShowPartialSetup(true)}
-                                            className="w-full py-2.5 px-4 rounded-xl bg-zinc-600 dark:bg-zinc-700 text-white text-sm font-bold hover:opacity-90 active:scale-[0.98] transition-all cursor-pointer"
+                                            className="w-full h-10 rounded-xl bg-[#767676] dark:bg-zinc-700 text-white text-sm font-bold hover:opacity-90 active:scale-[0.98] transition-all cursor-pointer"
                                         >
-                                            <div>Acceso Parcial</div>
-                                            <div className="text-[10px] font-normal opacity-80">Elige qué apartados puede ver</div>
+                                            Acceso Parcial
                                         </button>
                                         <button
                                             type="button"
@@ -951,29 +960,31 @@ export function AiAssistantPanel() {
                                                 setConfig(next)
                                                 saveAIConfig(next)
                                             }}
-                                            className="w-full py-2.5 px-4 rounded-xl bg-zinc-500/85 dark:bg-zinc-800 text-white dark:text-zinc-200 text-sm font-bold hover:opacity-90 active:scale-[0.98] transition-all cursor-pointer"
+                                            className="w-full h-10 rounded-xl bg-[#767676] dark:bg-zinc-800 text-white dark:text-zinc-200 text-sm font-bold hover:opacity-90 active:scale-[0.98] transition-all cursor-pointer"
                                         >
-                                            <div>Anular acceso</div>
-                                            <div className="text-[10px] font-normal opacity-80">Solo chat IA sin datos de la app</div>
+                                            Anular acceso
                                         </button>
                                     </div>
                                 ) : (
-                                    <div className="w-full max-w-xs space-y-2.5 text-left">
-                                        <p className="text-xs font-bold text-center text-zinc-700 dark:text-zinc-300">
+                                    <div className="w-full max-w-xs space-y-1.5 text-left">
+                                        <p className="text-xs font-bold text-center text-zinc-700 dark:text-zinc-300 mb-2">
                                             Selecciona a qué apartados tiene acceso directo:
                                         </p>
                                         {([
-                                            { key: "tasks", label: "Hábitos y Tareas" },
-                                            { key: "notes", label: "Notas y Archivos" },
-                                            { key: "balance", label: "Balance y Gastos" },
-                                            { key: "goals", label: "Metas" },
-                                            { key: "calendar", label: "Calendario y Recordatorios" },
-                                        ] as Array<{ key: AIScopeKey; label: string }>).map((sc) => {
+                                            { key: "tasks", label: "Hábitos y Tareas", icon: <CheckCircle2 className="w-4 h-4 text-zinc-600 dark:text-zinc-300 shrink-0" strokeWidth={1.8} /> },
+                                            { key: "notes", label: "Notas y Archivos", icon: <FileText className="w-4 h-4 text-zinc-600 dark:text-zinc-300 shrink-0" strokeWidth={1.8} /> },
+                                            { key: "balance", label: "Balance y Gastos", icon: <Wallet className="w-4 h-4 text-zinc-600 dark:text-zinc-300 shrink-0" strokeWidth={1.8} /> },
+                                            { key: "goals", label: "Metas", icon: <Target className="w-4 h-4 text-zinc-600 dark:text-zinc-300 shrink-0" strokeWidth={1.8} /> },
+                                            { key: "calendar", label: "Calendario y Recordatorios", icon: <CalendarDays className="w-4 h-4 text-zinc-600 dark:text-zinc-300 shrink-0" strokeWidth={1.8} /> },
+                                        ] as Array<{ key: AIScopeKey; label: string; icon: React.ReactNode }>).map((sc) => {
                                             const cur = config.partialPermissions || DEFAULT_PARTIAL_PERMISSIONS
                                             const checked = Boolean(cur[sc.key])
                                             return (
-                                                <label key={sc.key} className="flex items-center justify-between px-3 py-2 rounded-xl bg-zinc-100 dark:bg-zinc-800/80 text-xs font-semibold cursor-pointer">
-                                                    <span>{sc.label}</span>
+                                                <label key={sc.key} className="flex items-center justify-between px-2 py-2 rounded-lg hover:bg-black/[0.03] dark:hover:bg-white/[0.04] text-sm font-medium text-zinc-800 dark:text-zinc-200 cursor-pointer transition-colors">
+                                                    <span className="flex items-center gap-2.5 min-w-0">
+                                                        {sc.icon}
+                                                        <span className="truncate">{sc.label}</span>
+                                                    </span>
                                                     <input
                                                         type="checkbox"
                                                         checked={checked}
@@ -985,12 +996,12 @@ export function AiAssistantPanel() {
                                                             setConfig(next)
                                                             saveAIConfig(next)
                                                         }}
-                                                        className="accent-black dark:accent-white"
+                                                        className="w-4 h-4 accent-black dark:accent-white cursor-pointer"
                                                     />
                                                 </label>
                                             )
                                         })}
-                                        <div className="flex gap-2 pt-1">
+                                        <div className="flex gap-2 pt-3">
                                             <button
                                                 type="button"
                                                 onClick={() => setShowPartialSetup(false)}
@@ -1387,8 +1398,8 @@ export function AiAssistantPanel() {
                         >
                             <div className="flex items-center gap-3 mb-2">
                                 <span
-                                    className="text-3xl font-bold text-zinc-900 dark:text-white leading-none select-none"
-                                    style={{ fontFamily: "var(--font-dancing), 'Dancing Script', cursive" }}
+                                    className="font-dancing text-4xl font-bold text-zinc-900 dark:text-white leading-none select-none"
+                                    style={{ fontFamily: "var(--font-dancing-script), 'Dancing Script', cursive" }}
                                 >
                                     n
                                 </span>
