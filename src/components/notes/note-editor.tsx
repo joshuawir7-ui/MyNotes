@@ -177,11 +177,35 @@ export function NoteEditor({ note, onClose }: NoteEditorProps) {
         setCanRedo(historyIndexRef.current < historyRef.current.length - 1);
     }, []);
 
+    const lastOwnSaveTsRef = useRef<number>(0);
+    const lastLocalEditTsRef = useRef<number>(0);
+
     useEffect(() => {
-        if (storeNote) {
-            setBlocks(storeNote.blocks || []);
-            setTitle(storeNote.title || '');
+        if (typeof window !== 'undefined') {
+            (window as any).__mynotesActiveNoteId = note.id;
         }
+        return () => {
+            if (typeof window !== 'undefined' && (window as any).__mynotesActiveNoteId === note.id) {
+                (window as any).__mynotesActiveNoteId = null;
+            }
+        };
+    }, [note.id]);
+
+    useEffect(() => {
+        if (!storeNote) return;
+        const now = Date.now();
+        // Never overwrite local editor state from our own save or while the user has active/recent edits
+        if (now - lastOwnSaveTsRef.current < 2500) return;
+        if (now - lastLocalEditTsRef.current < 6000) return;
+        if (typeof document !== 'undefined' && contentContainerRef.current?.contains(document.activeElement)) return;
+        const hasLocalUnsaved =
+            titleRef.current !== lastSavedValuesRef.current.title ||
+            JSON.stringify(blocksRef.current) !== JSON.stringify(lastSavedValuesRef.current.blocks);
+        if (hasLocalUnsaved) return;
+
+        setBlocks(storeNote.blocks || []);
+        setTitle(storeNote.title || '');
+        lastSavedValuesRef.current = { title: storeNote.title, blocks: storeNote.blocks || [] };
     }, [storeNote?.lastUpdated])
     const [isSaving, setIsSaving] = useState(false)
     const [lastSaved, setLastSaved] = useState<string | null>(null)
@@ -525,11 +549,15 @@ export function NoteEditor({ note, onClose }: NoteEditorProps) {
         }
     }, [note.id])
 
-    // Debounce save (Auto-save) after 5 seconds of inactivity
+    // Debounce save (Auto-save) after 1 second of inactivity so Zustand/sync always sees fresh edits
     useEffect(() => {
+        lastLocalEditTsRef.current = Date.now();
+        if (typeof window !== 'undefined') {
+            (window as any).__mynotesLastNoteKeystrokeAt = Date.now();
+        }
         const timeout = setTimeout(() => {
             handleSave(true)
-        }, 5000)
+        }, 1000)
         return () => clearTimeout(timeout)
     }, [blocks, title, note.id])
 
@@ -542,6 +570,7 @@ export function NoteEditor({ note, onClose }: NoteEditorProps) {
         }
         if (!isAuto) setIsSaving(true)
 
+        lastOwnSaveTsRef.current = Date.now()
         updateNote(note.id, title, blocks)
         lastSavedValuesRef.current = { title, blocks }
 
@@ -667,8 +696,8 @@ export function NoteEditor({ note, onClose }: NoteEditorProps) {
                     onClick={(e: React.MouseEvent) => e.stopPropagation()}
                 >
                     <div className={`transition-all duration-300 ease-in-out overflow-hidden ${showHeader
-                            ? (isLandscape ? 'max-h-16 opacity-100 py-2 px-6' : 'max-h-48 opacity-100 px-6 py-3 md:px-8 md:py-5')
-                            : 'max-h-0 opacity-0 py-0 border-none pointer-events-none'
+                        ? (isLandscape ? 'max-h-16 opacity-100 py-2 px-6' : 'max-h-48 opacity-100 px-6 py-3 md:px-8 md:py-5')
+                        : 'max-h-0 opacity-0 py-0 border-none pointer-events-none'
                         }`}>
                         {isLandscape ? (
                             /* Landscape Combined Header */
@@ -2704,30 +2733,28 @@ function InlineMediaOverlay({ mediaEl, onClose, editorRef, onImageClick, onTrigg
     const handleLockClick = (e: React.MouseEvent) => {
         e.preventDefault();
         e.stopPropagation();
-        const now = Date.now();
         const lang = useStore.getState().language;
+        if (!isLocked) {
+            // 1 tap to lock
+            lastLockTapRef.current = 0;
+            setIsLocked(true);
+            mediaEl.setAttribute('data-locked', 'true');
+            triggerSave();
+            useStore.getState().showToast(lt(lang, 'Imagen bloqueada', 'Image locked'), 'info');
+            return;
+        }
+        // 2 taps to unlock
+        const now = Date.now();
         if (now - lastLockTapRef.current < 420) {
             lastLockTapRef.current = 0;
-            const nextLocked = !isLocked;
-            setIsLocked(nextLocked);
-            if (nextLocked) {
-                mediaEl.setAttribute('data-locked', 'true');
-            } else {
-                mediaEl.removeAttribute('data-locked');
-            }
+            setIsLocked(false);
+            mediaEl.removeAttribute('data-locked');
             triggerSave();
-            useStore.getState().showToast(
-                nextLocked
-                    ? lt(lang, 'Imagen bloqueada', 'Image locked')
-                    : lt(lang, 'Imagen desbloqueada', 'Image unlocked'),
-                'info'
-            );
+            useStore.getState().showToast(lt(lang, 'Imagen desbloqueada', 'Image unlocked'), 'info');
         } else {
             lastLockTapRef.current = now;
             useStore.getState().showToast(
-                isLocked
-                    ? lt(lang, 'Haz doble clic en el candado para desbloquear la imagen', 'Double-click the lock to unlock the image')
-                    : lt(lang, 'Haz doble clic en el candado para bloquear la imagen', 'Double-click the lock to block the image'),
+                lt(lang, 'Toca dos veces el candado para desbloquear la imagen', 'Double-tap the lock to unlock the image'),
                 'info'
             );
         }
@@ -2856,7 +2883,7 @@ function InlineMediaOverlay({ mediaEl, onClose, editorRef, onImageClick, onTrigg
                             cursor: 'pointer',
                             zIndex: 45,
                         }}
-                        title="Doble clic para desbloquear"
+                        title="Doble toque para desbloquear"
                     >
                         <Lock className="w-4 h-4" />
                     </button>
@@ -3381,23 +3408,23 @@ function ImageBlockRenderer({ block, idx, isFirst, isLast, moveBlock, removeBloc
     const handleBlockLockClick = (e: React.MouseEvent) => {
         e.preventDefault();
         e.stopPropagation();
+        if (!isLocked) {
+            // 1 tap to lock
+            lastLockTapRef.current = 0;
+            onChange(block.content, { imageLocked: true });
+            useStore.getState().showToast(lt(language, 'Imagen bloqueada', 'Image locked'), 'info');
+            return;
+        }
+        // 2 taps to unlock
         const now = Date.now();
         if (now - lastLockTapRef.current < 420) {
             lastLockTapRef.current = 0;
-            const nextLocked = !isLocked;
-            onChange(block.content, { imageLocked: nextLocked });
-            useStore.getState().showToast(
-                nextLocked
-                    ? lt(language, 'Imagen bloqueada', 'Image locked')
-                    : lt(language, 'Imagen desbloqueada', 'Image unlocked'),
-                'info'
-            );
+            onChange(block.content, { imageLocked: false });
+            useStore.getState().showToast(lt(language, 'Imagen desbloqueada', 'Image unlocked'), 'info');
         } else {
             lastLockTapRef.current = now;
             useStore.getState().showToast(
-                isLocked
-                    ? lt(language, 'Haz doble clic en el candado para desbloquear la imagen', 'Double-click the lock to unlock the image')
-                    : lt(language, 'Haz doble clic en el candado para bloquear la imagen', 'Double-click the lock to lock the image'),
+                lt(language, 'Toca dos veces el candado para desbloquear la imagen', 'Double-tap the lock to unlock the image'),
                 'info'
             );
         }
@@ -3588,7 +3615,7 @@ function ImageBlockRenderer({ block, idx, isFirst, isLast, moveBlock, removeBloc
                                 onPointerDown={(e) => e.stopPropagation()}
                                 onClick={handleBlockLockClick}
                                 className="absolute -top-11 left-1/2 -translate-x-1/2 w-9 h-9 rounded-full bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-white/20 text-zinc-900 dark:text-white shadow-md flex items-center justify-center z-40 hover:scale-105 active:scale-95 transition-transform cursor-pointer"
-                                title={isLocked ? lt(language, 'Doble clic para desbloquear', 'Double-click to unlock') : lt(language, 'Doble clic para bloquear', 'Double-click to lock')}
+                                title={isLocked ? lt(language, 'Doble toque para desbloquear', 'Double-tap to unlock') : lt(language, 'Un toque para bloquear', 'Tap to lock')}
                             >
                                 {isLocked ? <Lock className="w-4 h-4" /> : <Unlock className="w-4 h-4" />}
                             </button>
@@ -5622,8 +5649,8 @@ const RichTextEditor = React.memo(function RichTextEditor({ content, onChange, a
         if (editorRef.current) {
             const isExternalChange = lastEmittedContentRef.current !== null && content !== lastEmittedContentRef.current;
             // Do NOT overwrite innerHTML if this update came from our own onChange (!isExternalChange),
-            // even when editorRef is blurred (e.g. while an inline image is selected and being resized/moved).
-            if (!isFirstLoad.current && !isExternalChange) {
+            // or while the user is actively typing / has a pending input debounce.
+            if (!isFirstLoad.current && (!isExternalChange || timeoutRef.current !== null || document.activeElement === editorRef.current)) {
                 resolveInlineVideos(editorRef.current);
                 resolveInlineImages(editorRef.current);
                 return;
@@ -5663,6 +5690,9 @@ const RichTextEditor = React.memo(function RichTextEditor({ content, onChange, a
 
     const handleInput = useCallback(() => {
         if (editorRef.current) {
+            if (typeof window !== 'undefined') {
+                (window as any).__mynotesLastNoteKeystrokeAt = Date.now();
+            }
             const t0 = performance.now();
             resolveInlineVideos(editorRef.current);
             resolveInlineImages(editorRef.current);

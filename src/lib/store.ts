@@ -5129,7 +5129,11 @@ export const useStore = create<AppState>()(
                         // Si el usuario edita mientras sincronizamos, no pisamos su edición ni retrocedemos lastUpdated:
                         // abortamos antes de aplicar el merge y dejamos la nube marcada como sucia para el siguiente ciclo.
                         const abortIfUserEdited = (): boolean => {
-                            if (userEditVersion === versionAtStart) return false;
+                            const recentNoteTyping =
+                                typeof window !== 'undefined' &&
+                                typeof (window as any).__mynotesLastNoteKeystrokeAt === 'number' &&
+                                Date.now() - (window as any).__mynotesLastNoteKeystrokeAt < 8000;
+                            if (userEditVersion === versionAtStart && !recentNoteTyping) return false;
                             console.log('[Sync] Edición del usuario durante el ciclo: se aborta la aplicación del merge y se reintenta.');
                             set({ isSyncingCloud: false });
                             markCloudSyncDirty();
