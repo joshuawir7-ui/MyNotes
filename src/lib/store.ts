@@ -5224,39 +5224,24 @@ export const useStore = create<AppState>()(
 
                         const lastSyncedAtMs = freshState.lastCloudSyncAt || 0;
                         const conflictInfo = detectSyncConflicts(localDataToMerge, driveData, lastSyncedAtMs);
-                        let mergedDataOverride: ReturnType<typeof combineBackupData> | null = null;
-                        if (conflictInfo.hasConflict) {
-                            // Auto-combinar inteligentemente si el usuario tiene diferencias que pueden fusionarse sin pérdida ni duplicados,
-                            // reservando el diálogo solo si hubo conflicto explícito reciente o múltiples ediciones incompatibles tras el último sync.
-                            const canAutoCombineSafely =
-                                lastSyncedAtMs === 0 ||
-                                conflictInfo.conflictingCount <= 2;
-
-                            if (canAutoCombineSafely) {
-                                console.log(`[Sync] Diferencias detectadas (${conflictInfo.conflictingCount} elementos) -> auto-combinando sin duplicar.`);
-                                const combined = combineBackupData(localDataToMerge, driveData);
-                                mergedDataOverride = { ...combined, lastUpdated: combined.lastUpdated ?? Date.now() };
-                            } else if (Date.now() >= syncConflictDismissedUntil) {
-                                console.log(`[Sync] Conflicto complejo detectado (${conflictInfo.conflictingCount} elementos) -> solicitando decisión al usuario.`);
-                                set({
-                                    isSyncingCloud: false,
-                                    syncConflict: {
-                                        localData: localDataToMerge,
-                                        remoteData: driveData,
-                                        fileId: existingFile.id,
-                                        localTimestamp: conflictInfo.latestLocalModified || localLastUpdated,
-                                        remoteTimestamp: conflictInfo.latestRemoteModified || driveLastUpdated,
-                                        conflictingTitles: conflictInfo.conflictingTitles,
-                                        conflictingCount: conflictInfo.conflictingCount
-                                    }
-                                });
-                                return false;
-                            }
+                        if (conflictInfo.hasConflict && Date.now() >= syncConflictDismissedUntil) {
+                            console.log(`[Sync] Conflicto real detectado (${conflictInfo.conflictingCount} elementos modificados en ambos lados) -> solicitando decisión al usuario.`);
+                            set({
+                                isSyncingCloud: false,
+                                syncConflict: {
+                                    localData: localDataToMerge,
+                                    remoteData: driveData,
+                                    fileId: existingFile.id,
+                                    localTimestamp: conflictInfo.latestLocalModified || localLastUpdated,
+                                    remoteTimestamp: conflictInfo.latestRemoteModified || driveLastUpdated,
+                                    conflictingTitles: conflictInfo.conflictingTitles,
+                                    conflictingCount: conflictInfo.conflictingCount
+                                }
+                            });
+                            return false;
                         }
 
-                        const baseMerge = mergedDataOverride
-                            ? { merged: mergedDataOverride, changedLocal: true, changedRemote: true }
-                            : mergeBackupData(localDataToMerge, driveData, useLocalForConflicts);
+                        const baseMerge = mergeBackupData(localDataToMerge, driveData, useLocalForConflicts);
                         const { merged, changedLocal, changedRemote } = baseMerge;
 
                         const currentMergedDriveIds = new Set<string>();

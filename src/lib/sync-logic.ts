@@ -716,9 +716,9 @@ export const detectSyncConflicts = (
 
             const bothModifiedSinceSync = lastSyncedAt > 0 && localTime > lastSyncedAt + 5000 && remoteTime > lastSyncedAt + 5000;
             const tiedTimestamps = localTime > 0 && localTime === remoteTime;
-            const reconnectLocalWouldOverwrite = lastSyncedAt === 0 && localTime >= remoteTime;
+            const reconnectTie = lastSyncedAt === 0 && localTime > 0 && remoteTime > 0 && Math.abs(localTime - remoteTime) <= 5000;
 
-            if (bothModifiedSinceSync || tiedTimestamps || reconnectLocalWouldOverwrite) {
+            if (bothModifiedSinceSync || tiedTimestamps || reconnectTie) {
                 // If it's a note and one version is a clean superset of the other, auto-combine without modal
                 if (kind === 'note') {
                     const lText = (localItem.blocks || []).map((b: any) => typeof b?.content === 'string' ? stripHtmlText(b.content) : '').join(' ').trim();
@@ -771,24 +771,8 @@ const mergeTextContent = (olderRaw: any, newerRaw: any): string => {
     if (olderPlain === newerPlain) return newer;
     if (newerPlain.includes(olderPlain)) return newer;
     if (olderPlain.includes(newerPlain)) return older;
-
-    const splitLines = (raw: string) =>
-        raw
-            .replace(/<\/(p|div|li|h[1-6])>/gi, '\n')
-            .replace(/<br\s*\/?>/gi, '\n')
-            .split(/\r?\n/)
-            .map(l => l.trim())
-            .filter(Boolean);
-
-    const olderLines = new Set(splitLines(older).map(l => stripHtmlText(l).toLowerCase()).filter(Boolean));
-    const newUniqueLines = splitLines(newer).filter(line => {
-        const p = stripHtmlText(line).toLowerCase();
-        return p && !olderLines.has(p);
-    });
-
-    if (newUniqueLines.length === 0) return newer;
-    const sep = older.includes('<') || newer.includes('<') ? '<br/>' : '\n';
-    return `${older}${sep}${newUniqueLines.join(sep)}`;
+    // Never concatenate edited blocks together (avoids duplicating paragraphs and inline images)
+    return newer;
 };
 
 const mergeTaskListContent = (olderContent: any, newerContent: any): any => {
@@ -859,88 +843,26 @@ const combineSingleNote = (localNote: any, remoteNote: any): any => {
 
     const olderMap = new Map<string, any>();
     for (const b of olderBlocks) if (b?.id) olderMap.set(b.id, b);
-    const newerMap = new Map<string, any>();
-    for (const b of newerBlocks) if (b?.id) newerMap.set(b.id, b);
 
-    const combinedEntries: { block: any; time: number; order: number }[] = [];
-    let seq = 0;
-
-    // 1. Bloques de la versión más antigua (combinando si existen en ambos)
-    for (const ob of olderBlocks) {
-        if (!ob) continue;
-        const nb = ob.id ? newerMap.get(ob.id) : null;
-        if (!nb) {
-            combinedEntries.push({
-                block: ob,
-                time: Number(ob.lastUpdated) || olderTime,
-                order: seq++
-            });
-            continue;
-        }
-        const obTime = Number(ob.lastUpdated) || olderTime;
-        const nbTime = Number(nb.lastUpdated) || newerTime;
-        const [firstB, secondB] = obTime <= nbTime ? [ob, nb] : [nb, ob];
-
-        if (ob.type === 'text' && nb.type === 'text') {
-            combinedEntries.push({
-                block: {
-                    ...secondB,
-                    content: mergeTextContent(firstB.content, secondB.content),
-                    lastUpdated: Math.max(obTime, nbTime)
-                },
-                time: Math.min(obTime, nbTime),
-                order: seq++
-            });
-        } else if (ob.type === 'task-list' && nb.type === 'task-list') {
-            combinedEntries.push({
-                block: {
-                    ...secondB,
-                    content: mergeTaskListContent(firstB.content, secondB.content),
-                    lastUpdated: Math.max(obTime, nbTime)
-                },
-                time: Math.min(obTime, nbTime),
-                order: seq++
-            });
-        } else {
-            // Para imagen/archivo/dibujo/tabla, conservar el más reciente (y mantener URI local si aplica)
-            combinedEntries.push({
-                block: { ...secondB, lastUpdated: Math.max(obTime, nbTime) },
-                time: Math.max(obTime, nbTime),
-                order: seq++
-            });
-        }
-    }
-
-    // 2. Bloques nuevos añadidos solo en la versión más reciente (sin duplicar contenido idéntico)
-    const getBlockContentKey = (b: any): string => {
-        if (!b || typeof b !== 'object') return '';
-        if (b.driveFileId) return `${b.type}:drive:${b.driveFileId}`;
-        if (b.type === 'text' && typeof b.content === 'string') {
-            const txt = stripHtmlText(b.content).toLowerCase();
-            return txt ? `text:${txt}` : '';
-        }
-        if (typeof b.content === 'string' && b.content.trim()) {
-            return `${b.type}:${b.content.trim()}`;
-        }
-        return '';
-    };
-    const seenContentKeys = new Set(combinedEntries.map(e => getBlockContentKey(e.block)).filter(Boolean));
-
+    // Follow the exact block order of the newer note so moved images/blocks stay where the user put them,
+    // and deleted blocks in the newer note are NOT resurrected from the older note.
+    const mergedBlocks: any[] = [];
     for (const nb of newerBlocks) {
         if (!nb) continue;
-        if (nb.id && olderMap.has(nb.id)) continue;
-        const cKey = getBlockContentKey(nb);
-        if (cKey && seenContentKeys.has(cKey)) continue;
-        if (cKey) seenContentKeys.add(cKey);
-        combinedEntries.push({
-            block: nb,
-            time: Number(nb.lastUpdated) || newerTime,
-            order: seq++
-        });
+        const ob = nb.id ? olderMap.get(nb.id) : null;
+        if (ob && ob.type === 'task-list' && nb.type === 'task-list') {
+            const obTime = Number(ob.lastUpdated) || olderTime;
+            const nbTime = Number(nb.lastUpdated) || newerTime;
+            const [firstB, secondB] = obTime <= nbTime ? [ob, nb] : [nb, ob];
+            mergedBlocks.push({
+                ...secondB,
+                content: mergeTaskListContent(firstB.content, secondB.content),
+                lastUpdated: Math.max(obTime, nbTime)
+            });
+        } else {
+            mergedBlocks.push(nb);
+        }
     }
-
-    // Orden cronológico (el que se escribió antes va primero, el posterior después)
-    combinedEntries.sort((a, b) => (a.time !== b.time ? a.time - b.time : a.order - b.order));
 
     const combinedTitle = (() => {
         const ot = typeof olderNote?.title === 'string' ? olderNote.title.trim() : '';
@@ -953,7 +875,7 @@ const combineSingleNote = (localNote: any, remoteNote: any): any => {
         ...newerNote,
         title: combinedTitle,
         isPinned: Boolean(localNote?.isPinned || remoteNote?.isPinned),
-        blocks: combinedEntries.map(e => e.block),
+        blocks: mergedBlocks,
         lastUpdated: Math.max(Date.now(), localTime, remoteTime)
     };
 };
