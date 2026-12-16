@@ -192,6 +192,7 @@ export const isLocalAttachmentUri = (u: any): boolean => {
         u.startsWith('capacitor://') ||
         u.startsWith('content://') ||
         u.startsWith('indexeddb://') ||
+        u.startsWith('idb://') ||
         u.startsWith('http://localhost') ||
         u.startsWith('https://localhost') ||
         u.startsWith('blob:') ||
@@ -663,6 +664,12 @@ const stripVolatileForCompare = (item: any, kind: 'note' | 'task' | 'goal' | 'ex
         rest.objectives = rest.objectives.map((o: any) =>
             o && typeof o === 'object' && o.image ? { ...o, image: normalizeMediaRef(o.image) } : o
         );
+    }
+    if (kind === 'expense' && rest.imageBlock && typeof rest.imageBlock === 'object') {
+        const { localPath, thumbnailPath, isDownloading, ...cleanImg } = rest.imageBlock;
+        if (cleanImg.url) cleanImg.url = normalizeMediaRef(cleanImg.url);
+        if (cleanImg.src) cleanImg.src = normalizeMediaRef(cleanImg.src);
+        rest.imageBlock = cleanImg;
     }
     return rest;
 };
