@@ -972,7 +972,21 @@ export function AiAssistantPanel() {
                         {/* Privacy Onboarding Gate (Step 1: Data Notice, Step 2: Access Mode) */}
                         {!config.privacyAccepted ? (
                             <div className="flex-1 min-h-0 overflow-y-auto p-6 flex flex-col items-center justify-center text-center">
-                                <Database className="w-14 h-14 text-zinc-900 dark:text-white mb-2" strokeWidth={1.6} />
+                                <svg
+                                    viewBox="0 0 24 24"
+                                    fill="none"
+                                    stroke="currentColor"
+                                    strokeWidth="1.9"
+                                    strokeLinecap="round"
+                                    strokeLinejoin="round"
+                                    className="w-14 h-14 text-zinc-900 dark:text-white mb-2 shrink-0"
+                                    aria-hidden="true"
+                                >
+                                    <ellipse cx="12" cy="5.5" rx="8.5" ry="3.2" />
+                                    <path d="M3.5 5.5v13c0 1.77 3.8 3.2 8.5 3.2s8.5-1.43 8.5-3.2v-13" />
+                                    <path d="M3.5 9.8c0 1.77 3.8 3.2 8.5 3.2s8.5-1.43 8.5-3.2" />
+                                    <path d="M3.5 14.2c0 1.77 3.8 3.2 8.5 3.2s8.5-1.43 8.5-3.2" />
+                                </svg>
                                 <h3
                                     className="font-dancing text-[28px] leading-tight text-zinc-900 dark:text-white mb-3 select-none"
                                     style={{ fontFamily: "var(--font-dancing-script), 'Dancing Script', cursive" }}
