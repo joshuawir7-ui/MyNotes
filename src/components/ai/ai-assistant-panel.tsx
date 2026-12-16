@@ -6,7 +6,7 @@ import { useTheme } from "next-themes"
 import { motion, AnimatePresence } from "framer-motion"
 import { useStore } from "@/lib/store"
 import { lt } from "@/lib/i18n-inline"
-import { Sparkles, X, Settings2, Send, Trash2, CheckCircle2, Eye, EyeOff, Loader2, FileText, Images, RefreshCw, Mic, Database, Wallet, Target, CalendarDays } from "lucide-react"
+import { Sparkles, X, Settings2, Send, Trash2, CheckCircle2, Eye, EyeOff, Loader2, FileText, Images, RefreshCw, Mic, Database, Wallet, Target, CalendarDays, Clock } from "lucide-react"
 import { getFileIcon } from "@/lib/file-icons"
 import { FloatingLiveDictationButton } from "@/components/notes/voice-note"
 import { captureChoreoSnapshot, playChoreographyFLIP } from "@/lib/ai-choreography"
@@ -128,6 +128,41 @@ function renderFormattedText(text: string): React.ReactNode {
     })
 }
 
+const AI_HISTORY_STORAGE_KEY = "mynotes_ai_chat_history_v1"
+
+interface SavedAIConversation {
+    id: string
+    title: string
+    updatedAt: number
+    messages: ChatTurn[]
+}
+
+function loadSavedConversations(): SavedAIConversation[] {
+    if (typeof window === "undefined") return []
+    try {
+        const raw = localStorage.getItem(AI_HISTORY_STORAGE_KEY)
+        if (!raw) return []
+        const parsed = JSON.parse(raw)
+        return Array.isArray(parsed) ? parsed.filter((c) => c && c.id && Array.isArray(c.messages)) : []
+    } catch {
+        return []
+    }
+}
+
+function persistSavedConversations(list: SavedAIConversation[]) {
+    if (typeof window === "undefined") return
+    try {
+        const compact = list.slice(0, 40).map((c) => ({
+            ...c,
+            messages: c.messages.map((m) => ({
+                ...m,
+                attachments: m.attachments?.map((a) => ({ name: a.name, isImage: a.isImage })),
+            })),
+        }))
+        localStorage.setItem(AI_HISTORY_STORAGE_KEY, JSON.stringify(compact))
+    } catch {}
+}
+
 export function AiAssistantPanel() {
     const router = useRouter()
     const pathname = usePathname()
@@ -142,6 +177,9 @@ export function AiAssistantPanel() {
     const [isOpen, setIsOpen] = useState(false)
     const [showPromoBubble, setShowPromoBubble] = useState(false)
     const [showSettings, setShowSettings] = useState(false)
+    const [showHistory, setShowHistory] = useState(false)
+    const [savedConversations, setSavedConversations] = useState<SavedAIConversation[]>([])
+    const [activeConversationId, setActiveConversationId] = useState<string>(() => `conv_${Date.now()}`)
     const [mounted, setMounted] = useState(false)
     const [config, setConfig] = useState<AIConfig>(() => loadAIConfig())
     const [showKey, setShowKey] = useState(false)
@@ -301,6 +339,7 @@ export function AiAssistantPanel() {
     useEffect(() => {
         setMounted(true)
         setConfig(loadAIConfig())
+        setSavedConversations(loadSavedConversations())
         const onCfgChange = () => setConfig(loadAIConfig())
         const onOpenPrivacyPreview = () => {
             const cur = loadAIConfig()
@@ -552,7 +591,30 @@ export function AiAssistantPanel() {
     }
 
     const activePreset = AI_PROVIDER_PRESETS[config.provider]
-    const isMobileExpanded = showSettings || messages.length > 0
+    useEffect(() => {
+        if (!mounted || messages.length === 0) return
+        const firstUser = messages.find((m) => m.role === "user")?.content?.trim()
+        const title = firstUser
+            ? (firstUser.length > 52 ? `${firstUser.slice(0, 52)}…` : firstUser)
+            : "Conversación"
+        setSavedConversations((prev) => {
+            const existingIdx = prev.findIndex((c) => c.id === activeConversationId)
+            const entry: SavedAIConversation = {
+                id: activeConversationId,
+                title,
+                updatedAt: Date.now(),
+                messages,
+            }
+            const next = existingIdx >= 0
+                ? [entry, ...prev.filter((c) => c.id !== activeConversationId)]
+                : [entry, ...prev]
+            const sliced = next.slice(0, 40)
+            persistSavedConversations(sliced)
+            return sliced
+        })
+    }, [messages, activeConversationId, mounted])
+
+    const isMobileExpanded = showSettings || showHistory || messages.length > 0
 
     if (!mounted || config.enabled === false) {
         return null
@@ -689,7 +751,22 @@ export function AiAssistantPanel() {
                             <div className="flex items-center gap-1">
                                 <button
                                     type="button"
-                                    onClick={() => setShowSettings((v) => !v)}
+                                    onClick={() => {
+                                        setShowHistory((v) => !v)
+                                        setShowSettings(false)
+                                    }}
+                                    className={`p-2 rounded-full transition-colors cursor-pointer ${showHistory ? "bg-zinc-200 dark:bg-zinc-800" : "hover:bg-zinc-100 dark:hover:bg-zinc-800"}`}
+                                    title={lt(language, "Historial de conversaciones", "Conversation history")}
+                                    aria-label={lt(language, "Historial de conversaciones", "Conversation history")}
+                                >
+                                    <Clock className="w-4 h-4" />
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={() => {
+                                        setShowSettings((v) => !v)
+                                        setShowHistory(false)
+                                    }}
                                     className={`p-2 rounded-full transition-colors cursor-pointer ${showSettings ? "bg-zinc-200 dark:bg-zinc-800" : "hover:bg-zinc-100 dark:hover:bg-zinc-800"}`}
                                     title="Configurar proveedor de IA"
                                 >
@@ -697,9 +774,13 @@ export function AiAssistantPanel() {
                                 </button>
                                 <button
                                     type="button"
-                                    onClick={() => setMessages([])}
+                                    onClick={() => {
+                                        setMessages([])
+                                        setActiveConversationId(`conv_${Date.now()}`)
+                                        setShowHistory(false)
+                                    }}
                                     className="p-2 rounded-full hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
-                                    title="Limpiar chat"
+                                    title="Nueva conversación"
                                 >
                                     <Trash2 className="w-4 h-4" />
                                 </button>
@@ -1028,7 +1109,91 @@ export function AiAssistantPanel() {
                         ) : (
                         <>
 
+                        {/* Conversation History Panel */}
+                        {showHistory && (
+                            <div className="flex-1 min-h-0 overflow-y-auto p-4 space-y-3">
+                                <div className="flex items-center justify-between">
+                                    <span className="text-xs font-bold text-zinc-700 dark:text-zinc-300">
+                                        {lt(language, "Historial de conversaciones", "Conversation history")}
+                                    </span>
+                                    <button
+                                        type="button"
+                                        onClick={() => {
+                                            setMessages([])
+                                            setActiveConversationId(`conv_${Date.now()}`)
+                                            setShowHistory(false)
+                                        }}
+                                        className="px-3 py-1 rounded-full bg-black dark:bg-white text-white dark:text-black text-[11px] font-bold cursor-pointer hover:opacity-90 transition-opacity"
+                                    >
+                                        + {lt(language, "Nueva", "New")}
+                                    </button>
+                                </div>
+
+                                {savedConversations.length === 0 ? (
+                                    <div className="py-12 text-center text-xs text-zinc-500 dark:text-zinc-400">
+                                        {lt(language, "Aún no hay conversaciones guardadas.", "No saved conversations yet.")}
+                                    </div>
+                                ) : (
+                                    <div className="space-y-1.5">
+                                        {savedConversations.map((conv) => {
+                                            const isCurrent = conv.id === activeConversationId && messages.length > 0
+                                            const dateLabel = new Date(conv.updatedAt).toLocaleString(undefined, {
+                                                day: "2-digit",
+                                                month: "short",
+                                                hour: "2-digit",
+                                                minute: "2-digit",
+                                            })
+                                            return (
+                                                <div
+                                                    key={conv.id}
+                                                    onClick={() => {
+                                                        setActiveConversationId(conv.id)
+                                                        setMessages(conv.messages)
+                                                        setShowHistory(false)
+                                                    }}
+                                                    className={`group flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl border transition-colors cursor-pointer ${
+                                                        isCurrent
+                                                            ? "bg-zinc-100 dark:bg-zinc-800 border-zinc-300 dark:border-zinc-700"
+                                                            : "border-transparent hover:bg-zinc-100/80 dark:hover:bg-zinc-800/60"
+                                                    }`}
+                                                >
+                                                    <div className="min-w-0 flex-1">
+                                                        <p className="text-xs font-semibold text-zinc-900 dark:text-zinc-100 truncate">
+                                                            {conv.title}
+                                                        </p>
+                                                        <p className="text-[10px] text-zinc-500 dark:text-zinc-400">
+                                                            {dateLabel} · {conv.messages.length} {lt(language, "mensajes", "messages")}
+                                                        </p>
+                                                    </div>
+                                                    <button
+                                                        type="button"
+                                                        onClick={(e) => {
+                                                            e.stopPropagation()
+                                                            setSavedConversations((prev) => {
+                                                                const next = prev.filter((c) => c.id !== conv.id)
+                                                                persistSavedConversations(next)
+                                                                return next
+                                                            })
+                                                            if (conv.id === activeConversationId) {
+                                                                setMessages([])
+                                                                setActiveConversationId(`conv_${Date.now()}`)
+                                                            }
+                                                        }}
+                                                        className="p-1.5 rounded-full text-zinc-400 hover:text-red-500 hover:bg-red-500/10 opacity-70 group-hover:opacity-100 transition-all cursor-pointer shrink-0"
+                                                        title={lt(language, "Eliminar conversación", "Delete conversation")}
+                                                    >
+                                                        <Trash2 className="w-3.5 h-3.5" />
+                                                    </button>
+                                                </div>
+                                            )
+                                        })}
+                                    </div>
+                                )}
+                            </div>
+                        )}
+
                         {/* Chat Messages */}
+                        {!showHistory && (
                         <div ref={scrollRef} className="flex-1 min-h-0 overflow-y-auto p-4 space-y-3">
                             {messages.length === 0 ? (
                                 <div className="h-full flex flex-col justify-center items-center text-center px-3 space-y-4">
@@ -1178,6 +1343,7 @@ export function AiAssistantPanel() {
                                 )
                             })()}
                         </div>
+                        )}
 
                         {/* Attachment Preview Strip */}
                         {attachments.length > 0 && (
