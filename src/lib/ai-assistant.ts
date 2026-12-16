@@ -2302,7 +2302,7 @@ Reglas operativas:
 - Para acciones sencillas (renombrar, marcar, borrar, crear un hábito simple) o preguntas breves, responde en MÁXIMO 1-2 frases directas para ahorrar tokens. Solo extiende la respuesta si el tema es complejo o el usuario pide detalle.
 - Si usas search_web, haz UNA sola consulta bien enfocada (máximo 1 llamada) para no agotar la cuota ni provocar error 429.
 - No muestres IDs/UUIDs ni tablas "|".
-- Para organizar o priorizar hábitos, SIEMPRE reevalúa su importancia real (ej.: salud, tomar agua, estudiar, programar, entrenar/trabajo → High; metas o idiomas secundarios → Medium; ocio, videojuegos, "no hacer nada" o distracciones → Low) y ejecuta reprioritize_tasks CAMBIANDO sus energyLevel con updates: [{"id": "<título exacto>", "energyLevel": "High"|"Medium"|"Low"}] y orderedIds: ["<título1>", ...]. NUNCA te limites a listarlos ni a copiar sus prioridades actuales sin reclasificarlos.
+- Para organizar o priorizar hábitos, ya tienes la lista completa arriba: NO llames a list_tasks primero; llama DIRECTAMENTE a reprioritize_tasks en el primer paso reevaluando su importancia real (ej.: salud, tomar agua, estudiar, programar, entrenar/trabajo → High; metas o idiomas secundarios → Medium; ocio, videojuegos, "no hacer nada" o distracciones → Low) con updates: [{"id": "<título exacto>", "energyLevel": "High"|"Medium"|"Low"}] y orderedIds: ["<título1>", ...]. NUNCA te limites a listarlos ni a copiar sus prioridades actuales sin reclasificarlos.
 - Al crear una nota (ej. lista del supermercado, compras, tareas, resumen o apuntes), SIEMPRE genera el contenido completo dentro de la nota: usa checklistItems con todos los artículos/pasos si es una lista, y/o text completo si es redacción.
 - Si el usuario pide revisar una nota existente, usa read_note con titleQuery.
 - Si el mensaje incluye "[Contenido extraído de ...]" o si read_note/read_attached_file devuelve "extractedText", YA TIENES el contenido completo de ese documento Word/Excel/PowerPoint/texto; léelo y úsalo directamente sin decir nunca que no puedes abrir documentos.
@@ -2396,11 +2396,14 @@ Cuando recibas los resultados de las herramientas, responde al usuario normalmen
         let res: Response | undefined;
         let lastNetErr: any = null;
         for (let attempt = 0; attempt < 3; attempt++) {
+            const controller = new AbortController();
+            const reqTimer = setTimeout(() => controller.abort(), 45000);
             try {
                 res = await fetch(endpoint, {
                     method: 'POST',
                     headers,
                     body: JSON.stringify(payload),
+                    signal: controller.signal,
                 });
                 lastNetErr = null;
             } catch (netErr: any) {
@@ -2410,6 +2413,8 @@ Cuando recibas los resultados de las herramientas, responde al usuario normalmen
                     continue;
                 }
                 break;
+            } finally {
+                clearTimeout(reqTimer);
             }
             if (res.status !== 429 || attempt === 2) break;
             await new Promise((r) => setTimeout(r, (attempt + 1) * 2200));

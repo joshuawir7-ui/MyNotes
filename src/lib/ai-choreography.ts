@@ -36,7 +36,8 @@ function animateFlipElement(
     el: HTMLElement,
     oldRect: DOMRect,
     isPrimary: boolean,
-    index: number
+    index: number,
+    sequentialStepMs: number = 420
 ) {
     const newRect = el.getBoundingClientRect()
     if (newRect.width === 0 || newRect.height === 0) return
@@ -61,8 +62,17 @@ function animateFlipElement(
     }
     el.style.willChange = "transform, opacity"
 
-    const duration = isPrimary ? 760 : 520
-    const delay = isPrimary ? Math.min(index, 6) * 45 : 0
+    const duration = isPrimary ? 700 : 520
+    const delay = isPrimary ? Math.min(index, 12) * sequentialStepMs : 0
+
+    if (isPrimary) {
+        setTimeout(() => {
+            const curRect = el.getBoundingClientRect()
+            if (curRect.top < 72 || curRect.bottom > window.innerHeight - 72) {
+                el.scrollIntoView({ behavior: "smooth", block: "center" })
+            }
+        }, delay + 80)
+    }
 
     const anim = el.animate(
         isPrimary
@@ -70,10 +80,10 @@ function animateFlipElement(
                   {
                       transform: `translate3d(${dx}px, ${dy}px, 0) scale(${sx})`,
                       boxShadow: "0 14px 32px rgba(79, 70, 229, 0.28)",
-                      opacity: 0.92,
+                      opacity: 0.94,
                   },
                   {
-                      transform: `translate3d(${dx * 0.08}px, ${dy * 0.08}px, 0) scale(1.035)`,
+                      transform: `translate3d(${dx * 0.08}px, ${dy * 0.08}px, 0) scale(1.04)`,
                       boxShadow: "0 18px 38px rgba(79, 70, 229, 0.22)",
                       opacity: 1,
                       offset: 0.68,
@@ -92,11 +102,12 @@ function animateFlipElement(
             duration,
             delay,
             easing: EASE_VIDEO_1,
-            fill: "backwards",
+            fill: "both",
         }
     )
 
     anim.onfinish = () => {
+        anim.cancel()
         el.style.zIndex = prevZ
         el.style.position = prevPos
         el.style.willChange = prevWillChange
@@ -172,7 +183,7 @@ export function playChoreographyFLIP(
 
             let primaryTargetToScroll: HTMLElement | null = null
 
-            // 1. Habits / Tasks (FLIP moved + shifted siblings, entrance for newly created)
+            // 1. Habits / Tasks (Sequential FLIP one-by-one + camera scroll following)
             const taskEls = Array.from(document.querySelectorAll<HTMLElement>("[data-task-id]"))
             let movedIdx = 0
             let createdIdx = 0
@@ -182,7 +193,7 @@ export function playChoreographyFLIP(
                 const oldRect = before.tasks.get(id)
                 const isAffected = movedTaskSet.has(id) || typewriteTaskSet.has(id)
                 if (oldRect) {
-                    animateFlipElement(el, oldRect, isAffected, isAffected ? movedIdx++ : 0)
+                    animateFlipElement(el, oldRect, isAffected, isAffected ? movedIdx++ : 0, 420)
                     if (isAffected && !primaryTargetToScroll) primaryTargetToScroll = el
                 } else if (isAffected || movedTaskSet.has("__pending_task__")) {
                     animateEntrance(el, createdIdx++)

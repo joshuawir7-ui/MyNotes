@@ -483,7 +483,9 @@ export function AiAssistantPanel() {
         }
 
         const commitDelay = needsNav ? 600 : 380
-        const returnDelay = needsNav ? 3050 : 2550
+        const seqCount = Math.max(meta?.movedTaskIds?.length || 0, meta?.affectedEventIds?.length || 0)
+        const extraSeqMs = seqCount > 1 ? Math.min(seqCount, 12) * 420 + 600 : 0
+        const returnDelay = Math.max(needsNav ? 3050 : 2550, commitDelay + extraSeqMs + 900)
 
         setTimeout(() => {
             const beforeSnapshot = captureChoreoSnapshot()
