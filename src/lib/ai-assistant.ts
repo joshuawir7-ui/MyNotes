@@ -1688,16 +1688,25 @@ async function executeTool(
                 }
                 const existingNote = (st.notes || []).find((n) => (n.title || '').toLowerCase() === targetNoteTitle.toLowerCase());
                 if (existingNote) {
-                    st.updateNote(existingNote.id, existingNote.title || '', [...(existingNote.blocks || []), fileBlock]);
-                    actionLog.push(`Documento ${fileObj.name} adjuntado en nota "${existingNote.title}"`);
-                    return { ok: true, fileName: fileObj.name, noteTitle: existingNote.title };
-                } else {
-                    const created = st.addNote({
-                        title: targetNoteTitle,
-                        blocks: [fileBlock],
-                        tags: [],
+                    const existingId = existingNote.id;
+                    const existingTitle = existingNote.title || '';
+                    const nextBlocks = [...(existingNote.blocks || []), fileBlock];
+                    choreoMeta.createdNoteIds.push(existingId);
+                    pendingCommits.push(() => {
+                        useStore.getState().updateNote(existingId, existingTitle, nextBlocks);
                     });
-                    choreoMeta.createdNoteIds.push(created.id);
+                    actionLog.push(`Documento ${fileObj.name} adjuntado en nota "${existingTitle}"`);
+                    return { ok: true, fileName: fileObj.name, noteTitle: existingTitle };
+                } else {
+                    choreoMeta.createdNoteIds.push('__pending_note__');
+                    pendingCommits.push(() => {
+                        const created = useStore.getState().addNote({
+                            title: targetNoteTitle,
+                            blocks: [fileBlock],
+                            tags: [],
+                        });
+                        if (created?.id) choreoMeta.createdNoteIds.push(created.id);
+                    });
                     actionLog.push(`Documento ${fileObj.name} creado en nota "${targetNoteTitle}"`);
                     return { ok: true, fileName: fileObj.name, noteTitle: targetNoteTitle };
                 }
