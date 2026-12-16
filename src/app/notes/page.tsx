@@ -37,11 +37,20 @@ export default function NotesPage() {
             if (created.length > 0) {
                 setAiCreatedNoteIds(new Set(created))
                 setTimeout(() => {
-                    const targetEl = document.querySelector(`[data-note-id="${created[0]}"]`)
+                    const targetId = created.find((id: string) => id && id !== "__pending_note__")
+                    const targetEl = (targetId ? document.querySelector(`[data-note-id="${targetId}"]`) : null) as HTMLElement | null
                     if (targetEl) {
                         targetEl.scrollIntoView({ behavior: "smooth", block: "center" })
+                        targetEl.animate(
+                            [
+                                { transform: "scale(1)", boxShadow: "0 0 0 0 rgba(79, 70, 229, 0)" },
+                                { transform: "scale(1.03)", boxShadow: "0 14px 32px rgba(79, 70, 229, 0.28)", offset: 0.45 },
+                                { transform: "scale(1)", boxShadow: "0 0 0 0 rgba(79, 70, 229, 0)" },
+                            ],
+                            { duration: 680, easing: "cubic-bezier(0.22, 1, 0.36, 1)" }
+                        )
                     }
-                }, 140)
+                }, 160)
                 setTimeout(() => {
                     setAiCreatedNoteIds(new Set())
                 }, 2800)

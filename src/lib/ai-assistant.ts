@@ -1756,21 +1756,29 @@ async function executeTool(
                 if (existingNote) {
                     const nextBlocks = (existingNote.blocks || []).map((b) => ({ ...b }));
                     insertIntoBlocks(nextBlocks);
-                    st.updateNote(existingNote.id, existingNote.title || '', nextBlocks);
-                    actionLog.push(`Imagen de "${query}" insertada dentro de la nota "${existingNote.title}"`);
-                    return { ok: true, imageUrl: pickedUrl, noteTitle: existingNote.title };
-                } else {
-                    const created = st.addNote({
-                        title: targetNoteTitle,
-                        blocks: [{
-                            id: makeBlockId(),
-                            type: 'text',
-                            content: inlineImgHtml,
-                            lastUpdated: Date.now(),
-                        }],
-                        tags: [],
+                    const existingId = existingNote.id;
+                    const existingTitle = existingNote.title || '';
+                    choreoMeta.createdNoteIds.push(existingId);
+                    pendingCommits.push(() => {
+                        useStore.getState().updateNote(existingId, existingTitle, nextBlocks);
                     });
-                    choreoMeta.createdNoteIds.push(created.id);
+                    actionLog.push(`Imagen de "${query}" insertada dentro de la nota "${existingTitle}"`);
+                    return { ok: true, imageUrl: pickedUrl, noteTitle: existingTitle };
+                } else {
+                    choreoMeta.createdNoteIds.push('__pending_note__');
+                    pendingCommits.push(() => {
+                        const created = useStore.getState().addNote({
+                            title: targetNoteTitle,
+                            blocks: [{
+                                id: makeBlockId(),
+                                type: 'text',
+                                content: inlineImgHtml,
+                                lastUpdated: Date.now(),
+                            }],
+                            tags: [],
+                        });
+                        if (created?.id) choreoMeta.createdNoteIds.push(created.id);
+                    });
                     actionLog.push(`Imagen de "${query}" insertada en nueva nota "${targetNoteTitle}"`);
                     return { ok: true, imageUrl: pickedUrl, noteTitle: targetNoteTitle };
                 }
