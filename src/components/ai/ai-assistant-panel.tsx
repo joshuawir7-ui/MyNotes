@@ -976,7 +976,7 @@ export function AiAssistantPanel() {
                                     viewBox="0 0 24 24"
                                     fill="none"
                                     stroke="currentColor"
-                                    strokeWidth="1.9"
+                                    strokeWidth="1.25"
                                     strokeLinecap="round"
                                     strokeLinejoin="round"
                                     className="w-14 h-14 text-zinc-900 dark:text-white mb-2 shrink-0"
@@ -1578,9 +1578,9 @@ export function AiAssistantPanel() {
                             onClick={(e) => e.stopPropagation()}
                             className="w-full max-w-md bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-white/10 rounded-[26px] shadow-2xl p-6"
                         >
-                            <div className="flex items-center gap-3 mb-2">
+                            <div className="flex items-center gap-3.5 mb-2.5">
                                 <span
-                                    className="font-dancing text-4xl font-bold text-zinc-900 dark:text-white leading-none select-none"
+                                    className="font-dancing text-[48px] font-bold text-zinc-900 dark:text-white leading-none -mt-2.5 select-none shrink-0"
                                     style={{ fontFamily: "var(--font-dancing-script), 'Dancing Script', cursive" }}
                                 >
                                     n
