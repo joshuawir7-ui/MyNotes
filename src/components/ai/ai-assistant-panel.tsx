@@ -6,7 +6,7 @@ import { useTheme } from "next-themes"
 import { motion, AnimatePresence } from "framer-motion"
 import { useStore } from "@/lib/store"
 import { lt } from "@/lib/i18n-inline"
-import { Sparkles, X, Settings2, Send, Trash2, CheckCircle2, Eye, EyeOff, Loader2, FileText, Images, RefreshCw, Mic, Database, Wallet, Target, CalendarDays, Clock } from "lucide-react"
+import { Sparkles, X, Settings2, Send, Trash2, CheckCircle2, Eye, EyeOff, Loader2, FileText, Images, RefreshCw, Mic, Database, Wallet, Target, CalendarDays, Clock, Check, ArrowLeft } from "lucide-react"
 import { getFileIcon } from "@/lib/file-icons"
 import { FloatingLiveDictationButton } from "@/components/notes/voice-note"
 import { captureChoreoSnapshot, playChoreographyFLIP } from "@/lib/ai-choreography"
@@ -197,7 +197,9 @@ export function AiAssistantPanel() {
     const [pendingPermissions, setPendingPermissions] = useState<PendingPermissionAction[]>([])
     const [pendingAccessRequest, setPendingAccessRequest] = useState<PendingAccessRequest | null>(null)
     const [showPartialSetup, setShowPartialSetup] = useState(false)
-    const [guidedDemoStep, setGuidedDemoStep] = useState<0 | 1 | 2>(0)
+    const [guidedDemoStep, setGuidedDemoStep] = useState<0 | 1 | 2 | 3>(0)
+    const [showHabitReorderAskModal, setShowHabitReorderAskModal] = useState(false)
+    const [habitReorderRevertTasks, setHabitReorderRevertTasks] = useState<any[] | null>(null)
     const lastBlockedQueryRef = useRef<{ text: string; attachments: PendingAttachment[] } | null>(null)
     const pendingPermissionMetaRef = useRef<AIChoreoMeta | null>(null)
     const isOpenRef = useRef(isOpen)
@@ -349,6 +351,8 @@ export function AiAssistantPanel() {
             setConfig(resetCfg)
             try { localStorage.removeItem("mynotes_ai_guided_demo_v1") } catch {}
             setGuidedDemoStep(0)
+            setShowHabitReorderAskModal(false)
+            setHabitReorderRevertTasks(null)
             setInput("")
             setShowPartialSetup(false)
             setShowSettings(false)
@@ -586,12 +590,29 @@ export function AiAssistantPanel() {
                 const canUseGoals = config.accessMode === "full" || (config.accessMode === "partial" && Boolean((config.partialPermissions || DEFAULT_PARTIAL_PERMISSIONS).goals))
                 if (canUseGoals) {
                     setGuidedDemoStep(2)
-                    setInput("Crea una meta constructiva para mejorar mi salud en 30 días")
+                    setInput("Crea una meta constructiva para mejorar mi salud en 30 días y con una imagen representativa")
+                } else {
+                    const hasTasks = (useStore.getState().tasks || []).length > 0
+                    const canUseTasks = config.accessMode === "full" || (config.accessMode === "partial" && Boolean((config.partialPermissions || DEFAULT_PARTIAL_PERMISSIONS).tasks))
+                    if (hasTasks && canUseTasks) {
+                        setGuidedDemoStep(3)
+                        setShowHabitReorderAskModal(true)
+                    } else {
+                        setGuidedDemoStep(0)
+                        try { localStorage.setItem("mynotes_ai_guided_demo_v1", "done") } catch {}
+                    }
+                }
+            } else if (guidedDemoStep === 2) {
+                const hasTasks = (useStore.getState().tasks || []).length > 0
+                const canUseTasks = config.accessMode === "full" || (config.accessMode === "partial" && Boolean((config.partialPermissions || DEFAULT_PARTIAL_PERMISSIONS).tasks))
+                if (hasTasks && canUseTasks) {
+                    setGuidedDemoStep(3)
+                    setShowHabitReorderAskModal(true)
                 } else {
                     setGuidedDemoStep(0)
                     try { localStorage.setItem("mynotes_ai_guided_demo_v1", "done") } catch {}
                 }
-            } else if (guidedDemoStep === 2) {
+            } else if (guidedDemoStep === 3) {
                 setGuidedDemoStep(0)
                 try { localStorage.setItem("mynotes_ai_guided_demo_v1", "done") } catch {}
             }
@@ -1184,7 +1205,7 @@ export function AiAssistantPanel() {
                                             try { alreadyDone = localStorage.getItem("mynotes_ai_guided_demo_v1") === "done" } catch {}
                                             if (canUseNotes && !alreadyDone) {
                                                 setGuidedDemoStep(1)
-                                                setInput("Crea una nota de La galaxia del sombrero y genera una tesis corta docx dentro de la nota")
+                                                setInput("Crea una nota de La galaxia del sombrero con una imagen de la galaxia y genera una tesis corta de la galaxia del sombrero docx dentro de la nota")
                                             }
                                         }}
                                         className="w-full h-11 rounded-xl bg-black dark:bg-white text-white dark:text-black text-sm font-bold hover:opacity-90 active:scale-[0.98] transition-all cursor-pointer"
@@ -1495,7 +1516,7 @@ export function AiAssistantPanel() {
 
                         {/* Guided Onboarding Tooltip Bubble above Input Bar */}
                         <AnimatePresence>
-                            {guidedDemoStep > 0 && (
+                            {guidedDemoStep > 0 && guidedDemoStep < 3 && (
                                 <motion.div
                                     initial={{ opacity: 0, y: 8, scale: 0.96 }}
                                     animate={{ opacity: 1, y: 0, scale: 1 }}
@@ -1518,6 +1539,48 @@ export function AiAssistantPanel() {
                                         aria-label="Cerrar sugerencia"
                                     >
                                         ×
+                                    </button>
+                                </motion.div>
+                            )}
+                        </AnimatePresence>
+
+                        {/* Keep / Revert Habit Reorder Floating Bar */}
+                        <AnimatePresence>
+                            {habitReorderRevertTasks && (
+                                <motion.div
+                                    initial={{ opacity: 0, y: 8, scale: 0.96 }}
+                                    animate={{ opacity: 1, y: 0, scale: 1 }}
+                                    exit={{ opacity: 0, y: 6, scale: 0.96 }}
+                                    transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+                                    className="mx-3 mb-1.5 flex items-center justify-center gap-3"
+                                >
+                                    <button
+                                        type="button"
+                                        onClick={() => {
+                                            setHabitReorderRevertTasks(null)
+                                            try { localStorage.setItem("mynotes_ai_guided_demo_v1", "done") } catch {}
+                                            useStore.getState().showToast(lt(language, "Orden de hábitos conservado", "Habit order kept"), "success")
+                                        }}
+                                        className="w-16 h-11 rounded-2xl bg-white dark:bg-zinc-900 border border-zinc-300 dark:border-zinc-700 text-zinc-900 dark:text-white flex items-center justify-center shadow-sm hover:bg-zinc-100 dark:hover:bg-zinc-800 active:scale-95 transition-all cursor-pointer"
+                                        title={lt(language, "Conservar cambio", "Keep change")}
+                                        aria-label={lt(language, "Conservar cambio", "Keep change")}
+                                    >
+                                        <Check className="w-5 h-5" strokeWidth={2.5} />
+                                    </button>
+                                    <button
+                                        type="button"
+                                        onClick={() => {
+                                            const prev = habitReorderRevertTasks
+                                            setHabitReorderRevertTasks(null)
+                                            useStore.setState({ tasks: prev })
+                                            try { localStorage.setItem("mynotes_ai_guided_demo_v1", "done") } catch {}
+                                            useStore.getState().showToast(lt(language, "Orden anterior restaurado", "Previous order restored"), "info")
+                                        }}
+                                        className="w-16 h-11 rounded-2xl bg-white dark:bg-zinc-900 border border-zinc-300 dark:border-zinc-700 text-zinc-900 dark:text-white flex items-center justify-center shadow-sm hover:bg-zinc-100 dark:hover:bg-zinc-800 active:scale-95 transition-all cursor-pointer"
+                                        title={lt(language, "Revertir cambio", "Revert change")}
+                                        aria-label={lt(language, "Revertir cambio", "Revert change")}
+                                    >
+                                        <ArrowLeft className="w-5 h-5" strokeWidth={2.5} />
                                     </button>
                                 </motion.div>
                             )}
@@ -1657,6 +1720,68 @@ export function AiAssistantPanel() {
                     </div>
                 </div>
             )}
+
+            {/* Step 3 Guided Demo Modal: Ask to Reprioritize Habits */}
+            <AnimatePresence>
+                {showHabitReorderAskModal && (
+                    <motion.div
+                        initial={{ opacity: 0 }}
+                        animate={{ opacity: 1 }}
+                        exit={{ opacity: 0 }}
+                        onClick={() => {
+                            setShowHabitReorderAskModal(false)
+                            setGuidedDemoStep(0)
+                            try { localStorage.setItem("mynotes_ai_guided_demo_v1", "done") } catch {}
+                        }}
+                        className="fixed inset-0 z-[136] flex items-center justify-center p-4 bg-black/45 backdrop-blur-sm"
+                    >
+                        <motion.div
+                            initial={{ opacity: 0, scale: 0.92, y: 16 }}
+                            animate={{ opacity: 1, scale: 1, y: 0 }}
+                            exit={{ opacity: 0, scale: 0.94, y: 10 }}
+                            transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
+                            onClick={(e) => e.stopPropagation()}
+                            className="w-full max-w-sm bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-white/10 rounded-[28px] shadow-2xl p-6 text-center"
+                        >
+                            <div className="flex justify-center mb-2">
+                                <CheckCircle2 className="w-11 h-11 text-zinc-700 dark:text-zinc-200" strokeWidth={1.9} />
+                            </div>
+                            <div className="w-full border-t border-zinc-200 dark:border-zinc-800 my-3" />
+                            <h3
+                                className="font-dancing text-[28px] leading-snug text-zinc-900 dark:text-white mb-5 select-none"
+                                style={{ fontFamily: "var(--font-dancing-script), 'Dancing Script', cursive" }}
+                            >
+                                ¿le gustaría reordenar por prioridades sus hábitos?
+                            </h3>
+                            <div className="flex items-center justify-center gap-3 max-w-[220px] mx-auto">
+                                <button
+                                    type="button"
+                                    onClick={() => {
+                                        setShowHabitReorderAskModal(false)
+                                        setGuidedDemoStep(0)
+                                        try { localStorage.setItem("mynotes_ai_guided_demo_v1", "done") } catch {}
+                                    }}
+                                    className="flex-1 h-10 rounded-xl bg-[#767676] dark:bg-zinc-700 text-white text-sm font-bold hover:opacity-90 active:scale-95 transition-all cursor-pointer"
+                                >
+                                    No
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={() => {
+                                        const snapshot = JSON.parse(JSON.stringify(useStore.getState().tasks || []))
+                                        setHabitReorderRevertTasks(snapshot)
+                                        setShowHabitReorderAskModal(false)
+                                        handleSend("Revisa mis hábitos y ordénalos por prioridad (alta, media, baja)")
+                                    }}
+                                    className="flex-1 h-10 rounded-xl bg-black dark:bg-white text-white dark:text-black text-sm font-bold hover:opacity-90 active:scale-95 transition-all cursor-pointer"
+                                >
+                                    Sí
+                                </button>
+                            </div>
+                        </motion.div>
+                    </motion.div>
+                )}
+            </AnimatePresence>
 
             {/* Partial Access 3-Button Authorization Modal */}
             <AnimatePresence>
