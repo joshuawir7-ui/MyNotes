@@ -265,7 +265,7 @@ export default function GoalsPage() {
                                 className="relative z-10 w-full max-w-lg md:max-w-3xl"
                                 onClick={(e) => e.stopPropagation()}
                             >
-                                <GlassSurface variant="sheet" className="w-full rounded-3xl">
+                                <div className="w-full rounded-3xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-white/10 shadow-2xl overflow-hidden">
                                     <div className="p-6 sm:p-8 max-h-[90vh] overflow-y-auto custom-scrollbar relative">
                                         <button
                                             onClick={() => setIsCreating(false)}
@@ -703,7 +703,7 @@ export default function GoalsPage() {
                                             </button>
                                         </form>
                                     </div>
-                                </GlassSurface>
+                                </div>
                             </motion.div>
                         </div>
                     )}

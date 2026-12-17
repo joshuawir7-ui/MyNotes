@@ -197,6 +197,7 @@ export function AiAssistantPanel() {
     const [pendingPermissions, setPendingPermissions] = useState<PendingPermissionAction[]>([])
     const [pendingAccessRequest, setPendingAccessRequest] = useState<PendingAccessRequest | null>(null)
     const [showPartialSetup, setShowPartialSetup] = useState(false)
+    const [guidedDemoStep, setGuidedDemoStep] = useState<0 | 1 | 2>(0)
     const lastBlockedQueryRef = useRef<{ text: string; attachments: PendingAttachment[] } | null>(null)
     const pendingPermissionMetaRef = useRef<AIChoreoMeta | null>(null)
     const isOpenRef = useRef(isOpen)
@@ -346,6 +347,9 @@ export function AiAssistantPanel() {
             const resetCfg: AIConfig = { ...cur, privacyAccepted: false, accessMode: undefined, safetyNoticeAccepted: false }
             saveAIConfig(resetCfg)
             setConfig(resetCfg)
+            try { localStorage.removeItem("mynotes_ai_guided_demo_v1") } catch {}
+            setGuidedDemoStep(0)
+            setInput("")
             setShowPartialSetup(false)
             setShowSettings(false)
             setIsOpen(true)
@@ -576,6 +580,20 @@ export function AiAssistantPanel() {
 
             if (result.pendingCommits.length > 0) {
                 runShowcaseChoreography(result.pendingCommits, result.choreoMeta)
+            }
+
+            if (guidedDemoStep === 1 && (result.choreoMeta?.createdNoteIds?.length || 0) > 0) {
+                const canUseGoals = config.accessMode === "full" || (config.accessMode === "partial" && Boolean((config.partialPermissions || DEFAULT_PARTIAL_PERMISSIONS).goals))
+                if (canUseGoals) {
+                    setGuidedDemoStep(2)
+                    setInput("Crea una meta constructiva para mejorar mi salud en 30 días")
+                } else {
+                    setGuidedDemoStep(0)
+                    try { localStorage.setItem("mynotes_ai_guided_demo_v1", "done") } catch {}
+                }
+            } else if (guidedDemoStep === 2) {
+                setGuidedDemoStep(0)
+                try { localStorage.setItem("mynotes_ai_guided_demo_v1", "done") } catch {}
             }
         } catch (err: any) {
             setMessages((prev) => [
@@ -1159,6 +1177,15 @@ export function AiAssistantPanel() {
                                             const next: AIConfig = { ...config, safetyNoticeAccepted: true }
                                             setConfig(next)
                                             saveAIConfig(next)
+                                            const canUseNotes =
+                                                next.accessMode === "full" ||
+                                                (next.accessMode === "partial" && Boolean((next.partialPermissions || DEFAULT_PARTIAL_PERMISSIONS).notes))
+                                            let alreadyDone = false
+                                            try { alreadyDone = localStorage.getItem("mynotes_ai_guided_demo_v1") === "done" } catch {}
+                                            if (canUseNotes && !alreadyDone) {
+                                                setGuidedDemoStep(1)
+                                                setInput("Crea una nota de La galaxia del sombrero y genera una tesis corta docx dentro de la nota")
+                                            }
                                         }}
                                         className="w-full h-11 rounded-xl bg-black dark:bg-white text-white dark:text-black text-sm font-bold hover:opacity-90 active:scale-[0.98] transition-all cursor-pointer"
                                     >
@@ -1465,6 +1492,36 @@ export function AiAssistantPanel() {
                                 })}
                             </div>
                         )}
+
+                        {/* Guided Onboarding Tooltip Bubble above Input Bar */}
+                        <AnimatePresence>
+                            {guidedDemoStep > 0 && (
+                                <motion.div
+                                    initial={{ opacity: 0, y: 8, scale: 0.96 }}
+                                    animate={{ opacity: 1, y: 0, scale: 1 }}
+                                    exit={{ opacity: 0, y: 6, scale: 0.96 }}
+                                    transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+                                    className="mx-3 mb-1.5 px-3.5 py-2 rounded-2xl bg-zinc-900 dark:bg-white text-white dark:text-zinc-900 text-xs font-medium shadow-lg flex items-center justify-between gap-2"
+                                >
+                                    <span>
+                                        {guidedDemoStep === 1
+                                            ? "Prueba cómo el agente puede hacer tareas por ti (escolares o trabajo)"
+                                            : "Prueba otro ejemplo: crea una meta constructiva para mejorar tu salud en 30 días"}
+                                    </span>
+                                    <button
+                                        type="button"
+                                        onClick={() => {
+                                            setGuidedDemoStep(0)
+                                            try { localStorage.setItem("mynotes_ai_guided_demo_v1", "done") } catch {}
+                                        }}
+                                        className="opacity-70 hover:opacity-100 text-sm leading-none px-1 cursor-pointer shrink-0"
+                                        aria-label="Cerrar sugerencia"
+                                    >
+                                        ×
+                                    </button>
+                                </motion.div>
+                            )}
+                        </AnimatePresence>
 
                         {/* Live Voice Dictation Wave Pill for AI Chat */}
                         <FloatingLiveDictationButton

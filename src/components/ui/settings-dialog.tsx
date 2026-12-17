@@ -1645,14 +1645,12 @@ export function SettingsDialog() {
                                 className="glass-scrim"
                             />
 
-                            <GlassSurface
-                                as={motion.div}
-                                variant="sheet"
+                            <motion.div
                                 initial={{ y: 24 }}
                                 animate={{ y: 0 }}
                                 exit={{ y: 24 }}
                                 transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
-                                className="relative w-full max-w-sm md:max-w-4xl rounded-[2rem]"
+                                className="relative w-full max-w-sm md:max-w-4xl rounded-[2rem] bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-white/10 shadow-2xl overflow-hidden"
                             >
                                 <div
                                     data-settings-scroll
@@ -2809,7 +2807,7 @@ export function SettingsDialog() {
                                     )}
                                 </div>
                                 </div>
-                            </GlassSurface>
+                            </motion.div>
                         </div>
                     )}
                 </AnimatePresence>,

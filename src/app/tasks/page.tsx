@@ -1496,14 +1496,12 @@ export default function TasksPage() {
                                 }}
                                 className="glass-scrim--light"
                             />
-                            <GlassSurface
-                                as={motion.div}
-                                variant="sheet"
+                            <motion.div
                                 initial={{ y: 24 }}
                                 animate={{ y: 0 }}
                                 exit={{ y: 24 }}
                                 transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
-                                className="relative w-full max-w-lg md:max-w-3xl rounded-3xl"
+                                className="relative w-full max-w-lg md:max-w-3xl rounded-3xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-white/10 shadow-2xl overflow-hidden"
                             >
                                 <div
                                     ref={creatorScrollContainerRef}
@@ -2339,7 +2337,7 @@ export default function TasksPage() {
                                         </div>
                                     </form>
                                 </div>
-                            </GlassSurface>
+                            </motion.div>
                         </div>
                     )}
                 </AnimatePresence>,
