@@ -597,7 +597,7 @@ const AI_TOOLS = [
         type: 'function',
         function: {
             name: 'create_goal',
-            description: 'Crea una nueva meta. Tipos: general, checklist (mini tareas), calendar (check diario de X días), checklist_calendar (mini tareas + check diario), time (horas acumuladas, targetValue en minutos), streak (racha de días consecutivos con totalDays), milestone (etapas en línea de tiempo con objectives), limit (límite máximo a no superar, con targetValue y unit), collection (libros/cursos con objectives), habit_linked (automática por hábitos con linkedHabitNames y targetValue).',
+            description: 'Crea una nueva meta (sin agregar fotos automáticamente salvo que el usuario lo pida). Tipos: general, checklist (mini tareas), calendar (check diario de X días), checklist_calendar (mini tareas + check diario), time (horas acumuladas, targetValue en minutos), streak (racha de días consecutivos con totalDays), milestone (etapas en línea de tiempo con objectives), limit (límite máximo a no superar, con targetValue y unit), collection (libros/cursos con objectives), habit_linked (automática por hábitos con linkedHabitNames y targetValue).',
             parameters: {
                 type: 'object',
                 properties: {

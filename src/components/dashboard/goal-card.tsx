@@ -583,12 +583,15 @@ export const GoalCard = memo(function GoalCard({ goal }: { goal: Goal }) {
                 const hasBudgetSection = !isCalendarGoal && !isSpecializedGoal && goal.targetValue !== undefined && goal.targetValue > 0
                 const limitRatio = isLimitGoal ? ((goal.currentValue || 0) / Math.max(1, goal.targetValue || 1)) : 0
                 const limitBarColor = limitRatio > 1 ? 'bg-rose-500' : limitRatio > 0.7 ? 'bg-amber-500' : 'bg-emerald-500'
-                const landscapeRowsClass = hasChecklist
-                    ? ((hasBudgetSection || isCalendarGoal) ? "sm:landscape:grid-rows-[auto_1fr_auto]" : "sm:landscape:grid-rows-[auto_1fr]")
-                    : ((hasBudgetSection || isCalendarGoal) ? "sm:landscape:grid-rows-[auto_1fr]" : "")
+                const hasPhotos = (goal.photos || []).length > 0
+                const landscapeRowsClass = hasPhotos
+                    ? (hasChecklist
+                        ? ((hasBudgetSection || isCalendarGoal) ? "sm:landscape:grid-rows-[auto_1fr_auto]" : "sm:landscape:grid-rows-[auto_1fr]")
+                        : ((hasBudgetSection || isCalendarGoal) ? "sm:landscape:grid-rows-[auto_1fr]" : ""))
+                    : ""
 
                 return (
-                    <div className={`grid grid-cols-1 sm:landscape:grid-cols-2 ${landscapeRowsClass} gap-x-6 gap-y-5 items-start`}>
+                    <div className={`grid grid-cols-1 ${hasPhotos ? `sm:landscape:grid-cols-2 ${landscapeRowsClass}` : ''} gap-x-6 gap-y-5 items-start`}>
                         {/* Progress Tracking (Top-Left in landscape, 1st in portrait) */}
                         <div className="space-y-4 sm:landscape:col-start-1 sm:landscape:row-start-1">
                             <div className="flex justify-between items-center text-sm">
@@ -1194,7 +1197,7 @@ export const GoalCard = memo(function GoalCard({ goal }: { goal: Goal }) {
                                     {lt(language, "No hay objetivos creados.", "No objectives created.")}
                                 </p>
                             )}
-                            <div className="grid grid-cols-1 sm:landscape:grid-cols-2 gap-2.5">
+                            <div className={`grid grid-cols-1 ${hasPhotos ? 'sm:landscape:grid-cols-2' : 'sm:grid-cols-2 lg:grid-cols-3'} gap-2.5`}>
                                 {(goal.objectives || []).map((obj) => (
                                     <div
                                         key={obj.id}

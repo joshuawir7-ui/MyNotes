@@ -201,6 +201,7 @@ export function AiAssistantPanel() {
     const [showHabitReorderAskModal, setShowHabitReorderAskModal] = useState(false)
     const [habitReorderRevertTasks, setHabitReorderRevertTasks] = useState<any[] | null>(null)
     const lastBlockedQueryRef = useRef<{ text: string; attachments: PendingAttachment[] } | null>(null)
+    const habitReorderAskTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
     const pendingPermissionMetaRef = useRef<AIChoreoMeta | null>(null)
     const isOpenRef = useRef(isOpen)
     isOpenRef.current = isOpen
@@ -363,6 +364,7 @@ export function AiAssistantPanel() {
         return () => {
             window.removeEventListener("mynotes:ai-config-changed", onCfgChange)
             window.removeEventListener("openAiPrivacyOnboarding", onOpenPrivacyPreview)
+            if (habitReorderAskTimerRef.current) clearTimeout(habitReorderAskTimerRef.current)
         }
     }, [])
 
@@ -590,13 +592,16 @@ export function AiAssistantPanel() {
                 const canUseGoals = config.accessMode === "full" || (config.accessMode === "partial" && Boolean((config.partialPermissions || DEFAULT_PARTIAL_PERMISSIONS).goals))
                 if (canUseGoals) {
                     setGuidedDemoStep(2)
-                    setInput("Crea una meta constructiva para mejorar mi salud en 30 días y con una imagen representativa")
+                    setInput("Crea una meta constructiva para mejorar mi salud en 30 días")
                 } else {
                     const hasTasks = (useStore.getState().tasks || []).length > 0
                     const canUseTasks = config.accessMode === "full" || (config.accessMode === "partial" && Boolean((config.partialPermissions || DEFAULT_PARTIAL_PERMISSIONS).tasks))
                     if (hasTasks && canUseTasks) {
                         setGuidedDemoStep(3)
-                        setShowHabitReorderAskModal(true)
+                        if (habitReorderAskTimerRef.current) clearTimeout(habitReorderAskTimerRef.current)
+                        habitReorderAskTimerRef.current = setTimeout(() => {
+                            setShowHabitReorderAskModal(true)
+                        }, 13000)
                     } else {
                         setGuidedDemoStep(0)
                         try { localStorage.setItem("mynotes_ai_guided_demo_v1", "done") } catch {}
@@ -607,7 +612,10 @@ export function AiAssistantPanel() {
                 const canUseTasks = config.accessMode === "full" || (config.accessMode === "partial" && Boolean((config.partialPermissions || DEFAULT_PARTIAL_PERMISSIONS).tasks))
                 if (hasTasks && canUseTasks) {
                     setGuidedDemoStep(3)
-                    setShowHabitReorderAskModal(true)
+                    if (habitReorderAskTimerRef.current) clearTimeout(habitReorderAskTimerRef.current)
+                    habitReorderAskTimerRef.current = setTimeout(() => {
+                        setShowHabitReorderAskModal(true)
+                    }, 13000)
                 } else {
                     setGuidedDemoStep(0)
                     try { localStorage.setItem("mynotes_ai_guided_demo_v1", "done") } catch {}
