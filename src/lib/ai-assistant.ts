@@ -99,6 +99,7 @@ export interface AIConfig {
     models?: Partial<Record<AIProviderId, string>>;
     privacyAccepted?: boolean;
     accessMode?: AIAccessMode;
+    safetyNoticeAccepted?: boolean;
     partialPermissions?: AIPartialPermissions;
 }
 
@@ -148,6 +149,7 @@ export function loadAIConfig(): AIConfig {
         models: {},
         privacyAccepted: false,
         accessMode: undefined,
+        safetyNoticeAccepted: false,
         partialPermissions: { ...DEFAULT_PARTIAL_PERMISSIONS },
     };
     if (typeof window === 'undefined') return defaults;
@@ -196,6 +198,7 @@ export function loadAIConfig(): AIConfig {
             models,
             privacyAccepted: Boolean(parsed.privacyAccepted),
             accessMode,
+            safetyNoticeAccepted: Boolean(parsed.safetyNoticeAccepted),
             partialPermissions,
         };
     } catch {

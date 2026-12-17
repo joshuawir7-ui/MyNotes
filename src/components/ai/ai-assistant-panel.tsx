@@ -343,7 +343,7 @@ export function AiAssistantPanel() {
         const onCfgChange = () => setConfig(loadAIConfig())
         const onOpenPrivacyPreview = () => {
             const cur = loadAIConfig()
-            const resetCfg: AIConfig = { ...cur, privacyAccepted: false, accessMode: undefined }
+            const resetCfg: AIConfig = { ...cur, privacyAccepted: false, accessMode: undefined, safetyNoticeAccepted: false }
             saveAIConfig(resetCfg)
             setConfig(resetCfg)
             setShowPartialSetup(false)
@@ -1121,6 +1121,50 @@ export function AiAssistantPanel() {
                                         </div>
                                     </div>
                                 )}
+                            </div>
+                        ) : !config.safetyNoticeAccepted ? (
+                            <div className="flex-1 min-h-0 overflow-y-auto p-6 flex flex-col items-center justify-center text-center">
+                                <svg
+                                    viewBox="0 0 24 24"
+                                    fill="none"
+                                    stroke="currentColor"
+                                    strokeWidth="1.9"
+                                    strokeLinecap="round"
+                                    strokeLinejoin="round"
+                                    className="w-14 h-14 text-zinc-900 dark:text-white mb-2.5 shrink-0"
+                                    aria-hidden="true"
+                                >
+                                    <path d="M12 2.5 4.5 5.6v5.8c0 4.9 3.2 9.4 7.5 10.6 4.3-1.2 7.5-5.7 7.5-10.6V5.6L12 2.5Z" />
+                                    <path d="m8.8 12.2 2.2 2.2 4.3-4.4" />
+                                </svg>
+                                <div className="w-full max-w-xs border-t border-zinc-200 dark:border-zinc-800 mb-3" />
+                                <h3
+                                    className="font-dancing text-[26px] leading-tight text-zinc-900 dark:text-white mb-3 select-none"
+                                    style={{ fontFamily: "var(--font-dancing-script), 'Dancing Script', cursive" }}
+                                >
+                                    Seguridad con la información proporcionada
+                                </h3>
+                                <p className="text-xs sm:text-[13px] text-zinc-700 dark:text-zinc-300 leading-relaxed max-w-xs mb-6">
+                                    La inteligencia Artificial tiene filtros que la obligan a buscar información en sitios seguros y verificados al momento en que le pides información sobre temas sensibles como{" "}
+                                    <strong className="font-bold text-zinc-900 dark:text-white">
+                                        salud, vida personal, temas que te pongan riesgo, temas psicológicos y Financieros
+                                    </strong>
+                                    , esto ya que queremos que la IA te muestre información clara y verificada por profesionales, y que no te ponga en riesgo o estafa. En caso de padecer alguna enfermedad médica, consulta cualquier recomendación de la IA con tu médico y recuerda verificar información importante (
+                                    <strong className="font-bold text-zinc-900 dark:text-white">Salud y Financiera</strong>).
+                                </p>
+                                <div className="w-full max-w-[210px]">
+                                    <button
+                                        type="button"
+                                        onClick={() => {
+                                            const next: AIConfig = { ...config, safetyNoticeAccepted: true }
+                                            setConfig(next)
+                                            saveAIConfig(next)
+                                        }}
+                                        className="w-full h-11 rounded-xl bg-black dark:bg-white text-white dark:text-black text-sm font-bold hover:opacity-90 active:scale-[0.98] transition-all cursor-pointer"
+                                    >
+                                        Comprendo
+                                    </button>
+                                </div>
                             </div>
                         ) : (
                         <>
