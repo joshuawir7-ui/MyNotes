@@ -1326,6 +1326,8 @@ export interface Appointment {
     description?: string
     status?: 'pending' | 'completed' | 'failed' | 'attendance' | 'absence' | 'tardiness'
     color?: string
+    image?: string
+    widgetColor?: 'pink' | 'red' | 'yellow' | 'green' | 'purple' | 'blue' | 'turquoise' | 'orange'
     lastUpdated?: number
 }
 

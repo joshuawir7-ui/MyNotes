@@ -1,0 +1,3291 @@
+﻿diff --git a/src/app/notes/page.tsx b/src/app/notes/page.tsx
+index f972e0d..ef8042c 100644
+--- a/src/app/notes/page.tsx
++++ b/src/app/notes/page.tsx
+@@ -5,7 +5,7 @@ import { useStore, Note } from "@/lib/store"
+ import { useShallow } from "zustand/react/shallow"
+ import React, { useState, useEffect, useMemo, memo } from "react"
+ import { useSearchParams } from "next/navigation"
+-import { Plus, StickyNote, Trash2, Calendar, ArrowUpAZ, ArrowDownAZ, Pin } from "lucide-react"
++import { Plus, StickyNote, Trash2, Calendar, ArrowUpAZ, ArrowDownAZ, Pin, Image as ImageIcon } from "lucide-react"
+ import { WelcomeNotesModal } from "@/components/ui/welcome-notes-modal"
+ import { isNoteEmpty } from "@/lib/note-utils"
+ import dynamic from "next/dynamic"
+@@ -368,32 +368,36 @@ function getRawNoteThumbnail(blocks: any[] | undefined): string | null {
+ 
+ const NoteThumbnail = memo(({ rawSrc }: { rawSrc: string | null }) => {
+     const resolvedUrl = useLocalUrl(rawSrc);
+-    const [isLoaded, setIsLoaded] = useState(false);
+     const [hasError, setHasError] = useState(false);
+ 
+     useEffect(() => {
+-        setIsLoaded(false);
+         setHasError(false);
+     }, [rawSrc, resolvedUrl]);
+ 
+-    const showImage = !!resolvedUrl && !hasError && isLoaded && !resolvedUrl.startsWith('indexeddb://') && !resolvedUrl.startsWith('drive://');
++    if (!rawSrc) return null;
+ 
+-    if (!rawSrc || hasError) return null;
++    const validSrc = !!resolvedUrl && !hasError && !resolvedUrl.startsWith('indexeddb://') && !resolvedUrl.startsWith('drive://');
++
++    if (!validSrc) {
++        return (
++            <div className="w-full mt-3 shrink-0 flex justify-center">
++                <div className="w-full h-24 rounded-xl bg-black/[0.04] dark:bg-white/[0.04] border border-black/5 dark:border-white/5 flex items-center justify-center">
++                    <ImageIcon className="w-6 h-6 text-muted-foreground/30" />
++                </div>
++            </div>
++        );
++    }
+ 
+     return (
+-        <div className={`w-full mt-3 shrink-0 flex justify-center transition-opacity duration-300 ${showImage ? 'opacity-100' : 'opacity-0 pointer-events-none'}`}>
+-            {resolvedUrl && !hasError && (
+-                <img
+-                    src={resolvedUrl}
+-                    alt="Note thumbnail"
+-                    className="max-w-full max-h-48 w-auto h-auto rounded-xl"
+-                    style={{ borderRadius: '12px', display: 'block' }}
+-                    loading="lazy"
+-                    decoding="async"
+-                    onLoad={() => setIsLoaded(true)}
+-                    onError={() => setHasError(true)}
+-                />
+-            )}
++        <div className="w-full mt-3 shrink-0 flex justify-center">
++            <img
++                src={resolvedUrl}
++                alt="Note thumbnail"
++                className="max-w-full max-h-48 w-auto h-auto rounded-xl"
++                style={{ borderRadius: '12px', display: 'block' }}
++                decoding="async"
++                onError={() => setHasError(true)}
++            />
+         </div>
+     );
+ });
+diff --git a/src/app/tasks/page.tsx b/src/app/tasks/page.tsx
+index dc10ace..c92aa4c 100644
+--- a/src/app/tasks/page.tsx
++++ b/src/app/tasks/page.tsx
+@@ -97,10 +97,15 @@ export default function TasksPage() {
+     const [showCreator, setShowCreator] = useState(false)
+     const [showGroupCreator, setShowGroupCreator] = useState(false)
+     const [showHistoryModal, setShowHistoryModal] = useState(false)
+-    const groupCreatorBlur = useDeferredBlur(showGroupCreator)
+-    const historyModalBlur = useDeferredBlur(showHistoryModal)
+     const [showNoteTasks, setShowNoteTasks] = useState(false)
+     const [lostDaysHabit, setLostDaysHabit] = useState<Task | null>(null)
++    const activeLostDaysHabit = useMemo(
++        () => (lostDaysHabit ? tasks.find(t => t.id === lostDaysHabit.id) || lostDaysHabit : null),
++        [tasks, lostDaysHabit]
++    )
++    const groupCreatorBlur = useDeferredBlur(showGroupCreator)
++    const historyModalBlur = useDeferredBlur(showHistoryModal)
++    const lostDaysModalBlur = useDeferredBlur(!!activeLostDaysHabit)
+     const [collapsedGroups, setCollapsedGroups] = useState<Record<string, boolean>>({})
+ 
+     useEffect(() => {
+@@ -1136,187 +1141,210 @@ export default function TasksPage() {
+                     message={language === 'es' ? "Esta acción no se puede deshacer y perderás tu progreso." : "This action cannot be undone and you will lose your progress."}
+                 />
+ 
+-                {/* Lost Days Interactive Popup Modal */}
++                {/* Lost Days Interactive Popup Modal — portaled to document.body so .gpu-accelerated transform doesn't shift fixed positioning */}
++                {isMounted && createPortal(
++                    <AnimatePresence>
++                        {activeLostDaysHabit && (
++                            <div
++                                role="dialog"
++                                aria-modal="true"
++                                aria-labelledby="lost-days-modal-title"
++                                className="fixed inset-0 z-[200000] flex items-center justify-center p-4 sm:p-6"
++                            >
++                                <motion.div
++                                    initial={{ opacity: 0 }}
++                                    animate={{ opacity: 1 }}
++                                    exit={{ opacity: 0 }}
++                                    onClick={() => setLostDaysHabit(null)}
++                                    className={`absolute inset-0 bg-black/55 ${lostDaysModalBlur ? "backdrop-blur-sm" : ""}`}
++                                />
++                                <motion.div
++                                    initial={{ opacity: 0, y: 20, scale: 0.92 }}
++                                    animate={{ opacity: 1, y: 0, scale: 1 }}
++                                    exit={{ opacity: 0, y: 15, scale: 0.94 }}
++                                    transition={{ type: "spring", damping: 25, stiffness: 320 }}
++                                    className="relative z-10 my-auto w-full max-w-md max-h-[90dvh] overflow-y-auto glass-panel p-6 rounded-3xl border border-zinc-200 dark:border-white/10 bg-white dark:bg-[#121215] shadow-2xl text-center flex flex-col items-center gap-4 text-foreground dark:text-white"
++                                >
++                                    <button
++                                        type="button"
++                                        aria-label={common.close || "Cerrar"}
++                                        onClick={() => setLostDaysHabit(null)}
++                                        className="absolute top-4 right-4 p-2 text-muted-foreground hover:text-foreground rounded-full hover:bg-black/5 dark:hover:bg-white/10 transition-colors"
++                                    >
++                                        <XIcon className="w-4 h-4" />
++                                    </button>
++
++                                    {/* Top circular icon - smaller size */}
++                                    <div className="w-11 h-11 rounded-full border border-zinc-200 dark:border-white/10 flex items-center justify-center bg-zinc-100 dark:bg-zinc-800/80 text-foreground shadow-sm mt-1">
++                                        {(() => {
++                                            const IconComponent = activeLostDaysHabit.icon && ICON_MAP[activeLostDaysHabit.icon] ? ICON_MAP[activeLostDaysHabit.icon] : Activity;
++                                            return <IconComponent className="w-5 h-5 text-zinc-800 dark:text-zinc-100" />;
++                                        })()}
++                                    </div>
++
++                                    {/* Habit Title */}
++                                    <h3 id="lost-days-modal-title" className="text-lg font-bold tracking-tight text-zinc-900 dark:text-white">
++                                        {activeLostDaysHabit.title}
++                                    </h3>
++
++                                    {/* Subtitle */}
++                                    <p className="text-sm font-semibold text-zinc-800 dark:text-zinc-200 leading-snug">
++                                        {language === 'es' ? (
++                                            <>Perdiste <span className="text-red-500 font-extrabold text-base">{activeLostDaysHabit.missed || 0}</span> veces este hábito, póngase al día</>
++                                        ) : (
++                                            <>You missed <span className="text-red-500 font-extrabold text-base">{activeLostDaysHabit.missed || 0}</span> times this habit, catch up</>
++                                        )}
++                                    </p>
++
++                                    {/* Action Buttons Row */}
++                                    <div className="flex items-center justify-center gap-2 w-full mt-2">
++                                        {/* Button 1: Cumplir hoy */}
++                                        {(() => {
++                                            const nowObj = new Date();
++                                            const todayStr = getLocalDateString(nowObj);
++                                            const isTodayActiveForModal =
++                                                activeLostDaysHabit.recurrence === 'None' ||
++                                                activeLostDaysHabit.recurrence === 'Once' ||
++                                                !activeLostDaysHabit.activeDays ||
++                                                (activeLostDaysHabit.recurrence === 'Monthly'
++                                                    ? activeLostDaysHabit.activeDays.includes(nowObj.getDate())
++                                                    : activeLostDaysHabit.activeDays.includes(nowObj.getDay()));
++                                            const isCompletedToday = activeLostDaysHabit.completedDates && Array.isArray(activeLostDaysHabit.completedDates)
++                                                ? activeLostDaysHabit.completedDates.includes(todayStr)
++                                                : activeLostDaysHabit.completed;
++
++                                            return (
++                                                <button
++                                                    type="button"
++                                                    disabled={isCompletedToday || !isTodayActiveForModal}
++                                                    onClick={() => {
++                                                        handleToggleTask(activeLostDaysHabit);
++                                                    }}
++                                                    className={`flex-1 h-11 px-3 rounded-xl font-extrabold text-xs transition-all shadow-sm flex items-center justify-center gap-1.5 whitespace-nowrap ${
++                                                        isCompletedToday
++                                                            ? 'bg-green-500 text-white cursor-default shadow-green-500/20 border border-green-500'
++                                                            : !isTodayActiveForModal
++                                                                ? 'bg-zinc-100 text-zinc-400 border border-zinc-200 dark:bg-zinc-800/60 dark:text-zinc-600 dark:border-zinc-700/50 cursor-not-allowed'
++                                                                : 'bg-white text-zinc-900 border border-zinc-200 hover:bg-zinc-50 dark:bg-zinc-800 dark:text-white dark:border-zinc-700 dark:hover:bg-zinc-700 cursor-pointer'
++                                                    }`}
++                                                >
++                                                    {isCompletedToday ? <Check className="w-4 h-4" /> : null}
++                                                    {!isTodayActiveForModal && !isCompletedToday
++                                                        ? (language === 'es' ? 'Inactivo hoy' : 'Inactive today')
++                                                        : (language === 'es' ? 'Cumplir hoy' : 'Complete today')}
++                                                </button>
++                                            );
++                                        })()}
++
++                                        {/* Button 2: Cumplir día pasado */}
++                                        <button
++                                            type="button"
++                                            disabled={(activeLostDaysHabit.missed || 0) <= 0}
++                                            onClick={() => {
++                                                decrementLostDays(activeLostDaysHabit.id);
++                                                showToast(language === 'es' ? "Día pasado cumplido (-1 día)" : "Past day completed (-1 day)", "success");
++                                            }}
++                                            className={`flex-1 h-11 px-3 rounded-xl font-extrabold text-xs transition-all shadow-sm flex items-center justify-center whitespace-nowrap ${
++                                                (activeLostDaysHabit.missed || 0) > 0
++                                                    ? 'bg-black text-white dark:bg-white dark:text-black hover:scale-105 active:scale-95 cursor-pointer'
++                                                    : 'bg-zinc-100 text-zinc-400 border border-zinc-200 dark:bg-zinc-800/60 dark:text-zinc-600 dark:border-zinc-700/50 cursor-not-allowed'
++                                            }`}
++                                        >
++                                            {language === 'es' ? 'Cumplir día pasado' : 'Complete past day'}
++                                        </button>
++
++                                        {/* Button 3: Reset count */}
++                                        <button
++                                            type="button"
++                                            onClick={() => {
++                                                resetLostDays(activeLostDaysHabit.id);
++                                                showToast(language === 'es' ? "Conteo de días perdidos reiniciado a 0" : "Lost days count reset to 0", "info");
++                                            }}
++                                            className="w-11 h-11 bg-zinc-100 dark:bg-zinc-800 text-zinc-800 dark:text-zinc-200 border border-zinc-200 dark:border-zinc-700 hover:bg-zinc-200 dark:hover:bg-zinc-700 rounded-xl transition-all shadow-sm flex items-center justify-center shrink-0 active:scale-95"
++                                            title={language === 'es' ? "Reiniciar a 0" : "Reset to 0"}
++                                        >
++                                            <RotateCcw className="w-4 h-4" />
++                                        </button>
++                                    </div>
++
++                                    {/* Subtext */}
++                                    <p className="text-[10px] text-zinc-500 dark:text-zinc-400 leading-tight mt-1 font-medium">
++                                        {language === 'es'
++                                            ? "También tiene la posibilidad de reiniciar el conteo de días perdidos a 0"
++                                            : "You also have the option to reset the lost days count to 0"}
++                                    </p>
++                                </motion.div>
++                            </div>
++                        )}
++                    </AnimatePresence>,
++                    document.body
++                )}
++            </div>
++
++            {/* Task Group Creator Modal */}
++            {isMounted && createPortal(
+                 <AnimatePresence>
+-                    {lostDaysHabit && (
+-                        <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 sm:p-6">
++                    {showGroupCreator && (
++                        <div className="fixed inset-0 z-[200000] flex items-center justify-center p-4 sm:p-6">
+                             <motion.div
+                                 initial={{ opacity: 0 }}
+                                 animate={{ opacity: 1 }}
+                                 exit={{ opacity: 0 }}
+-                                onClick={() => setLostDaysHabit(null)}
+-                                className="absolute inset-0 bg-transparent"
++                                onClick={() => setShowGroupCreator(false)}
++                                className={`absolute inset-0 bg-black/60 ${groupCreatorBlur ? "backdrop-blur-md" : ""}`}
+                             />
+                             <motion.div
+                                 initial={{ opacity: 0, y: 20, scale: 0.9 }}
+                                 animate={{ opacity: 1, y: 0, scale: 1 }}
+                                 exit={{ opacity: 0, y: 20, scale: 0.9 }}
+-                                className="relative w-full max-w-md glass-panel p-6 rounded-3xl border border-zinc-200 dark:border-white/10 bg-white dark:bg-[#121215] shadow-2xl text-center flex flex-col items-center gap-4 text-foreground dark:text-white"
++                                className="relative z-10 my-auto w-full max-w-md glass-panel p-8 rounded-3xl border border-zinc-200 dark:border-white/10 bg-card shadow-[0_20px_50px_rgba(0,0,0,0.15)]"
+                             >
+-                                <button
+-                                    onClick={() => setLostDaysHabit(null)}
+-                                    className="absolute top-4 right-4 p-2 text-muted-foreground hover:text-foreground rounded-full hover:bg-black/5 dark:hover:bg-white/10 transition-colors"
+-                                >
+-                                    <XIcon className="w-4 h-4" />
+-                                </button>
+-
+-                                {/* Top circular icon - smaller size */}
+-                                <div className="w-11 h-11 rounded-full border border-zinc-200 dark:border-white/10 flex items-center justify-center bg-zinc-100 dark:bg-zinc-800/80 text-foreground shadow-sm mt-1">
+-                                    {(() => {
+-                                        const IconComponent = lostDaysHabit.icon && ICON_MAP[lostDaysHabit.icon] ? ICON_MAP[lostDaysHabit.icon] : Activity;
+-                                        return <IconComponent className="w-5 h-5 text-zinc-800 dark:text-zinc-100" />;
+-                                    })()}
+-                                </div>
+-
+-                                {/* Habit Title */}
+-                                <h3 className="text-lg font-bold tracking-tight text-zinc-900 dark:text-white">
+-                                    {lostDaysHabit.title}
+-                                </h3>
+-
+-                                {/* Subtitle */}
+-                                <p className="text-sm font-semibold text-zinc-800 dark:text-zinc-200 leading-snug">
+-                                    {language === 'es' ? (
+-                                        <>Perdiste <span className="text-red-500 font-extrabold text-base">{lostDaysHabit.missed || 0}</span> veces este hábito, póngase al día</>
+-                                    ) : (
+-                                        <>You missed <span className="text-red-500 font-extrabold text-base">{lostDaysHabit.missed || 0}</span> times this habit, catch up</>
+-                                    )}
+-                                </p>
+-
+-                                {/* Action Buttons Row */}
+-                                <div className="flex items-center justify-center gap-2 w-full mt-2">
+-                                    {/* Button 1: Cumplir hoy */}
+-                                    {(() => {
+-                                        const todayStr = getLocalDateString();
+-                                        const isCompletedToday = lostDaysHabit.completedDates && Array.isArray(lostDaysHabit.completedDates)
+-                                            ? lostDaysHabit.completedDates.includes(todayStr)
+-                                            : lostDaysHabit.completed;
+-
+-                                        return (
+-                                            <button
+-                                                type="button"
+-                                                disabled={isCompletedToday}
+-                                                onClick={() => {
+-                                                    handleToggleTask(lostDaysHabit);
+-                                                    setLostDaysHabit(prev => prev ? { ...prev, completed: true, completedDates: [...(prev.completedDates || []), todayStr] } : null);
+-                                                }}
+-                                                className={`flex-1 h-11 px-3 rounded-xl font-extrabold text-xs transition-all shadow-sm flex items-center justify-center gap-1.5 whitespace-nowrap ${
+-                                                    isCompletedToday
+-                                                        ? 'bg-green-500 text-white cursor-default shadow-green-500/20 border border-green-500'
+-                                                        : 'bg-white text-zinc-900 border border-zinc-200 hover:bg-zinc-50 dark:bg-zinc-800 dark:text-white dark:border-zinc-700 dark:hover:bg-zinc-700 cursor-pointer'
+-                                                }`}
+-                                            >
+-                                                {isCompletedToday ? <Check className="w-4 h-4" /> : null}
+-                                                {language === 'es' ? 'Cumplir hoy' : 'Complete today'}
+-                                            </button>
+-                                        );
+-                                    })()}
+-
+-                                    {/* Button 2: Cumplir día pasado */}
+-                                    <button
+-                                        type="button"
+-                                        disabled={(lostDaysHabit.missed || 0) <= 0}
+-                                        onClick={() => {
+-                                            decrementLostDays(lostDaysHabit.id);
+-                                            showToast(language === 'es' ? "Día pasado cumplido (-1 día)" : "Past day completed (-1 day)", "success");
+-                                            setLostDaysHabit(prev => prev ? { ...prev, missed: Math.max(0, (prev.missed || 0) - 1) } : null);
+-                                        }}
+-                                        className={`flex-1 h-11 px-3 rounded-xl font-extrabold text-xs transition-all shadow-sm flex items-center justify-center whitespace-nowrap ${
+-                                            (lostDaysHabit.missed || 0) > 0
+-                                                ? 'bg-black text-white dark:bg-white dark:text-black hover:scale-105 active:scale-95 cursor-pointer'
+-                                                : 'bg-zinc-100 text-zinc-400 border border-zinc-200 dark:bg-zinc-800/60 dark:text-zinc-600 dark:border-zinc-700/50 cursor-not-allowed'
+-                                        }`}
+-                                    >
+-                                        {language === 'es' ? 'Cumplir día pasado' : 'Complete past day'}
+-                                    </button>
+-
+-                                    {/* Button 3: Reset count */}
++                                <h3 className="text-2xl font-black mb-6">{t.newTaskGroup}</h3>
++                                <div className="space-y-4">
++                                    <div className="space-y-2">
++                                        <label className="text-xs font-bold uppercase tracking-widest text-muted-foreground">{t.groupName}</label>
++                                        <input
++                                            type="text"
++                                            placeholder="Ej: Tareas Escolares"
++                                            value={groupTitle}
++                                            onChange={(e) => setGroupTitle(e.target.value)}
++                                            className="w-full bg-background/50 border border-white/10 rounded-xl px-5 py-3 outline-none focus:border-indigo-500 transition-all"
++                                            autoFocus
++                                        />
++                                    </div>
++                                    <div className="space-y-2">
++                                        <label className="text-xs font-bold uppercase tracking-widest text-muted-foreground">{t.groupColor}</label>
++                                        <div className="flex gap-3">
++                                            {["#8b5cf6", "#3b82f6", "#ef4444", "#10b981", "#f59e0b"].map(c => (
++                                                <button
++                                                    key={c}
++                                                    onClick={() => setGroupColor(c)}
++                                                    className={`w-10 h-10 rounded-full border-2 transition-all ${groupColor === c ? 'border-white scale-110' : 'border-transparent opacity-50'}`}
++                                                    style={{ backgroundColor: c }}
++                                                />
++                                            ))}
++                                        </div>
++                                    </div>
+                                     <button
+-                                        type="button"
+                                         onClick={() => {
+-                                            resetLostDays(lostDaysHabit.id);
+-                                            showToast(language === 'es' ? "Conteo de días perdidos reiniciado a 0" : "Lost days count reset to 0", "info");
+-                                            setLostDaysHabit(prev => prev ? { ...prev, missed: 0 } : null);
++                                            if (groupTitle) {
++                                                addTaskGroup(groupTitle, groupColor);
++                                                showToast(language === 'es' ? "Grupo creado" : "Group created", "success");
++                                                setGroupTitle("");
++                                                setShowGroupCreator(false);
++                                            }
+                                         }}
+-                                        className="w-11 h-11 bg-zinc-100 dark:bg-zinc-800 text-zinc-800 dark:text-zinc-200 border border-zinc-200 dark:border-zinc-700 hover:bg-zinc-200 dark:hover:bg-zinc-700 rounded-xl transition-all shadow-sm flex items-center justify-center shrink-0 active:scale-95"
+-                                        title={language === 'es' ? "Reiniciar a 0" : "Reset to 0"}
++                                        className="w-full py-4 bg-indigo-600 text-white rounded-2xl font-bold mt-4 shadow-lg shadow-indigo-600/20"
+                                     >
+-                                        <RotateCcw className="w-4 h-4" />
++                                        {t.createGroup}
+                                     </button>
+                                 </div>
+-
+-                                {/* Subtext */}
+-                                <p className="text-[10px] text-zinc-500 dark:text-zinc-400 leading-tight mt-1 font-medium">
+-                                    {language === 'es'
+-                                        ? "También tiene la posibilidad de reiniciar el conteo de días perdidos a 0"
+-                                        : "You also have the option to reset the lost days count to 0"}
+-                                </p>
+                             </motion.div>
+                         </div>
+                     )}
+-                </AnimatePresence>
+-            </div>
+-
+-            {/* Task Group Creator Modal */}
+-            <AnimatePresence>
+-                {showGroupCreator && (
+-                    <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 sm:p-6">
+-                        <motion.div
+-                            initial={{ opacity: 0 }}
+-                            animate={{ opacity: 1 }}
+-                            exit={{ opacity: 0 }}
+-                            onClick={() => setShowGroupCreator(false)}
+-                            className={`absolute inset-0 bg-black/60 ${groupCreatorBlur ? "backdrop-blur-md" : ""}`}
+-                        />
+-                        <motion.div
+-                            initial={{ opacity: 0, y: 20, scale: 0.9 }}
+-                            animate={{ opacity: 1, y: 0, scale: 1 }}
+-                            exit={{ opacity: 0, y: 20, scale: 0.9 }}
+-                            className="relative w-full max-w-md glass-panel p-8 rounded-3xl border border-zinc-200 dark:border-white/10 bg-card shadow-[0_20px_50px_rgba(0,0,0,0.15)]"
+-                        >
+-                            <h3 className="text-2xl font-black mb-6">{t.newTaskGroup}</h3>
+-                            <div className="space-y-4">
+-                                <div className="space-y-2">
+-                                    <label className="text-xs font-bold uppercase tracking-widest text-muted-foreground">{t.groupName}</label>
+-                                    <input
+-                                        type="text"
+-                                        placeholder="Ej: Tareas Escolares"
+-                                        value={groupTitle}
+-                                        onChange={(e) => setGroupTitle(e.target.value)}
+-                                        className="w-full bg-background/50 border border-white/10 rounded-xl px-5 py-3 outline-none focus:border-indigo-500 transition-all"
+-                                        autoFocus
+-                                    />
+-                                </div>
+-                                <div className="space-y-2">
+-                                    <label className="text-xs font-bold uppercase tracking-widest text-muted-foreground">{t.groupColor}</label>
+-                                    <div className="flex gap-3">
+-                                        {["#8b5cf6", "#3b82f6", "#ef4444", "#10b981", "#f59e0b"].map(c => (
+-                                            <button
+-                                                key={c}
+-                                                onClick={() => setGroupColor(c)}
+-                                                className={`w-10 h-10 rounded-full border-2 transition-all ${groupColor === c ? 'border-white scale-110' : 'border-transparent opacity-50'}`}
+-                                                style={{ backgroundColor: c }}
+-                                            />
+-                                        ))}
+-                                    </div>
+-                                </div>
+-                                <button
+-                                    onClick={() => {
+-                                        if (groupTitle) {
+-                                            addTaskGroup(groupTitle, groupColor);
+-                                            showToast(language === 'es' ? "Grupo creado" : "Group created", "success");
+-                                            setGroupTitle("");
+-                                            setShowGroupCreator(false);
+-                                        }
+-                                    }}
+-                                    className="w-full py-4 bg-indigo-600 text-white rounded-2xl font-bold mt-4 shadow-lg shadow-indigo-600/20"
+-                                >
+-                                    {t.createGroup}
+-                                </button>
+-                            </div>
+-                        </motion.div>
+-                    </div>
+-                )}
+-            </AnimatePresence>
++                </AnimatePresence>,
++                document.body
++            )}
+ 
+             {/* Creator Modal */}
+             {isMounted && createPortal(
+@@ -1920,82 +1948,85 @@ export default function TasksPage() {
+             )}
+ 
+             {/* History Modal */}
+-            <AnimatePresence>
+-                {showHistoryModal && (
+-                    <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 sm:p-6">
+-                        <motion.div
+-                            initial={{ opacity: 0 }}
+-                            animate={{ opacity: 1 }}
+-                            exit={{ opacity: 0 }}
+-                            onClick={() => setShowHistoryModal(false)}
+-                            className={`absolute inset-0 bg-black/60 ${historyModalBlur ? "backdrop-blur-md" : ""}`}
+-                        />
+-                        <motion.div
+-                            initial={{ opacity: 0, y: 20, scale: 0.9 }}
+-                            animate={{ opacity: 1, y: 0, scale: 1 }}
+-                            exit={{ opacity: 0, y: 20, scale: 0.9 }}
+-                            className="relative w-full max-w-lg glass-panel p-6 sm:p-8 rounded-3xl border border-zinc-200 dark:border-white/10 bg-card shadow-[0_20px_50px_rgba(0,0,0,0.15)] overflow-hidden flex flex-col max-h-[80vh]"
+-                        >
+-                            <button
++            {isMounted && createPortal(
++                <AnimatePresence>
++                    {showHistoryModal && (
++                        <div className="fixed inset-0 z-[200000] flex items-center justify-center p-4 sm:p-6">
++                            <motion.div
++                                initial={{ opacity: 0 }}
++                                animate={{ opacity: 1 }}
++                                exit={{ opacity: 0 }}
+                                 onClick={() => setShowHistoryModal(false)}
+-                                className="absolute top-4 right-4 p-2 text-muted-foreground hover:text-foreground transition-colors hover:bg-white/5 rounded-full"
++                                className={`absolute inset-0 bg-black/60 ${historyModalBlur ? "backdrop-blur-md" : ""}`}
++                            />
++                            <motion.div
++                                initial={{ opacity: 0, y: 20, scale: 0.9 }}
++                                animate={{ opacity: 1, y: 0, scale: 1 }}
++                                exit={{ opacity: 0, y: 20, scale: 0.9 }}
++                                className="relative z-10 my-auto w-full max-w-lg glass-panel p-6 sm:p-8 rounded-3xl border border-zinc-200 dark:border-white/10 bg-card shadow-[0_20px_50px_rgba(0,0,0,0.15)] overflow-hidden flex flex-col max-h-[80vh]"
+                             >
+-                                <XIcon className="w-5 h-5" />
+-                            </button>
++                                <button
++                                    onClick={() => setShowHistoryModal(false)}
++                                    className="absolute top-4 right-4 p-2 text-muted-foreground hover:text-foreground transition-colors hover:bg-white/5 rounded-full"
++                                >
++                                    <XIcon className="w-5 h-5" />
++                                </button>
+ 
+-                            <h3 className="text-2xl font-black mb-1 flex items-center gap-2">
+-                                <History className="w-6 h-6 text-primary" />
+-                                {language === 'es' ? 'Historial de Hábitos' : 'Habits History'}
+-                            </h3>
+-                            <p className="text-xs text-muted-foreground uppercase tracking-widest font-bold mb-6">
+-                                {language === 'es' ? 'Últimos 7 días' : 'Last 7 days'}
+-                            </p>
+-
+-                            <div className="flex-1 overflow-y-auto pr-1 space-y-6 custom-scrollbar min-h-[300px]">
+-                                {habitHistory.length === 0 ? (
+-                                    <div className="py-12 flex flex-col items-center justify-center border-2 border-dashed border-white/5 rounded-2xl opacity-40">
+-                                        <History className="w-8 h-8 mb-2" />
+-                                        <p className="text-xs font-bold uppercase tracking-widest">
+-                                            {language === 'es' ? 'No hay hábitos completados' : 'No completed habits'}
+-                                        </p>
+-                                    </div>
+-                                ) : (
+-                                    habitHistory.map((dayGroup) => (
+-                                        <div key={dayGroup.dateStr} className="space-y-2">
+-                                            <h4 className="text-xs font-black uppercase tracking-wider text-primary">
+-                                                {dayGroup.label}
+-                                            </h4>
+-                                            <div className="space-y-1.5">
+-                                                {dayGroup.items.map((item, i) => (
+-                                                    <div
+-                                                        key={`${dayGroup.dateStr}-${i}`}
+-                                                        className="flex items-center justify-between p-3 rounded-xl bg-white/[0.03] border border-white/5"
+-                                                    >
+-                                                        <span className="font-semibold text-sm text-foreground">
+-                                                            {item.habitTitle}
+-                                                        </span>
+-                                                        <span className="text-xs font-bold text-muted-foreground/60 bg-white/5 px-2 py-0.5 rounded-md flex items-center gap-1">
+-                                                            <Check className="w-3.5 h-3.5 text-green-500" />
+-                                                            {item.time}
+-                                                        </span>
+-                                                    </div>
+-                                                ))}
+-                                            </div>
++                                <h3 className="text-2xl font-black mb-1 flex items-center gap-2">
++                                    <History className="w-6 h-6 text-primary" />
++                                    {language === 'es' ? 'Historial de Hábitos' : 'Habits History'}
++                                </h3>
++                                <p className="text-xs text-muted-foreground uppercase tracking-widest font-bold mb-6">
++                                    {language === 'es' ? 'Últimos 7 días' : 'Last 7 days'}
++                                </p>
++
++                                <div className="flex-1 overflow-y-auto pr-1 space-y-6 custom-scrollbar min-h-[300px]">
++                                    {habitHistory.length === 0 ? (
++                                        <div className="py-12 flex flex-col items-center justify-center border-2 border-dashed border-white/5 rounded-2xl opacity-40">
++                                            <History className="w-8 h-8 mb-2" />
++                                            <p className="text-xs font-bold uppercase tracking-widest">
++                                                {language === 'es' ? 'No hay hábitos completados' : 'No completed habits'}
++                                            </p>
+                                         </div>
+-                                    ))
+-                                )}
+-                            </div>
++                                    ) : (
++                                        habitHistory.map((dayGroup) => (
++                                            <div key={dayGroup.dateStr} className="space-y-2">
++                                                <h4 className="text-xs font-black uppercase tracking-wider text-primary">
++                                                    {dayGroup.label}
++                                                </h4>
++                                                <div className="space-y-1.5">
++                                                    {dayGroup.items.map((item, i) => (
++                                                        <div
++                                                            key={`${dayGroup.dateStr}-${i}`}
++                                                            className="flex items-center justify-between p-3 rounded-xl bg-white/[0.03] border border-white/5"
++                                                        >
++                                                            <span className="font-semibold text-sm text-foreground">
++                                                                {item.habitTitle}
++                                                            </span>
++                                                            <span className="text-xs font-bold text-muted-foreground/60 bg-white/5 px-2 py-0.5 rounded-md flex items-center gap-1">
++                                                                <Check className="w-3.5 h-3.5 text-green-500" />
++                                                                {item.time}
++                                                            </span>
++                                                        </div>
++                                                    ))}
++                                                </div>
++                                            </div>
++                                        ))
++                                    )}
++                                </div>
+ 
+-                            <button
+-                                onClick={() => setShowHistoryModal(false)}
+-                                className="w-full py-3 bg-white/5 hover:bg-white/10 border border-white/10 text-foreground font-bold rounded-2xl mt-6 transition-all"
+-                            >
+-                                {language === 'es' ? 'Cerrar' : 'Close'}
+-                            </button>
+-                        </motion.div>
+-                    </div>
+-                )}
+-            </AnimatePresence>
++                                <button
++                                    onClick={() => setShowHistoryModal(false)}
++                                    className="w-full py-3 bg-white/5 hover:bg-white/10 border border-white/10 text-foreground font-bold rounded-2xl mt-6 transition-all"
++                                >
++                                    {language === 'es' ? 'Cerrar' : 'Close'}
++                                </button>
++                            </motion.div>
++                        </div>
++                    )}
++                </AnimatePresence>,
++                document.body
++            )}
+ 
+             {/* Onboarding Banners for Steps 8, 9, 10 */}
+             <AnimatePresence mode="wait">
+@@ -2086,19 +2117,19 @@ const HabitCard = memo(({
+ }) => {
+     const todayObj = new Date()
+     const currentDay = todayObj.getDay() // 0=Sun, 1=Mon, ..., 6=Sat
+-    const isTodayActive = habit.recurrence === 'None' || habit.recurrence === 'Once' || !habit.activeDays || habit.activeDays.includes(currentDay)
++    const isTodayActive = habit.recurrence === 'None' || habit.recurrence === 'Once' || !habit.activeDays || (habit.recurrence === 'Monthly' ? habit.activeDays.includes(todayObj.getDate()) : habit.activeDays.includes(currentDay))
+     const displayCompleted = isCompleted && isTodayActive
+ 
+     const handleCardClick = (e: React.MouseEvent) => {
+-        if (!isTodayActive) return;
+         const target = e.target as HTMLElement;
+         if (target.closest('button') || target.closest('input')) return;
+ 
+         if (habit.countLostDays && onOpenLostDaysModal) {
+             onOpenLostDaysModal(habit);
+-        } else {
+-            handleToggleTask(habit);
++            return;
+         }
++        if (!isTodayActive) return;
++        handleToggleTask(habit);
+     };
+ 
+     return (
+@@ -2141,18 +2172,16 @@ const HabitCard = memo(({
+                     <div className="flex items-center justify-between w-full min-w-0 gap-4">
+                         <div className="flex items-center gap-4 min-w-0 flex-1">
+                             <button
+-                                disabled={!isTodayActive}
++                                disabled={!isTodayActive && !habit.countLostDays}
+                                 onClick={(e) => {
+                                     e.stopPropagation();
+-                                    if (isTodayActive) {
+-                                        if (habit.countLostDays && onOpenLostDaysModal) {
+-                                            onOpenLostDaysModal(habit);
+-                                        } else {
+-                                            handleToggleTask(habit);
+-                                        }
++                                    if (habit.countLostDays && onOpenLostDaysModal) {
++                                        onOpenLostDaysModal(habit);
++                                    } else if (isTodayActive) {
++                                        handleToggleTask(habit);
+                                     }
+                                 }}
+-                                className={`relative group/check flex-shrink-0 ${!isTodayActive ? 'cursor-not-allowed' : ''}`}
++                                className={`relative group/check flex-shrink-0 ${!isTodayActive && !habit.countLostDays ? 'cursor-not-allowed' : ''}`}
+                             >
+                                 <motion.div
+                                     initial={false}
+@@ -2254,7 +2283,7 @@ const HabitCard = memo(({
+                         </div>
+ 
+                         <div className="flex items-center gap-3 flex-shrink-0">
+-                            {/* Missed Counter / Lost Days badge for habit that has countLostDays */}
++                            {/* Missed Counter / Lost Days badge ONLY for habits with countLostDays enabled */}
+                             {habit.countLostDays ? (
+                                 <div
+                                     onClick={(e) => {
+@@ -2268,14 +2297,7 @@ const HabitCard = memo(({
+                                     </div>
+                                     <div className="text-xl font-black leading-none">{missed}</div>
+                                 </div>
+-                            ) : (missed > 0 && !displayCompleted && (
+-                                <div className={`flex flex-col items-end ${habit.habitType === 'bad' ? 'text-white' : 'text-red-400'}`}>
+-                                    <div className={`text-[10px] font-bold uppercase tracking-wider flex items-center gap-1 ${habit.habitType === 'bad' ? 'opacity-90' : 'opacity-70'}`}>
+-                                        {t.missed}
+-                                    </div>
+-                                    <div className="text-xl font-black leading-none">{missed}</div>
+-                                </div>
+-                            ))}
++                            ) : null}
+ 
+                             <div className="hidden md:flex items-center gap-1">
+                                 <motion.button
+diff --git a/src/components/notes/note-editor.tsx b/src/components/notes/note-editor.tsx
+index 2f552ea..39e8371 100644
+--- a/src/components/notes/note-editor.tsx
++++ b/src/components/notes/note-editor.tsx
+@@ -2304,50 +2304,108 @@ function FontDropdown({ language, applyFormat }: { language: string, applyFormat
+ 
+ // Sub-components for blocks (Inline for simplicity now, could separate)
+ 
++const sessionAutoAttemptedAttachments = new Set<string>();
++
+ function ImageBlockRenderer({ block, idx, isFirst, isLast, moveBlock, removeBlock, onChange, onImageClick, noteId }: any) {
++    const language = useStore(state => state.language);
+     const [showControls, setShowControls] = useState(false);
+     const [isResizingActive, setIsResizingActive] = useState(false);
+     const longPressTimerRef = useRef<NodeJS.Timeout | null>(null);
+     const suppressClickRef = useRef(false);
+     const touchStartPosRef = useRef<{ x: number, y: number } | null>(null);
+-    const hasImage = typeof block.content === 'string' && block.content;
+-    const isDownloading = block.isDownloading;
+-    const isSynced = !!(block.driveFileId && hasImage && !isDownloading);
++    const rawContent = typeof block.content === 'string' ? block.content : '';
++    const isNeedsRemoteFetch =
++        !!block.driveFileId &&
++        (!rawContent ||
++            rawContent.startsWith('drive://') ||
++            (!Capacitor.isNativePlatform() && (rawContent.startsWith('file://') || rawContent.startsWith('/data/'))));
++    const hasImage = !!rawContent || !!block.driveFileId;
+     const [imageError, setImageError] = useState(false);
+     const [isRetryingDownload, setIsRetryingDownload] = useState(false);
+-    const autoRetriedRef = useRef<string | null>(null);
++    const [failReason, setFailReason] = useState<import('@/lib/attachment-store').AttachmentFailReason | null>(null);
++    const [failMessage, setFailMessage] = useState<{ title: string; subtitle: string } | null>(null);
++    const isDownloadingFromStore = useStore(state => Boolean(noteId && state.downloadingBlocks?.[`${noteId}:${block.id}`]));
++    const isDownloading = Boolean(block.isDownloading || isDownloadingFromStore || isRetryingDownload);
++    const isSynced = !!(block.driveFileId && hasImage && !isDownloading && !imageError && !isNeedsRemoteFetch);
+     // Width in pixels (null = auto/natural)
+     const [imgWidth, setImgWidth] = useState<number | null>(block.imageWidth || null);
+     const containerRef = useRef<HTMLDivElement>(null);
+     const dragRef = useRef<{ startX: number; startY: number; startW: number; handle: string } | null>(null);
+ 
+-    useEffect(() => { setImageError(false); }, [block.content]);
++    useEffect(() => {
++        if (rawContent && !rawContent.startsWith('drive://')) {
++            setImageError(false);
++            setFailReason(null);
++            setFailMessage(null);
++        }
++    }, [rawContent]);
+ 
+-    const triggerManualDownload = useCallback(async () => {
+-        if (!noteId || !block.driveFileId || isRetryingDownload) return;
++    const runDownload = useCallback(async (isManual: boolean) => {
++        if (!block.driveFileId || isRetryingDownload) return;
+         setIsRetryingDownload(true);
+         try {
+-            const { useStore } = await import('@/lib/store');
+-            const ok = await useStore.getState().downloadAttachment(noteId, block.id);
+-            if (ok) setImageError(false);
++            const [{ ensureAttachment, getFailureMessage }, { useStore }] = await Promise.all([
++                import('@/lib/attachment-store'),
++                import('@/lib/store'),
++            ]);
++            const res = await ensureAttachment({
++                driveFileId: block.driveFileId,
++                noteId,
++                blockId: block.id,
++                type: block.type === 'drawing' ? 'drawing' : 'image',
++                driveSize: block.driveSize,
++                confirmLarge: isManual,
++            });
++            if (res.ok && res.uri) {
++                setImageError(false);
++                setFailReason(null);
++                setFailMessage(null);
++            } else {
++                const reason = res.reason || 'network';
++                const msg = getFailureMessage(reason, useStore.getState().language);
++                setFailReason(reason);
++                setFailMessage(msg);
++                setImageError(true);
++                if (isManual) {
++                    useStore.getState().showToast(`${msg.title}. ${msg.subtitle}`, 'error');
++                }
++            }
+         } finally {
+             setIsRetryingDownload(false);
+         }
+-    }, [noteId, block.id, block.driveFileId, isRetryingDownload]);
++    }, [noteId, block.id, block.driveFileId, block.type, block.driveSize, isRetryingDownload]);
++
++    const triggerManualDownload = useCallback(() => {
++        void runDownload(true);
++    }, [runDownload]);
+ 
++    // Auto-intentar descarga 1 sola vez por bloque y sesión al abrir la nota si falta copia local o da error de carga
+     useEffect(() => {
+-        if (imageError && block.driveFileId && noteId && !isDownloading && autoRetriedRef.current !== block.driveFileId) {
+-            autoRetriedRef.current = block.driveFileId;
+-            triggerManualDownload();
++        if (!block.driveFileId || isDownloading) return;
++        if (!isNeedsRemoteFetch && !imageError) return;
++        const attemptKey = `${noteId || 'nonote'}:${block.id}:${block.driveFileId}`;
++        if (sessionAutoAttemptedAttachments.has(attemptKey)) {
++            if (isNeedsRemoteFetch && !imageError) {
++                setImageError(true);
++            }
++            return;
+         }
+-    }, [imageError, block.driveFileId, noteId, isDownloading, triggerManualDownload]);
++        sessionAutoAttemptedAttachments.add(attemptKey);
++        void runDownload(false);
++    }, [isNeedsRemoteFetch, imageError, block.driveFileId, block.id, noteId, isDownloading, runDownload]);
+ 
+     // Prefer the compressed editor thumbnail (if one exists); fall back to the original on load error
+     const [thumbFailed, setThumbFailed] = useState(false);
+-    useEffect(() => { setThumbFailed(false); }, [block.content]);
+-    const thumbUri = hasImage && !imageError && !thumbFailed ? getEditorThumbUri(block.content) : null;
++    useEffect(() => { setThumbFailed(false); }, [rawContent]);
++    const thumbUri = hasImage && !imageError && !thumbFailed && !isNeedsRemoteFetch ? getEditorThumbUri(rawContent) : null;
+     const usingThumb = !!thumbUri;
+-    const imageSrc = useLocalUrl(hasImage ? (imageError && block.driveFileId ? `drive://${block.driveFileId}` : (thumbUri || block.content)) : null);
++    const imageSrc = useLocalUrl(
++        hasImage
++            ? (isNeedsRemoteFetch && block.driveFileId
++                ? `drive://${block.driveFileId}`
++                : (thumbUri || rawContent))
++            : null
++    );
+ 
+     useEffect(() => {
+         if (!isResizingActive) return;
+@@ -2486,10 +2544,10 @@ function ImageBlockRenderer({ block, idx, isFirst, isLast, moveBlock, removeBloc
+                             <div className="flex flex-col items-center justify-center p-6 bg-amber-500/10 border border-amber-500/20 rounded-2xl text-center w-full min-h-[160px]">
+                                 <AlertCircle className="w-10 h-10 text-amber-500 mb-2" />
+                                 <span className="text-sm font-semibold text-amber-600 dark:text-amber-400 mb-1">
+-                                    Imagen no disponible localmente
++                                    {failMessage?.title || (language === 'es' ? 'Imagen no disponible localmente' : 'Image unavailable locally')}
+                                 </span>
+                                 <span className="text-xs text-muted-foreground max-w-xs mb-3">
+-                                    {block.driveFileId ? 'Guardada en Drive. Toca para descargar.' : 'Sincroniza tu cuenta para respaldar.'}
++                                    {failMessage?.subtitle || (block.driveFileId ? (language === 'es' ? 'Guardada en Drive. Toca para descargar.' : 'Saved in Drive. Tap to download.') : (language === 'es' ? 'Sincroniza tu cuenta para respaldar.' : 'Sync your account to back up.'))}
+                                 </span>
+                                 {block.driveFileId && (
+                                     <button
+@@ -2498,10 +2556,17 @@ function ImageBlockRenderer({ block, idx, isFirst, isLast, moveBlock, removeBloc
+                                         className="px-3 py-1.5 bg-amber-500/20 hover:bg-amber-500/30 disabled:opacity-50 text-amber-600 dark:text-amber-300 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer"
+                                     >
+                                         {isRetryingDownload ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Download className="w-3.5 h-3.5" />}
+-                                        {isRetryingDownload ? 'Descargando...' : 'Reintentar descarga'}
++                                        {isRetryingDownload ? (language === 'es' ? 'Descargando...' : 'Downloading...') : (language === 'es' ? 'Reintentar descarga' : 'Retry download')}
+                                     </button>
+                                 )}
+                             </div>
++                        ) : !imageSrc ? (
++                            <div className="flex flex-col items-center justify-center w-full min-h-[180px] bg-black/10 dark:bg-white/5 rounded-2xl animate-pulse">
++                                <ImageIcon className="w-10 h-10 text-muted-foreground/30 mb-2" />
++                                <span className="text-muted-foreground/50 text-xs font-medium">
++                                    {language === 'es' ? 'Cargando imagen...' : 'Loading image...'}
++                                </span>
++                            </div>
+                         ) : (
+                             <img
+                                 src={imageSrc}
+@@ -2924,7 +2989,12 @@ function FileBlockRenderer({ block, idx, isFirst, isLast, moveBlock, removeBlock
+     const [showMoveMenu, setShowMoveMenu] = useState(false);
+     const longPressRef = useRef<number | null>(null);
+     const fileData = block.content || { url: '', name: '', type: '' };
+-    const hasFile = !!fileData.url;
++    const isNeedsRemoteFetch =
++        !!block.driveFileId &&
++        (!fileData.url ||
++            fileData.url.startsWith('drive://') ||
++            (!Capacitor.isNativePlatform() && (fileData.url.startsWith('file://') || fileData.url.startsWith('/data/'))));
++    const hasFile = !!(fileData.url || block.driveFileId || fileData.name);
+     const [isDownloadingState, setIsDownloadingState] = useState(false);
+     const isDownloading = block.isDownloading || isDownloadingState;
+ 
+@@ -2938,18 +3008,50 @@ function FileBlockRenderer({ block, idx, isFirst, isLast, moveBlock, removeBlock
+ 
+     const handleFileClick = async () => {
+         if (isDownloading) return;
+-        if (!hasFile && block.driveFileId && noteId) {
++        if (isNeedsRemoteFetch && block.driveFileId) {
+             setIsDownloadingState(true);
+-            const { useStore } = await import('@/lib/store');
+-            const success = await useStore.getState().downloadAttachment(noteId, block.id);
+-            setIsDownloadingState(false);
+-            if (success) {
+-                const updatedNote = useStore.getState().notes.find(n => n.id === noteId);
+-                const updatedBlock = updatedNote?.blocks.find(b => b.id === block.id);
+-                if (updatedBlock?.type === 'file' && updatedBlock.content?.url) {
+-                    openFileHelper(updatedBlock.content.url, updatedBlock.content.name || fileData.name, block.driveFileId);
++            try {
++                const [{ ensureAttachment, getFailureMessage }, { useStore }] = await Promise.all([
++                    import('@/lib/attachment-store'),
++                    import('@/lib/store'),
++                ]);
++                let res = await ensureAttachment({
++                    driveFileId: block.driveFileId,
++                    noteId,
++                    blockId: block.id,
++                    type: 'file',
++                    fileName: fileData.name || `attachment_${block.driveFileId}`,
++                    mimeType: fileData.type,
++                    driveSize: block.driveSize,
++                });
++                if (!res.ok && res.reason === 'too-large') {
++                    const confirmDownload = typeof window !== 'undefined' && window.confirm(
++                        language === 'es'
++                            ? 'Este archivo supera los 50 MB. ¿Deseas descargarlo en este dispositivo?'
++                            : 'This file is over 50 MB. Download it to this device?'
++                    );
++                    if (confirmDownload) {
++                        res = await ensureAttachment({
++                            driveFileId: block.driveFileId,
++                            noteId,
++                            blockId: block.id,
++                            type: 'file',
++                            fileName: fileData.name || `attachment_${block.driveFileId}`,
++                            mimeType: fileData.type,
++                            driveSize: block.driveSize,
++                            confirmLarge: true,
++                        });
++                    }
++                }
++                if (res.ok && res.uri) {
++                    openFileHelper(res.uri, fileData.name, block.driveFileId);
+                     return;
+                 }
++                const msg = getFailureMessage(res.reason || 'network', useStore.getState().language);
++                useStore.getState().showToast(`${msg.title}. ${msg.subtitle}`, 'error');
++                return;
++            } finally {
++                setIsDownloadingState(false);
+             }
+         }
+         openFileHelper(fileData.url, fileData.name, block.driveFileId);
+@@ -3123,17 +3225,46 @@ function VideoPlaceholder({ name, noteId, blockId, driveFileId }: {
+     driveFileId?: string;
+ }) {
+     const [isDownloading, setIsDownloading] = useState(false);
+-    const canDownload = !!(noteId && blockId && driveFileId);
++    const canDownload = !!driveFileId;
+ 
+     const handleManualDownload = async (e: React.MouseEvent) => {
+         e.stopPropagation();
+         if (!canDownload || isDownloading) return;
+         setIsDownloading(true);
+         try {
+-            const { useStore } = await import('@/lib/store');
+-            const success = await useStore.getState().downloadAttachment(noteId!, blockId!);
+-            if (!success) {
+-                useStore.getState().showToast('No se pudo descargar el video.', 'error');
++            const [{ ensureAttachment, getFailureMessage }, { useStore }] = await Promise.all([
++                import('@/lib/attachment-store'),
++                import('@/lib/store'),
++            ]);
++            let res = await ensureAttachment({
++                driveFileId: driveFileId!,
++                noteId,
++                blockId,
++                type: 'video',
++                fileName: name || `video_${driveFileId}.mp4`,
++                mimeType: 'video/mp4',
++            });
++            if (!res.ok && res.reason === 'too-large') {
++                const confirmDownload = typeof window !== 'undefined' && window.confirm(
++                    useStore.getState().language === 'es'
++                        ? 'Este video supera los 50 MB. ¿Deseas descargarlo en este dispositivo?'
++                        : 'This video is over 50 MB. Download it to this device?'
++                );
++                if (confirmDownload) {
++                    res = await ensureAttachment({
++                        driveFileId: driveFileId!,
++                        noteId,
++                        blockId,
++                        type: 'video',
++                        fileName: name || `video_${driveFileId}.mp4`,
++                        mimeType: 'video/mp4',
++                        confirmLarge: true,
++                    });
++                }
++            }
++            if (!res.ok) {
++                const msg = getFailureMessage(res.reason || 'network', useStore.getState().language);
++                useStore.getState().showToast(`${msg.title}. ${msg.subtitle}`, 'error');
+             }
+         } catch (e) {
+             console.error('[VideoPlaceholder] Error al descargar:', e);
+@@ -3278,11 +3409,14 @@ function VideoBlockRenderer({ block, idx, isFirst, isLast, moveBlock, removeBloc
+         console.log('[VIDEO] driveFileId:', block.driveFileId);
+ 
+         let currentVideoUri = videoData.url;
+-        let needsDownload = !hasVideo;
+-        let localExists = false;
++        let needsDownload =
++            !hasVideo ||
++            currentVideoUri.startsWith('drive://') ||
++            (!Capacitor.isNativePlatform() && (currentVideoUri.startsWith('file://') || currentVideoUri.startsWith('/data/')));
++        let localExists = !needsDownload;
+         
+         if (typeof window !== 'undefined' && Capacitor.isNativePlatform()) {
+-            if (hasVideo && currentVideoUri) {
++            if (hasVideo && currentVideoUri && !needsDownload) {
+                 if (currentVideoUri.startsWith('http://localhost/_capacitor_file_')) {
+                     currentVideoUri = currentVideoUri.replace('http://localhost/_capacitor_file_', 'file://');
+                 }
+@@ -3297,41 +3431,68 @@ function VideoBlockRenderer({ block, idx, isFirst, isLast, moveBlock, removeBloc
+                     }
+                 }
+             }
+-            
+-            console.log('[VIDEO] ¿Archivo local existe?', localExists);
+-
+-            if (needsDownload) {
+-                if (!block.driveFileId) {
+-                    console.error('[VIDEO] No hay localPath válido NI driveFileId — video sin fuente');
+-                    import('@/lib/store').then(({ useStore }) => {
+-                        useStore.getState().showToast('Este video no está disponible.', 'error');
+-                    });
+-                    return;
+-                }
+-                console.log('[VIDEO] Descargando desde Drive...');
+-                setIsDownloadingState(true);
+-                const { useStore } = await import('@/lib/store');
+-                try {
+-                    const success = await useStore.getState().downloadAttachment(noteId, block.id);
+-                    setIsDownloadingState(false);
+-                    if (success) {
+-                        const updatedNote = useStore.getState().notes.find(n => n.id === noteId);
+-                        const updatedBlock = updatedNote?.blocks.find(b => b.id === block.id);
+-                        if (updatedBlock?.type === 'video' && updatedBlock.content?.url) {
+-                            currentVideoUri = updatedBlock.content.url;
+-                            console.log('[VIDEO] Descarga completada:', currentVideoUri);
+-                        }
+-                    } else {
+-                        console.error('[VIDEO] FALLÓ la descarga');
+-                        useStore.getState().showToast("Error al descargar el video de la nube", "error");
+-                        return;
++        }
++
++        console.log('[VIDEO] ¿Archivo local existe?', localExists);
++
++        if (needsDownload) {
++            if (!block.driveFileId) {
++                console.error('[VIDEO] No hay localPath válido NI driveFileId — video sin fuente');
++                import('@/lib/store').then(({ useStore }) => {
++                    useStore.getState().showToast('Este video no está disponible.', 'error');
++                });
++                return;
++            }
++            console.log('[VIDEO] Descargando desde Drive...');
++            setIsDownloadingState(true);
++            try {
++                const [{ ensureAttachment, getFailureMessage }, { useStore }] = await Promise.all([
++                    import('@/lib/attachment-store'),
++                    import('@/lib/store'),
++                ]);
++                let res = await ensureAttachment({
++                    driveFileId: block.driveFileId,
++                    noteId,
++                    blockId: block.id,
++                    type: 'video',
++                    fileName: videoData.name || `video_${block.driveFileId}.mp4`,
++                    mimeType: videoData.type || 'video/mp4',
++                    driveSize: block.driveSize,
++                });
++                if (!res.ok && res.reason === 'too-large') {
++                    const confirmDownload = typeof window !== 'undefined' && window.confirm(
++                        useStore.getState().language === 'es'
++                            ? 'Este video supera los 50 MB. ¿Deseas descargarlo en este dispositivo?'
++                            : 'This video is over 50 MB. Download it to this device?'
++                    );
++                    if (confirmDownload) {
++                        res = await ensureAttachment({
++                            driveFileId: block.driveFileId,
++                            noteId,
++                            blockId: block.id,
++                            type: 'video',
++                            fileName: videoData.name || `video_${block.driveFileId}.mp4`,
++                            mimeType: videoData.type || 'video/mp4',
++                            driveSize: block.driveSize,
++                            confirmLarge: true,
++                        });
+                     }
+-                } catch (err) {
+-                    setIsDownloadingState(false);
+-                    console.error('[VIDEO] FALLÓ la descarga:', err);
+-                    useStore.getState().showToast('No se pudo descargar el video.', 'error');
++                }
++                setIsDownloadingState(false);
++                if (res.ok && res.uri) {
++                    currentVideoUri = res.uri;
++                    console.log('[VIDEO] Descarga completada:', currentVideoUri);
++                } else {
++                    const msg = getFailureMessage(res.reason || 'network', useStore.getState().language);
++                    useStore.getState().showToast(`${msg.title}. ${msg.subtitle}`, 'error');
+                     return;
+                 }
++            } catch (err) {
++                setIsDownloadingState(false);
++                console.error('[VIDEO] FALLÓ la descarga:', err);
++                const { useStore } = await import('@/lib/store');
++                useStore.getState().showToast('No se pudo descargar el video.', 'error');
++                return;
+             }
+         }
+         
+diff --git a/src/components/ui/perf-hud.tsx b/src/components/ui/perf-hud.tsx
+index 89ee72f..ac2f0e6 100644
+--- a/src/components/ui/perf-hud.tsx
++++ b/src/components/ui/perf-hud.tsx
+@@ -100,13 +100,15 @@ export function PerfHud() {
+                 .map((l) => `  ${l.dur.toFixed(0)}ms ${l.name.slice(0, 48)}`)
+                 .join("\n")
+ 
++            const buildId = process.env.NEXT_PUBLIC_BUILD_ID || "dev-local"
+             const text =
++                `build: ${buildId}\n` +
+                 `ruta: ${route}\n` +
+                 `FPS(5s): ${fps.toFixed(0)}  peor: ${worst.toFixed(0)}ms  p95: ${p95.toFixed(0)}ms  >25ms: ${dropped}\n` +
+                 `longtasks(10s): ${longTasks.length} (${ltTotal.toFixed(0)}ms) ${hasLoaf ? "[LoAF]" : "[longtask]"}\n` +
+                 (ltLines ? ltLines + "\n" : "") +
+-                `set()/min: ${s.setCallsPerMin}\n` +
+-                `persist→worker/min: ${s.persistSendsPerMin}  total: ${s.totalPersistSends}\n` +
++                `set()/min: ${s.setCallsPerMin}  notas disco/min: ${s.notesWritesPerMin}\n` +
++                `ensure(30s): ${s.ensureCallsFirst30s}  persist→worker/min: ${s.persistSendsPerMin} (${s.totalPersistSends})\n` +
+                 `último clon: ${fmt(s.lastCloneMs, 2)}ms  serializar: ${fmt(s.lastSerializeMs, 0)}ms\n` +
+                 `estado: ${fmt(s.stateKB, 0)} KB  json arranque: ${fmt(s.storageJsonKB, 0)} KB\n` +
+                 `rehidratación: ${fmt(s.hydrationMs, 0)}ms  hydrated@${fmt(st.hydrated, 0)}ms  1er render@${fmt(st.firstRender, 0)}ms`
+diff --git a/src/components/ui/settings-dialog.tsx b/src/components/ui/settings-dialog.tsx
+index e7936b5..8b912b5 100644
+--- a/src/components/ui/settings-dialog.tsx
++++ b/src/components/ui/settings-dialog.tsx
+@@ -1734,6 +1734,11 @@ export function SettingsDialog() {
+                                                                     <Gauge className="w-3.5 h-3.5 opacity-60 text-primary" />
+                                                                     <span>MyNotes v1.0.0 {versionClickCount > 0 ? `(${7 - versionClickCount})` : ''}</span>
+                                                                 </button>
++                                                                {developerMode && (
++                                                                    <span className="text-[10px] font-mono text-muted-foreground/80 select-text text-center">
++                                                                        {process.env.NEXT_PUBLIC_BUILD_ID || "dev-local"}
++                                                                    </span>
++                                                                )}
+                                                             </div>
+                                                         </div>
+                                                     )}
+diff --git a/src/hooks/use-local-url.ts b/src/hooks/use-local-url.ts
+index d9f0012..fe36142 100644
+--- a/src/hooks/use-local-url.ts
++++ b/src/hooks/use-local-url.ts
+@@ -3,12 +3,25 @@ import { getLocalImageSrc } from '@/lib/image-utils';
+ import { createObjectURLFromIndexedDB } from '@/lib/blob-storage';
+ import { Capacitor } from '@capacitor/core';
+ 
++function getInitialSyncUrl(uriOrBase64: string | null | undefined): string {
++    if (!uriOrBase64) return '';
++    if (typeof window !== 'undefined' && !Capacitor.isNativePlatform()) {
++        if (uriOrBase64.startsWith('file://') || uriOrBase64.startsWith('/data/')) {
++            return '';
++        }
++    }
++    if (uriOrBase64.startsWith('drive://') || uriOrBase64.startsWith('indexeddb://')) {
++        return '';
++    }
++    return getLocalImageSrc(uriOrBase64);
++}
++
+ /**
+  * Hook to asynchronously resolve a local file path or IndexedDB URI into a browser-usable URL (e.g., blob:).
+  * Automatically cleans up the object URL on unmount or when the source changes.
+  */
+ export function useLocalUrl(uriOrBase64: string | null | undefined): string {
+-    const [resolvedUrl, setResolvedUrl] = useState<string>('');
++    const [resolvedUrl, setResolvedUrl] = useState<string>(() => getInitialSyncUrl(uriOrBase64));
+ 
+     useEffect(() => {
+         if (!uriOrBase64) {
+@@ -24,6 +37,47 @@ export function useLocalUrl(uriOrBase64: string | null | undefined): string {
+             }
+         }
+ 
++        // If the block holds a drive://<id> reference, ONLY read from local cache (never start network downloads during render)
++        if (uriOrBase64.startsWith('drive://')) {
++            const driveFileId = uriOrBase64.replace('drive://', '').trim();
++            if (!driveFileId) {
++                setResolvedUrl('');
++                return;
++            }
++            let active = true;
++            let objectUrl: string | null = null;
++
++            import('@/lib/attachment-store')
++                .then(({ getCachedUri }) => getCachedUri(driveFileId))
++                .then(async (cachedUri) => {
++                    if (!active || !cachedUri) {
++                        if (active) setResolvedUrl('');
++                        return;
++                    }
++                    if (cachedUri.startsWith('indexeddb://')) {
++                        const url = await createObjectURLFromIndexedDB(cachedUri);
++                        if (active && url) {
++                            objectUrl = url;
++                            setResolvedUrl(url);
++                        } else if (active) {
++                            setResolvedUrl('');
++                        }
++                    } else {
++                        setResolvedUrl(getLocalImageSrc(cachedUri));
++                    }
++                })
++                .catch(() => {
++                    if (active) setResolvedUrl('');
++                });
++
++            return () => {
++                active = false;
++                if (objectUrl && objectUrl.startsWith('blob:')) {
++                    URL.revokeObjectURL(objectUrl);
++                }
++            };
++        }
++
+         // Fast path for normal URLs / Base64 / Native file paths
+         const syncUrl = getLocalImageSrc(uriOrBase64);
+         
+diff --git a/src/lib/attachment-store.ts b/src/lib/attachment-store.ts
+new file mode 100644
+index 0000000..463bf7e
+--- /dev/null
++++ b/src/lib/attachment-store.ts
+@@ -0,0 +1,644 @@
++import { Capacitor } from '@capacitor/core';
++import { Filesystem, Directory } from '@capacitor/filesystem';
++import { get as idbGet, set as idbSet } from 'idb-keyval';
++import { saveBlobToIndexedDB, getBlobFromIndexedDB } from './blob-storage';
++import { hudRecordEnsureAttachment } from './perf-debug';
++
++export type AttachmentFailReason =
++    | 'no-session'
++    | 'session-expired'
++    | 'no-access'
++    | 'not-found'
++    | 'network'
++    | 'invalid'
++    | 'too-large';
++
++export type EnsureAttachmentResult =
++    | { ok: true; uri: string; reason?: undefined }
++    | { ok: false; reason: AttachmentFailReason; uri?: undefined };
++
++export type AttachmentStatus =
++    | { state: 'idle' }
++    | { state: 'downloading' }
++    | { state: 'error'; reason: AttachmentFailReason };
++
++export interface EnsureAttachmentParams {
++    driveFileId: string;
++    noteId?: string;
++    blockId?: string;
++    type: 'image' | 'video' | 'file' | 'drawing';
++    name?: string;
++    fileName?: string;
++    mimeType?: string;
++    driveSize?: number;
++    confirmLarge?: boolean;
++}
++
++const WEB_MANIFEST_PREFIX = 'mynotes_web_att_v1_';
++const MAX_CONCURRENCY = 3;
++const LARGE_FILE_LIMIT_BYTES = 50 * 1024 * 1024; // 50 MB
++const DEFAULT_BACKOFF_MS = [1000, 3000, 9000];
++
++const statusMap = new Map<string, AttachmentStatus>();
++const statusListeners = new Map<string, Set<(status: AttachmentStatus) => void>>();
++const inFlightMap = new Map<string, Promise<EnsureAttachmentResult>>();
++
++let activeDownloads = 0;
++const waitQueue: Array<() => void> = [];
++
++function acquireSlot(): Promise<void> {
++    if (activeDownloads < MAX_CONCURRENCY) {
++        activeDownloads++;
++        return Promise.resolve();
++    }
++    return new Promise<void>((resolve) => {
++        waitQueue.push(() => {
++            activeDownloads++;
++            resolve();
++        });
++    });
++}
++
++function releaseSlot(): void {
++    activeDownloads = Math.max(0, activeDownloads - 1);
++    const next = waitQueue.shift();
++    if (next) next();
++}
++
++function setStatus(driveFileId: string, status: AttachmentStatus): void {
++    statusMap.set(driveFileId, status);
++    const set = statusListeners.get(driveFileId);
++    if (set) {
++        set.forEach((fn) => {
++            try { fn(status); } catch {}
++        });
++    }
++}
++
++export function getAttachmentStatus(driveFileId: string): AttachmentStatus {
++    return statusMap.get(driveFileId) || { state: 'idle' };
++}
++
++export function subscribeAttachmentStatus(
++    driveFileId: string,
++    listener: (status: AttachmentStatus) => void
++): () => void {
++    let set = statusListeners.get(driveFileId);
++    if (!set) {
++        set = new Set();
++        statusListeners.set(driveFileId, set);
++    }
++    set.add(listener);
++    return () => {
++        set!.delete(listener);
++        if (set!.size === 0) statusListeners.delete(driveFileId);
++    };
++}
++
++// ─── Dependency injection hooks for unit testing against real code ────────────
++export interface AttachmentStoreDeps {
++    isNative: () => boolean;
++    getAccessToken: () => Promise<string | null> | string | null;
++    refreshAccessToken: () => Promise<string | null>;
++    markSessionExpired: () => void;
++    applyBlockUri: (noteId: string, blockId: string, driveFileId: string, uri: string) => Promise<void>;
++    fetchFn: typeof fetch;
++    saveWebBlob: (blob: Blob, ext: string) => Promise<string>;
++    getWebCachedUri: (driveFileId: string) => Promise<string | null>;
++    setWebCachedUri: (driveFileId: string, uri: string) => Promise<void>;
++    getNativeCachedUri: (driveFileId: string) => Promise<string | null>;
++    downloadNativeFile: (driveFileId: string, token: string, fileName: string, noteId?: string, blockId?: string, type?: string) => Promise<{ status: number; uri?: string; sizeBytes?: number }>;
++    backoffMs: number[];
++}
++
++export interface AttachmentStoreBridge {
++    getAccessToken: () => string | null;
++    refreshAccessToken: () => Promise<string | null>;
++    markSessionExpired: () => void;
++    applyBlockUri: (noteId: string, blockId: string, driveFileId: string, uri: string) => Promise<void>;
++    getAttachmentManifest: () => Promise<Record<string, { localPath: string; sizeBytes?: number }>>;
++    upsertManifestEntry: (entry: {
++        driveFileId: string;
++        noteId: string;
++        blockId: string;
++        type: 'video' | 'image' | 'file';
++        localPath: string;
++        sizeBytes: number;
++        lastSyncedAt: number;
++    }) => Promise<void>;
++}
++
++let registeredBridge: AttachmentStoreBridge | null = null;
++
++export function registerAttachmentStoreBridge(bridge: AttachmentStoreBridge): void {
++    registeredBridge = bridge;
++}
++
++export async function cacheUploadedAttachmentUri(
++    driveFileId: string,
++    localUri: string,
++    meta?: { noteId?: string; blockId?: string; type?: 'image' | 'video' | 'file' | 'drawing'; sizeBytes?: number }
++): Promise<void> {
++    if (!driveFileId || !localUri || localUri.startsWith('drive://')) return;
++    if (Capacitor.isNativePlatform()) {
++        if (localUri.startsWith('file://') || localUri.startsWith('/')) {
++            const normalizedPath = localUri.startsWith('/') ? `file://${localUri}` : localUri;
++            try {
++                if (registeredBridge) {
++                    await registeredBridge.upsertManifestEntry({
++                        driveFileId,
++                        noteId: meta?.noteId || '',
++                        blockId: meta?.blockId || '',
++                        type: (meta?.type === 'video' || meta?.type === 'file' ? meta.type : 'image'),
++                        localPath: normalizedPath,
++                        sizeBytes: meta?.sizeBytes || 1,
++                        lastSyncedAt: Date.now()
++                    });
++                } else {
++                    const { upsertManifestEntry } = await import('./store');
++                    await upsertManifestEntry({
++                        driveFileId,
++                        noteId: meta?.noteId || '',
++                        blockId: meta?.blockId || '',
++                        type: (meta?.type === 'video' || meta?.type === 'file' ? meta.type : 'image'),
++                        localPath: normalizedPath,
++                        sizeBytes: meta?.sizeBytes || 1,
++                        lastSyncedAt: Date.now()
++                    });
++                }
++            } catch {}
++        }
++    } else if (localUri.startsWith('indexeddb://')) {
++        try {
++            await idbSet(`${WEB_MANIFEST_PREFIX}${driveFileId}`, localUri);
++        } catch {}
++    }
++}
++
++const defaultDeps: AttachmentStoreDeps = {
++    isNative: () => Capacitor.isNativePlatform(),
++    getAccessToken: async () => {
++        try {
++            if (registeredBridge) return registeredBridge.getAccessToken();
++            const { useStore } = await import('./store');
++            const st = useStore.getState();
++            if (st.googleSessionExpired) return null;
++            return st.googleUser?.accessToken || null;
++        } catch {}
++        return null;
++    },
++    refreshAccessToken: async () => {
++        try {
++            if (registeredBridge) return await registeredBridge.refreshAccessToken();
++            const { silentRefreshGoogleToken } = await import('./store');
++            return await silentRefreshGoogleToken();
++        } catch {
++            return null;
++        }
++    },
++    markSessionExpired: () => {
++        try {
++            if (registeredBridge) {
++                registeredBridge.markSessionExpired();
++                return;
++            }
++            import('./store').then(({ useStore }) => {
++                useStore.setState({ googleSessionExpired: true });
++            }).catch(() => {});
++        } catch {}
++    },
++    applyBlockUri: async (noteId: string, blockId: string, driveFileId: string, uri: string) => {
++        try {
++            if (registeredBridge) {
++                await registeredBridge.applyBlockUri(noteId, blockId, driveFileId, uri);
++                return;
++            }
++            const { applyDownloadedAttachmentToStore } = await import('./store');
++            if (typeof applyDownloadedAttachmentToStore === 'function') {
++                await applyDownloadedAttachmentToStore(noteId, blockId, driveFileId, uri);
++            }
++        } catch (err) {
++            console.warn('[AttachmentStore] applyBlockUri warning:', err);
++        }
++    },
++    fetchFn: (...args: Parameters<typeof fetch>) => fetch(...args),
++    saveWebBlob: (blob: Blob, ext: string) => saveBlobToIndexedDB(blob, ext),
++    getWebCachedUri: async (driveFileId: string) => {
++        try {
++            const uri = await idbGet(`${WEB_MANIFEST_PREFIX}${driveFileId}`);
++            if (typeof uri === 'string' && uri.startsWith('indexeddb://')) {
++                const blob = await getBlobFromIndexedDB(uri);
++                if (blob) return uri;
++            }
++        } catch {}
++        return null;
++    },
++    setWebCachedUri: async (driveFileId: string, uri: string) => {
++        try {
++            await idbSet(`${WEB_MANIFEST_PREFIX}${driveFileId}`, uri);
++        } catch {}
++    },
++    getNativeCachedUri: async (driveFileId: string) => {
++        try {
++            const manifest = registeredBridge
++                ? await registeredBridge.getAttachmentManifest()
++                : await (await import('./store')).getAttachmentManifest();
++            const entry = manifest?.[driveFileId];
++            if (!entry || !entry.localPath) return null;
++            const stat = await Filesystem.stat({ path: entry.localPath.replace('file://', '') });
++            if (stat && stat.size > 0 && stat.type !== 'directory') {
++                return entry.localPath;
++            }
++        } catch {}
++        return null;
++    },
++    downloadNativeFile: async (driveFileId: string, token: string, fileName: string, noteId?: string, blockId?: string, type?: string) => {
++        const safeFileName = fileName.replace(/[^a-zA-Z0-9.-]/g, '_');
++        const localFileName = `attachment_${driveFileId}_${safeFileName}`;
++        const url = `https://www.googleapis.com/drive/v3/files/${driveFileId}?alt=media`;
++
++        try {
++            const result = await Filesystem.downloadFile({
++                url,
++                path: localFileName,
++                directory: Directory.Data,
++                headers: { Authorization: `Bearer ${token}` }
++            });
++            if (!result.path) return { status: 500 };
++            let fileUri = result.path;
++            if (!fileUri.startsWith('file://') && !fileUri.startsWith('/')) {
++                const uriRes = await Filesystem.getUri({ path: localFileName, directory: Directory.Data });
++                fileUri = uriRes.uri;
++            } else if (fileUri.startsWith('/')) {
++                fileUri = 'file://' + fileUri;
++            }
++            let sizeBytes = 0;
++            try {
++                const st = await Filesystem.stat({ path: fileUri.replace('file://', '') });
++                sizeBytes = st.size || 0;
++            } catch {}
++            if (sizeBytes === 0) return { status: 200, sizeBytes: 0 };
++
++            try {
++                const entry = {
++                    driveFileId,
++                    noteId: noteId || '',
++                    blockId: blockId || '',
++                    type: (type === 'video' || type === 'file' ? type : 'image') as 'video' | 'image' | 'file',
++                    localPath: fileUri,
++                    sizeBytes,
++                    lastSyncedAt: Date.now()
++                };
++                if (registeredBridge) {
++                    await registeredBridge.upsertManifestEntry(entry);
++                } else {
++                    const { upsertManifestEntry } = await import('./store');
++                    await upsertManifestEntry(entry);
++                }
++            } catch {}
++
++            return { status: 200, uri: fileUri, sizeBytes };
++        } catch (err: any) {
++            const msg = String(err?.message || err || '');
++            if (msg.includes('401')) return { status: 401 };
++            if (msg.includes('403')) return { status: 403 };
++            if (msg.includes('404')) return { status: 404 };
++            if (msg.includes('429')) return { status: 429 };
++            return { status: 0 };
++        }
++    },
++    backoffMs: DEFAULT_BACKOFF_MS
++};
++
++let activeDeps: AttachmentStoreDeps = { ...defaultDeps };
++
++export function __setAttachmentStoreTestDeps(overrides: Partial<AttachmentStoreDeps> | null): void {
++    if (!overrides) {
++        activeDeps = { ...defaultDeps };
++        statusMap.clear();
++        inFlightMap.clear();
++    } else {
++        activeDeps = { ...defaultDeps, ...overrides };
++    }
++}
++
++const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
++
++export async function getCachedUri(driveFileId: string): Promise<string | null> {
++    if (!driveFileId) return null;
++    if (activeDeps.isNative()) {
++        return activeDeps.getNativeCachedUri(driveFileId);
++    }
++    return activeDeps.getWebCachedUri(driveFileId);
++}
++
++export async function ensureAttachment(params: EnsureAttachmentParams): Promise<EnsureAttachmentResult> {
++    hudRecordEnsureAttachment();
++    const { driveFileId, noteId, blockId, type, name, fileName: paramFileName, driveSize, confirmLarge } = params;
++    const effectiveName = name || paramFileName;
++    if (!driveFileId) {
++        return { ok: false, reason: 'invalid' };
++    }
++
++    // 1. Check local cache first
++    const cached = await getCachedUri(driveFileId);
++    if (cached) {
++        setStatus(driveFileId, { state: 'idle' });
++        if (noteId && blockId) {
++            await activeDeps.applyBlockUri(noteId, blockId, driveFileId, cached);
++        }
++        return { ok: true, uri: cached };
++    }
++
++    // 2. Check > 50 MB policy on Web for video/file before downloading
++    if (!activeDeps.isNative() && (type === 'video' || type === 'file') && !confirmLarge) {
++        if (typeof driveSize === 'number' && driveSize > LARGE_FILE_LIMIT_BYTES) {
++            const res: EnsureAttachmentResult = { ok: false, reason: 'too-large' };
++            setStatus(driveFileId, { state: 'error', reason: 'too-large' });
++            return res;
++        }
++    }
++
++    // 3. Deduplicate in-flight requests by driveFileId
++    const existingPromise = inFlightMap.get(driveFileId);
++    if (existingPromise) {
++        const res = await existingPromise;
++        if (res.ok && noteId && blockId) {
++            await activeDeps.applyBlockUri(noteId, blockId, driveFileId, res.uri);
++        }
++        return res;
++    }
++
++    const downloadPromise = (async (): Promise<EnsureAttachmentResult> => {
++        let token = await activeDeps.getAccessToken();
++        if (!token) {
++            setStatus(driveFileId, { state: 'error', reason: 'no-session' });
++            return { ok: false, reason: 'no-session' };
++        }
++
++        await acquireSlot();
++        setStatus(driveFileId, { state: 'downloading' });
++
++        try {
++            const fileName = effectiveName || (type === 'image' || type === 'drawing' ? 'image.png' : 'attachment.bin');
++            const ext = (fileName.split('.').pop() || (type === 'image' || type === 'drawing' ? 'png' : 'bin')).toLowerCase();
++            let didRefresh401 = false;
++            const backoffs = activeDeps.backoffMs;
++            const maxAttempts = backoffs.length + 1;
++
++            for (let attempt = 0; attempt < maxAttempts; attempt++) {
++                if (activeDeps.isNative()) {
++                    const natRes = await activeDeps.downloadNativeFile(driveFileId, token, fileName, noteId, blockId, type);
++                    if (natRes.status === 200) {
++                        if (!natRes.uri || !natRes.sizeBytes || natRes.sizeBytes <= 0) {
++                            setStatus(driveFileId, { state: 'error', reason: 'invalid' });
++                            return { ok: false, reason: 'invalid' };
++                        }
++                        if (typeof driveSize === 'number' && driveSize > 0 && natRes.sizeBytes !== driveSize) {
++                            setStatus(driveFileId, { state: 'error', reason: 'invalid' });
++                            return { ok: false, reason: 'invalid' };
++                        }
++                        setStatus(driveFileId, { state: 'idle' });
++                        return { ok: true, uri: natRes.uri };
++                    }
++                    if (natRes.status === 401) {
++                        if (!didRefresh401) {
++                            didRefresh401 = true;
++                            const newToken = await activeDeps.refreshAccessToken();
++                            if (newToken) {
++                                token = newToken;
++                                attempt--; // Do not count the 401 refresh against backoff attempts
++                                continue;
++                            }
++                        }
++                        activeDeps.markSessionExpired();
++                        setStatus(driveFileId, { state: 'error', reason: 'session-expired' });
++                        return { ok: false, reason: 'session-expired' };
++                    }
++                    if (natRes.status === 403) {
++                        setStatus(driveFileId, { state: 'error', reason: 'no-access' });
++                        return { ok: false, reason: 'no-access' };
++                    }
++                    if (natRes.status === 404) {
++                        setStatus(driveFileId, { state: 'error', reason: 'not-found' });
++                        return { ok: false, reason: 'not-found' };
++                    }
++                    // Network / 5xx / 429 -> backoff
++                    if (attempt < backoffs.length) {
++                        await sleep(backoffs[attempt]);
++                        continue;
++                    }
++                    setStatus(driveFileId, { state: 'error', reason: 'network' });
++                    return { ok: false, reason: 'network' };
++                } else {
++                    // Web / Desktop
++                    let res: Response;
++                    try {
++                        res = await activeDeps.fetchFn(
++                            `https://www.googleapis.com/drive/v3/files/${driveFileId}?alt=media`,
++                            { headers: { Authorization: `Bearer ${token}` } }
++                        );
++                    } catch {
++                        if (attempt < backoffs.length) {
++                            await sleep(backoffs[attempt]);
++                            continue;
++                        }
++                        setStatus(driveFileId, { state: 'error', reason: 'network' });
++                        return { ok: false, reason: 'network' };
++                    }
++
++                    if (res.status === 401) {
++                        if (!didRefresh401) {
++                            didRefresh401 = true;
++                            const newToken = await activeDeps.refreshAccessToken();
++                            if (newToken) {
++                                token = newToken;
++                                attempt--;
++                                continue;
++                            }
++                        }
++                        activeDeps.markSessionExpired();
++                        setStatus(driveFileId, { state: 'error', reason: 'session-expired' });
++                        return { ok: false, reason: 'session-expired' };
++                    }
++                    if (res.status === 403) {
++                        setStatus(driveFileId, { state: 'error', reason: 'no-access' });
++                        return { ok: false, reason: 'no-access' };
++                    }
++                    if (res.status === 404) {
++                        setStatus(driveFileId, { state: 'error', reason: 'not-found' });
++                        return { ok: false, reason: 'not-found' };
++                    }
++                    if (res.status === 429 || res.status >= 500) {
++                        if (attempt < backoffs.length) {
++                            await sleep(backoffs[attempt]);
++                            continue;
++                        }
++                        setStatus(driveFileId, { state: 'error', reason: 'network' });
++                        return { ok: false, reason: 'network' };
++                    }
++                    if (!res.ok) {
++                        setStatus(driveFileId, { state: 'error', reason: 'network' });
++                        return { ok: false, reason: 'network' };
++                    }
++
++                    const clHeader = Number(res.headers?.get?.('content-length') || '0');
++                    if ((type === 'video' || type === 'file') && !confirmLarge && clHeader > LARGE_FILE_LIMIT_BYTES) {
++                        setStatus(driveFileId, { state: 'error', reason: 'too-large' });
++                        return { ok: false, reason: 'too-large' };
++                    }
++
++                    const blob = await res.blob();
++                    if (!blob || blob.size === 0) {
++                        setStatus(driveFileId, { state: 'error', reason: 'invalid' });
++                        return { ok: false, reason: 'invalid' };
++                    }
++                    if ((type === 'video' || type === 'file') && !confirmLarge && blob.size > LARGE_FILE_LIMIT_BYTES) {
++                        setStatus(driveFileId, { state: 'error', reason: 'too-large' });
++                        return { ok: false, reason: 'too-large' };
++                    }
++                    if (typeof driveSize === 'number' && driveSize > 0 && blob.size !== driveSize) {
++                        setStatus(driveFileId, { state: 'error', reason: 'invalid' });
++                        return { ok: false, reason: 'invalid' };
++                    }
++
++                    const uri = await activeDeps.saveWebBlob(blob, ext);
++                    await activeDeps.setWebCachedUri(driveFileId, uri);
++                    setStatus(driveFileId, { state: 'idle' });
++                    return { ok: true, uri };
++                }
++            }
++
++            setStatus(driveFileId, { state: 'error', reason: 'network' });
++            return { ok: false, reason: 'network' };
++        } finally {
++            releaseSlot();
++        }
++    })();
++
++    inFlightMap.set(driveFileId, downloadPromise);
++    try {
++        const result = await downloadPromise;
++        if (result.ok && noteId && blockId) {
++            await activeDeps.applyBlockUri(noteId, blockId, driveFileId, result.uri);
++        }
++        return result;
++    } finally {
++        inFlightMap.delete(driveFileId);
++    }
++}
++
++export function getFailureMessage(reason: AttachmentFailReason, language: string = 'es'): { title: string; subtitle: string } {
++    const es = language === 'es';
++    switch (reason) {
++        case 'no-session':
++            return {
++                title: es ? 'Sin sesión de Google' : 'Not signed in to Google',
++                subtitle: es ? 'Inicia sesión con tu cuenta de Google en Ajustes para descargar este archivo.' : 'Sign in with your Google account in Settings to download this file.'
++            };
++        case 'session-expired':
++            return {
++                title: es ? 'Sesión de Google expirada' : 'Google session expired',
++                subtitle: es ? 'Tu sesión caducó. Reconecta tu cuenta de Google en Ajustes y vuelve a intentarlo.' : 'Your session expired. Reconnect your Google account in Settings and try again.'
++            };
++        case 'no-access':
++            return {
++                title: es ? 'Sin permiso para acceder al archivo (403)' : 'No permission to access file (403)',
++                subtitle: es ? 'Google Drive rechazó el acceso con la cuenta actual.' : 'Google Drive denied access for the current account.'
++            };
++        case 'not-found':
++            return {
++                title: es ? 'Archivo no encontrado en Drive (404)' : 'File not found in Drive (404)',
++                subtitle: es ? 'El archivo ya no existe en tu Google Drive o fue eliminado.' : 'The file no longer exists in your Google Drive or was deleted.'
++            };
++        case 'too-large':
++            return {
++                title: es ? 'Archivo mayor a 50 MB' : 'File larger than 50 MB',
++                subtitle: es ? 'Toca "Descargar de todos modos" para confirmar la descarga en este dispositivo.' : 'Tap "Download anyway" to confirm downloading on this device.'
++            };
++        case 'invalid':
++            return {
++                title: es ? 'Archivo vacío o incompleto' : 'Empty or incomplete file',
++                subtitle: es ? 'La descarga no devolvió un archivo válido. Toca para reintentar.' : 'The download did not return a valid file. Tap to retry.'
++            };
++        case 'network':
++        default:
++            return {
++                title: es ? 'Error de red al descargar' : 'Network error while downloading',
++                subtitle: es ? 'Verifica tu conexión a Internet y toca para reintentar.' : 'Check your internet connection and tap to retry.'
++            };
++    }
++}
++
++/**
++ * PASO 0 diagnostic helper — callable from browser console as `window.__mynotesDiagnoseDriveAttachment(driveFileId)`
++ * or without arguments to automatically diagnose the first block with driveFileId (e.g. note "AVANZAR").
++ */
++export async function diagnoseDriveAttachment(targetDriveFileId?: string): Promise<any> {
++    const { useStore } = await import('./store');
++    const state = useStore.getState();
++    const token = state.googleUser?.accessToken;
++
++    let foundNoteTitle = '';
++    let foundBlock: any = null;
++    for (const note of state.notes || []) {
++        for (const b of note.blocks || []) {
++            if (b?.driveFileId && (!targetDriveFileId || b.driveFileId === targetDriveFileId || (note.title || '').toUpperCase().includes('AVANZAR'))) {
++                foundNoteTitle = note.title;
++                foundBlock = { type: b.type, content: b.content, driveFileId: b.driveFileId, driveSize: b.driveSize, driveMd5: b.driveMd5 };
++                if (!targetDriveFileId) targetDriveFileId = b.driveFileId;
++                break;
++            }
++        }
++        if (foundBlock) break;
++    }
++
++    if (!token) {
++        const out = { error: 'no-access-token-in-store', foundNoteTitle, foundBlock };
++        console.log('[PASO 0 Diagnostic]', JSON.stringify(out, null, 2));
++        return out;
++    }
++
++    const metaRes = await fetch(
++        `https://www.googleapis.com/drive/v3/files/${targetDriveFileId}?fields=id,name,mimeType,size,md5Checksum,trashed`,
++        { headers: { Authorization: `Bearer ${token}` } }
++    );
++    const metaBody = await metaRes.json().catch(() => null);
++
++    let mediaStatus = 0;
++    let mediaBlobSize = 0;
++    let mediaCorsError: string | null = null;
++    try {
++        const mediaRes = await fetch(
++            `https://www.googleapis.com/drive/v3/files/${targetDriveFileId}?alt=media`,
++            { headers: { Authorization: `Bearer ${token}` } }
++        );
++        mediaStatus = mediaRes.status;
++        if (mediaRes.ok) {
++            const blob = await mediaRes.blob();
++            mediaBlobSize = blob.size;
++        }
++    } catch (e: any) {
++        mediaCorsError = String(e?.message || e);
++    }
++
++    let tokenInfo: any = null;
++    if (metaRes.status === 403 || metaRes.status === 404) {
++        const tiRes = await fetch(`https://oauth2.googleapis.com/tokeninfo?access_token=${encodeURIComponent(token)}`);
++        tokenInfo = await tiRes.json().catch(() => null);
++    }
++
++    const report = {
++        noteTitle: foundNoteTitle,
++        block: foundBlock,
++        metadataCheck: { status: metaRes.status, body: metaBody },
++        mediaCheck: { status: mediaStatus, blobSize: mediaBlobSize, corsError: mediaCorsError },
++        tokenInfo
++    };
++    console.log('[PASO 0 Diagnostic]', JSON.stringify(report, null, 2));
++    return report;
++}
++
++if (typeof window !== 'undefined') {
++    (window as any).__mynotesDiagnoseDriveAttachment = diagnoseDriveAttachment;
++}
+diff --git a/src/lib/image-utils.ts b/src/lib/image-utils.ts
+index 303d11a..1b09a35 100644
+--- a/src/lib/image-utils.ts
++++ b/src/lib/image-utils.ts
+@@ -105,20 +105,10 @@ export function getLocalImageSrc(uriOrBase64: string): string {
+         return uriOrBase64;
+     }
+ 
++    // drive:// references are resolved through attachment-store (local cache in Filesystem / IndexedDB),
++    // never loaded directly as raw ?alt=media URLs in <img> tags.
+     if (uriOrBase64.startsWith('drive://')) {
+-        const fileId = uriOrBase64.replace('drive://', '');
+-        if (fileId && typeof window !== 'undefined') {
+-            try {
+-                const { useStore } = require('./store');
+-                const token = useStore?.getState?.()?.googleUser?.accessToken;
+-                if (token) {
+-                    return `https://www.googleapis.com/drive/v3/files/${fileId}?alt=media&access_token=${token}`;
+-                }
+-            } catch (e) {
+-                // store not ready or require unavailable
+-            }
+-        }
+-        return uriOrBase64;
++        return '';
+     }
+ 
+     // Attempt to use convertFileSrc if we are in a browser environment with Capacitor
+diff --git a/src/lib/perf-debug.ts b/src/lib/perf-debug.ts
+index c13e5a3..a0cbea2 100644
+--- a/src/lib/perf-debug.ts
++++ b/src/lib/perf-debug.ts
+@@ -376,6 +376,8 @@ if (typeof window !== 'undefined') {
+ export interface PersistHudStats {
+     setCalls: number[];        // timestamps de set() del store
+     persistSends: number[];    // timestamps de envíos al worker de persistencia
++    notesDiskWrites: number[]; // timestamps de escrituras de mynotes_full_notes.json
++    ensureCallsFirst30s: number; // llamadas a ensureAttachment en los primeros 30s tras arrancar
+     lastCloneMs: number | null;   // duración del último postMessage (clon estructurado)
+     lastSerializeMs: number | null; // ida y vuelta al worker hasta tener el string
+     stateKB: number | null;    // tamaño del último estado serializado
+@@ -386,6 +388,8 @@ export interface PersistHudStats {
+ const hudStats: PersistHudStats = {
+     setCalls: [],
+     persistSends: [],
++    notesDiskWrites: [],
++    ensureCallsFirst30s: 0,
+     lastCloneMs: null,
+     lastSerializeMs: null,
+     stateKB: null,
+@@ -415,6 +419,19 @@ export function hudRecordPersistSend(cloneMs: number) {
+     pruneOld(hudStats.persistSends, now);
+ }
+ 
++export function hudRecordNotesDiskWrite() {
++    const now = Date.now();
++    hudStats.notesDiskWrites.push(now);
++    pruneOld(hudStats.notesDiskWrites, now);
++}
++
++export function hudRecordEnsureAttachment() {
++    const elapsedMs = typeof performance !== 'undefined' ? (performance.now() - scriptStartTime) : 0;
++    if (elapsedMs <= 30_000) {
++        hudStats.ensureCallsFirst30s++;
++    }
++}
++
+ export function hudRecordSerialized(serializeMs: number, kb: number) {
+     hudStats.lastSerializeMs = serializeMs;
+     hudStats.stateKB = kb;
+@@ -429,9 +446,12 @@ export function getHudStats() {
+     const now = Date.now();
+     pruneOld(hudStats.setCalls, now);
+     pruneOld(hudStats.persistSends, now);
++    pruneOld(hudStats.notesDiskWrites, now);
+     return {
+         setCallsPerMin: hudStats.setCalls.length,
+         persistSendsPerMin: hudStats.persistSends.length,
++        notesWritesPerMin: hudStats.notesDiskWrites.length,
++        ensureCallsFirst30s: hudStats.ensureCallsFirst30s,
+         totalPersistSends: totalPersistSends,
+         lastCloneMs: hudStats.lastCloneMs,
+         lastSerializeMs: hudStats.lastSerializeMs,
+diff --git a/src/lib/store.ts b/src/lib/store.ts
+index 27d097e..76ea61e 100644
+--- a/src/lib/store.ts
++++ b/src/lib/store.ts
+@@ -13,7 +13,7 @@ import { BackgroundTask } from '@capawesome/capacitor-background-task'
+ const isNative = Capacitor.isNativePlatform();
+ 
+ import { isIdle, whenIdle } from './interaction-gate';
+-import { recordSyncMetric, getPerfFlags, perfStamp, hudRecordSet, hudRecordPersistSend, hudRecordSerialized, hudRecordHydration } from './perf-debug';
++import { recordSyncMetric, getPerfFlags, perfStamp, hudRecordSet, hudRecordPersistSend, hudRecordSerialized, hudRecordHydration, hudRecordNotesDiskWrite } from './perf-debug';
+ 
+ export const WidgetSync = registerPlugin<{
+     updateWidgetData: (data: { goals?: string, appointments?: string, notes?: string, tasks?: string, dailySnapshots?: string, notificationsEnabled?: string, isDarkMode?: string, pinnedNoteId?: string, priorityRemindersEnabled?: boolean, priorityReminderSlots?: string, noteFontFamily?: string }) => Promise<void>;
+@@ -144,7 +144,12 @@ export const readAllTasksFromDisk = async (currentInMemory: Task[]): Promise<Tas
+         }
+         if (dataStr) {
+             const parsed = JSON.parse(dataStr);
+-            if (Array.isArray(parsed)) return parsed;
++            if (Array.isArray(parsed)) {
++                if (Array.isArray(currentInMemory) && currentInMemory.length > 0) {
++                    return mergeLists(currentInMemory, parsed, true, useStore.getState().deletedItems);
++                }
++                return parsed;
++            }
+         }
+     } catch (err) {
+         console.warn('Failed to read all tasks from disk', err);
+@@ -221,6 +226,7 @@ export const saveAllTasksToDisk = async (tasks: Task[]) => {
+ export const saveAllNotesToDisk = async (notes: Note[]) => {
+     if (typeof window === 'undefined') return;
+     try {
++        hudRecordNotesDiskWrite();
+         const data = JSON.stringify(notes);
+         if (isNative) {
+             await Filesystem.writeFile({
+@@ -736,20 +742,47 @@ const mergeNotesLists = (
+             }
+         }
+ 
+-        // PREVENT OVERWRITING LOCAL CACHE:
+-        // If we picked the remote note, but the remote block has a stripped `drive://` URL,
+-        // and we already have a real local URL (file:// or data:) for the same block, preserve the local URL.
++        // PREVENT OVERWRITING LOCAL CACHE & NORMALIZE FOREIGN REMOTE PATHS:
++        // Keep any URI that is valid on the current platform (whether from localBlocks or from finalNote itself),
++        // and only normalize to `drive://<id>` when the URI is empty or belongs to a foreign platform.
++        const isUsableOnCurrentPlatform = (u: any): boolean => {
++            if (typeof u !== 'string' || !u || u.startsWith('drive://')) return false;
++            if (isNative) {
++                return u.startsWith('file://') || u.startsWith('/data/') || u.startsWith('content://') || u.startsWith('http://localhost') || u.startsWith('data:');
++            }
++            return u.startsWith('indexeddb://') || u.startsWith('data:') || u.startsWith('blob:');
++        };
++
+         let finalNote = note;
+-        if (finalNote === remote) {
++        if (Array.isArray(finalNote.blocks)) {
+             const preservedBlocks = finalNote.blocks.map(b => {
+-                if (['image', 'video', 'file'].includes(b.type) && b.driveFileId && b.content?.url?.startsWith('drive://')) {
+-                    const localB = localBlocks.find(lb => lb.id === b.id && lb.driveFileId === b.driveFileId);
+-                    if (localB && localB.content?.url && !localB.content.url.startsWith('drive://')) {
+-                        return {
+-                            ...b,
+-                            content: { ...b.content, url: localB.content.url }
+-                        };
++                if (b && ['image', 'video', 'file', 'drawing'].includes(b.type) && b.driveFileId) {
++                    const currentUrl = typeof b.content === 'string' ? b.content : b.content?.url;
++                    if (isUsableOnCurrentPlatform(currentUrl)) {
++                        return b;
++                    }
++                    const localB = localBlocks.find(lb => lb && (lb.id === b.id || lb.driveFileId === b.driveFileId));
++                    if (localB && localB.content) {
++                        const localUrl = typeof localB.content === 'string' ? localB.content : localB.content?.url;
++                        if (isUsableOnCurrentPlatform(localUrl)) {
++                            return typeof b.content === 'string' || b.content == null
++                                ? { ...b, content: localUrl }
++                                : { ...b, content: { ...b.content, url: localUrl } };
++                        }
+                     }
++                    const remoteB = remoteBlocks.find(rb => rb && (rb.id === b.id || rb.driveFileId === b.driveFileId));
++                    if (remoteB && remoteB.content) {
++                        const remoteUrl = typeof remoteB.content === 'string' ? remoteB.content : remoteB.content?.url;
++                        if (isUsableOnCurrentPlatform(remoteUrl)) {
++                            return typeof b.content === 'string' || b.content == null
++                                ? { ...b, content: remoteUrl }
++                                : { ...b, content: { ...b.content, url: remoteUrl } };
++                        }
++                    }
++                    const driveUri = `drive://${b.driveFileId}`;
++                    return typeof b.content === 'string' || b.content == null
++                        ? { ...b, content: driveUri }
++                        : { ...b, content: { ...b.content, url: driveUri } };
+                 }
+                 return b;
+             });
+@@ -983,6 +1016,9 @@ export interface Task {
+     streak?: number
+     enabled?: boolean // New: enable/disable habit
+     countLostDays?: boolean // Whether lost days should be tracked and counted
++    createdAt?: string // YYYY-MM-DD when habit was created
++    lastMissedCheckDate?: string // YYYY-MM-DD last date evaluated for missed days
++    lostDaysResetDate?: string // YYYY-MM-DD last date when user reset lost days count
+     shortcutKey?: number // 1-9
+     photos: string[] // Base64 or local paths
+     completionTimes: string[] // ISO timestamps for all completions
+@@ -1010,9 +1046,12 @@ export interface NoteBlock {
+     type: BlockType
+     content: any
+     driveFileId?: string
++    driveSize?: number
++    driveMd5?: string
+     isDownloading?: boolean
+     thumbnailPath?: string
+     durationSeconds?: number
++    imageWidth?: number
+ }
+ 
+ export interface Note {
+@@ -1255,6 +1294,7 @@ interface AppState {
+     addNote: (note: Omit<Note, 'id' | 'createdAt' | 'lastUpdated'>) => Note
+     updateNote: (id: string, title: string, blocks: NoteBlock[]) => void
+     updateNoteBlockContent: (noteId: string, blockId: string, content: string) => void
++    downloadingBlocks?: Record<string, boolean>
+     setBlockDownloading: (noteId: string, blockId: string, isDownloading: boolean) => void
+     toggleNotePin: (id: string) => void
+     deleteNote: (id: string) => void
+@@ -1511,14 +1551,14 @@ const stripLargePayloadsRaw = (notes: Note[]): Note[] => {
+         ...note,
+         blocks: note.blocks.map(block => {
+             if (['image', 'video', 'file', 'drawing'].includes(block.type) && block.driveFileId) {
+-                const url = typeof block.content === 'string' ? block.content : block.content?.url;
+-                if (url && (url.startsWith('data:') || url.length > 500)) {
+-                    const newContent = typeof block.content === 'string' ? `drive://${block.driveFileId}` : { ...block.content, url: `drive://${block.driveFileId}` };
+-                    return {
+-                        ...block,
+-                        content: newContent
+-                    };
+-                }
++                const driveUri = `drive://${block.driveFileId}`;
++                const newContent = typeof block.content === 'string' || block.content == null
++                    ? driveUri
++                    : { ...block.content, url: driveUri };
++                return {
++                    ...block,
++                    content: newContent
++                };
+             }
+             return block;
+         })
+@@ -1861,6 +1901,8 @@ export const uploadMissingAttachments = async (token: string, notes: Note[]): Pr
+                             metadata.parents = [targetFolderId];
+                         }
+                         let driveFileId: string | null = null;
++                        let driveSize: number | undefined = fileBlob.size;
++                        let driveMd5: string | undefined = undefined;
+ 
+                         if (fileSizeMB < 4) {
+                             const boundary = 'mynotes_upload_boundary';
+@@ -1874,7 +1916,7 @@ export const uploadMissingAttachments = async (token: string, notes: Note[]): Pr
+                             const fullBody = new Blob([multipartBody, fileBlob, closing]);
+ 
+                             const uploadRes = await fetch(
+-                                'https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart',
++                                'https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,size,md5Checksum',
+                                 {
+                                     method: 'POST',
+                                     headers: {
+@@ -1888,13 +1930,15 @@ export const uploadMissingAttachments = async (token: string, notes: Note[]): Pr
+                             if (uploadRes.ok) {
+                                 const data = await uploadRes.json();
+                                 driveFileId = data.id || null;
++                                if (data.size) driveSize = Number(data.size) || fileBlob.size;
++                                if (data.md5Checksum) driveMd5 = data.md5Checksum;
+                             } else {
+                                 console.error(`[Sync] Multipart upload failed: ${uploadRes.status}`);
+                             }
+                         } else {
+                             console.log(`[Sync] Archivo grande (${fileSizeMB.toFixed(1)} MB) — usando Resumable Upload`);
+                             const initiateRes = await fetch(
+-                                'https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable',
++                                'https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable&fields=id,size,md5Checksum',
+                                 {
+                                     method: 'POST',
+                                     headers: {
+@@ -1921,6 +1965,8 @@ export const uploadMissingAttachments = async (token: string, notes: Note[]): Pr
+                                     if (putRes.ok) {
+                                         const data = await putRes.json();
+                                         driveFileId = data.id || null;
++                                        if (data.size) driveSize = Number(data.size) || fileBlob.size;
++                                        if (data.md5Checksum) driveMd5 = data.md5Checksum;
+                                     } else {
+                                         console.error(`[Sync] Resumable PUT failed: ${putRes.status}`);
+                                     }
+@@ -1932,7 +1978,18 @@ export const uploadMissingAttachments = async (token: string, notes: Note[]): Pr
+ 
+                         if (driveFileId) {
+                             block.driveFileId = driveFileId;
++                            if (driveSize !== undefined) block.driveSize = driveSize;
++                            if (driveMd5 !== undefined) block.driveMd5 = driveMd5;
+                             hasChanges = true;
++                            try {
++                                const { cacheUploadedAttachmentUri } = await import('./attachment-store');
++                                await cacheUploadedAttachmentUri(driveFileId, targetUrl, {
++                                    noteId: note.id,
++                                    blockId: block.id,
++                                    type: block.type as any,
++                                    sizeBytes: driveSize
++                                });
++                            } catch {}
+                             console.log(`[Sync] Archivo subido exitosamente a Drive: ${driveFileId}`);
+                         }
+                     } catch (e) {
+@@ -2033,7 +2090,8 @@ export const silentRefreshGoogleToken = async (): Promise<string | null> => {
+  */
+ const NON_DATA_KEYS = new Set<string>([
+     'isSyncingCloud', 'syncError', 'lastCloudSync', 'lastCloudSyncAt', 'lastSyncedMd5',
+-    'timer', 'googleUser', 'googleSessionExpired', 'toast', 'priorityReminderSettings'
++    'timer', 'googleUser', 'googleSessionExpired', 'toast', 'priorityReminderSettings',
++    'downloadingBlocks'
+ ]);
+ 
+ /** Marca de fin de sync: texto para la UI + número para cooldown/comparaciones (nunca Date.parse(toLocaleString)). */
+@@ -2165,6 +2223,7 @@ export const useStore = create<AppState>()(
+                 lastUpdated: 0,
+                 restoreProgress: null,
+                 cloudRestoreProgress: null,
++                downloadingBlocks: {},
+                 toast: null,
+                 showToast: (message, type = 'info') => set({ toast: { message, type } }),
+                 clearToast: () => set({ toast: null }),
+@@ -2266,9 +2325,13 @@ export const useStore = create<AppState>()(
+                 },
+ 
+                 loadAllTasks: async (force?: boolean) => {
+-                    if (!force && get().areTasksLoaded && get().tasks.length > 0) return;
++                    if (!force && get().areTasksLoaded && get().tasks.length > 0) {
++                        get().checkHabitStreaks();
++                        return;
++                    }
+                     const fullTasks = await readAllTasksFromDisk(get().tasks);
+                     originalSet({ tasks: fullTasks, areTasksLoaded: true });
++                    get().checkHabitStreaks();
+                 },
+ 
+                 unloadTasks: async () => {
+@@ -2332,6 +2395,7 @@ export const useStore = create<AppState>()(
+ 
+                 addTask: (task: Omit<Task, 'id' | 'completed' | 'completedDates' | 'missed' | 'streak'>) => {
+                     lastLocalTasksUpdate = Date.now();
++                    const todayStr = getLocalDateString();
+                     const newTask: Task = {
+                         id: generateId(),
+                         completed: false,
+@@ -2344,6 +2408,8 @@ export const useStore = create<AppState>()(
+                         projectId: task.projectId || 'p1',
+                         isHabit: true, // Default to true if called from habits page
+                         enabled: true,
++                        createdAt: todayStr,
++                        lastMissedCheckDate: todayStr,
+                         lastUpdated: Date.now(),
+                         ...task as any
+                     };
+@@ -2601,28 +2667,21 @@ export const useStore = create<AppState>()(
+                 },
+ 
+                 updateNoteBlockContent: (noteId, blockId, content) => {
+-                    // Descargar una imagen/adjunto desde Drive a local es hidratación de caché, NO una edición del usuario.
+-                    // Usamos originalSet para NO ensuciar la nube (markCloudSyncDirty) ni mover lastUpdated.
+-                    originalSet((state) => {
+-                        const newNotes = state.notes.map(n => n.id === noteId ? {
+-                            ...n,
+-                            blocks: n.blocks.map(b => b.id === blockId ? { ...b, content, isDownloading: false } : b)
+-                        } : n);
+-                        return { notes: newNotes };
+-                    });
+-
+-                    // Persiste el nuevo URI a disco local
+-                    queueNotesSave(get().notes);
++                    queueAttachmentResult(noteId, blockId, content);
+                 },
+ 
+                 setBlockDownloading: (noteId, blockId, isDownloading) => {
+-                    // Estado transitorio de UI: usar originalSet para no alterar lastUpdated ni ensuciar la nube.
+-                    originalSet((state) => ({
+-                        notes: state.notes.map(n => n.id === noteId ? {
+-                            ...n,
+-                            blocks: n.blocks.map(b => b.id === blockId ? { ...b, isDownloading } : b)
+-                        } : n)
+-                    }));
++                    // Estado transitorio fuera de `notes` y excluido de `partialize`:
++                    // no dispara persist.setItem ni re-renderiza la lista completa de notas.
++                    const key = `${noteId}:${blockId}`;
++                    originalSet((state) => {
++                        const prev = state.downloadingBlocks || {};
++                        if (Boolean(prev[key]) === isDownloading) return {};
++                        const next = { ...prev };
++                        if (isDownloading) next[key] = true;
++                        else delete next[key];
++                        return { downloadingBlocks: next };
++                    });
+                 },
+ 
+                 deleteNote: (id) => {
+@@ -2812,126 +2871,229 @@ export const useStore = create<AppState>()(
+                     }));
+                 },
+ 
+-                checkHabitStreaks: () => set((state) => {
+-                    const today = getLocalDateString()
+-                    const yesterdayDate = new Date()
+-                    yesterdayDate.setDate(yesterdayDate.getDate() - 1)
+-                    const yesterday = getLocalDateString(yesterdayDate)
+-
+-                    // Avoid running multiple times per day
+-                    if (state.lastProcessedDate === today) return {}
+-
+-                    // If lastProcessedDate is missing, default to yesterday to avoid counting all historical days
+-                    const lastProcessedDate = state.lastProcessedDate
+-                        ? (() => {
+-                            const parts = state.lastProcessedDate.split('-');
+-                            return new Date(parseInt(parts[0], 10), parseInt(parts[1], 10) - 1, parseInt(parts[2], 10));
+-                        })()
+-                        : yesterdayDate
+-
+-                    // Calculate days passed since last process (up to yesterday)
+-                    const daysToCheck: Date[] = []
+-                    const currentCheckDate = new Date(lastProcessedDate)
+-                    currentCheckDate.setDate(currentCheckDate.getDate() + 1)
+-
+-                    while (currentCheckDate <= yesterdayDate) {
+-                        daysToCheck.push(new Date(currentCheckDate))
+-                        currentCheckDate.setDate(currentCheckDate.getDate() + 1)
++                checkHabitStreaks: () => {
++                    const today = getLocalDateString();
++                    const parseYmd = (ymd: string): Date => {
++                        const parts = ymd.slice(0, 10).split('-');
++                        return new Date(parseInt(parts[0], 10), parseInt(parts[1], 10) - 1, parseInt(parts[2], 10));
++                    };
++                    const todayDate = parseYmd(today);
++                    const yesterdayDate = new Date(todayDate);
++                    yesterdayDate.setDate(yesterdayDate.getDate() - 1);
++                    const yesterday = getLocalDateString(yesterdayDate);
++
++                    const currentState = get();
++                    const needsAnyTaskCheck = (currentState.tasks || []).some(
++                        t => t.recurrence !== 'None' && t.enabled !== false && t.lastMissedCheckDate !== today
++                    );
++                    if (currentState.lastProcessedDate === today && !needsAnyTaskCheck) {
++                        return;
+                     }
+ 
++                    let didMutateTasks = false;
+                     let totalXpLoss = 0;
+ 
+-                    const newTasks = state.tasks.map(task => {
+-                        if (task.recurrence === 'None' || task.enabled === false) return task
++                    set((state) => {
++                        const nowTs = Date.now();
++                        const newTasks = state.tasks.map(task => {
++                            if (task.recurrence === 'None' || task.enabled === false) return task;
++                            if (task.lastMissedCheckDate === today) return task;
++
++                            const completedDates = Array.isArray(task.completedDates) ? task.completedDates : [];
++                            let newMissed = task.countLostDays ? (task.missed || 0) : 0;
++                            let newStreak = task.streak || 0;
++
++                            // Determinar desde qué fecha evaluar días perdidos para este hábito (hasta ayer inclusive)
++                            let anchorDate: Date | null = null;
++                            if (task.lastMissedCheckDate) {
++                                anchorDate = parseYmd(task.lastMissedCheckDate);
++                                anchorDate.setDate(anchorDate.getDate() + 1);
++                            } else if (task.lostDaysResetDate) {
++                                anchorDate = parseYmd(task.lostDaysResetDate);
++                                anchorDate.setDate(anchorDate.getDate() + 1);
++                            } else if (state.lastProcessedDate && state.lastProcessedDate < today) {
++                                anchorDate = parseYmd(state.lastProcessedDate);
++                                anchorDate.setDate(anchorDate.getDate() + 1);
++                            } else {
++                                // Hábito sin lastMissedCheckDate previo (ej. recién restaurado o afectado por el bug anterior)
++                                const pastCompleted = completedDates.filter(d => typeof d === 'string' && d <= yesterday).sort();
++                                if (pastCompleted.length > 0) {
++                                    const lastDone = pastCompleted[pastCompleted.length - 1];
++                                    if (newMissed === 0) {
++                                        anchorDate = parseYmd(lastDone);
++                                        anchorDate.setDate(anchorDate.getDate() + 1);
++                                    } else {
++                                        anchorDate = new Date(yesterdayDate);
++                                    }
++                                } else if (task.createdAt && task.createdAt.slice(0, 10) <= yesterday) {
++                                    anchorDate = parseYmd(task.createdAt);
++                                } else if (task.lastUpdated) {
++                                    const luStr = getLocalDateString(new Date(task.lastUpdated));
++                                    if (luStr <= yesterday) {
++                                        anchorDate = parseYmd(luStr);
++                                    } else if (task.countLostDays && newMissed === 0 && !task.createdAt) {
++                                        anchorDate = new Date(yesterdayDate);
++                                    }
++                                } else if (task.countLostDays && newMissed === 0) {
++                                    anchorDate = new Date(yesterdayDate);
++                                }
++                            }
+ 
+-                        const completedDates = task.completedDates || []
+-                        let newMissed = task.missed || 0
+-                        let newStreak = task.streak || 0
++                            // Limitar ventana máxima a 60 días hacia atrás por seguridad
++                            const minAllowedDate = new Date(yesterdayDate);
++                            minAllowedDate.setDate(minAllowedDate.getDate() - 60);
++                            if (anchorDate && anchorDate < minAllowedDate) {
++                                anchorDate = minAllowedDate;
++                            }
+ 
+-                        if (task.recurrence === 'Daily') {
+-                            daysToCheck.forEach(checkDate => {
+-                                const checkDateString = getLocalDateString(checkDate)
+-                                const checkDayOfWeek = checkDate.getDay() // 0 is Sunday
+-                                const isActiveDay = !task.activeDays || task.activeDays.includes(checkDayOfWeek)
+-                                const completedThisDate = completedDates.includes(checkDateString)
+-
+-                                if (!completedThisDate && isActiveDay) {
+-                                    newMissed += 1
+-                                    newStreak = 0
+-                                    if (task.habitType === 'bad') {
+-                                        const xpLoss = task.energyLevel === 'High' ? 50 : task.energyLevel === 'Medium' ? 30 : 10;
+-                                        totalXpLoss += xpLoss;
++                            if (anchorDate && anchorDate <= yesterdayDate && (task.recurrence === 'Daily' || task.recurrence === 'Weekly' || task.recurrence === 'Monthly')) {
++                                const cursor = new Date(anchorDate);
++                                while (cursor <= yesterdayDate) {
++                                    const checkDateString = getLocalDateString(cursor);
++                                    const isActiveDay = task.recurrence === 'Monthly'
++                                        ? (!task.activeDays || task.activeDays.includes(cursor.getDate()))
++                                        : (!task.activeDays || task.activeDays.includes(cursor.getDay()));
++                                    const completedThisDate = completedDates.includes(checkDateString);
++
++                                    if (!completedThisDate && isActiveDay) {
++                                        if (task.countLostDays) {
++                                            newMissed += 1;
++                                        }
++                                        newStreak = 0;
++                                        if (task.habitType === 'bad') {
++                                            const xpLoss = task.energyLevel === 'High' ? 50 : task.energyLevel === 'Medium' ? 30 : 10;
++                                            totalXpLoss += xpLoss;
++                                        }
+                                     }
++                                    cursor.setDate(cursor.getDate() + 1);
+                                 }
+-                            })
+-                        }
++                            }
+ 
+-                        return { ...task, completedDates, missed: newMissed, streak: newStreak }
+-                    })
++                            const changed =
++                                newMissed !== (task.missed || 0) ||
++                                newStreak !== (task.streak || 0) ||
++                                task.lastMissedCheckDate !== today;
++
++                            if (!changed) return task;
++                            didMutateTasks = true;
++                            return {
++                                ...task,
++                                completedDates,
++                                missed: newMissed,
++                                streak: newStreak,
++                                lastMissedCheckDate: today,
++                                lastUpdated: nowTs
++                            };
++                        });
+ 
+-                    syncWidgetData(state.goals, state.appointments, state.notes, newTasks);
++                        syncWidgetData(state.goals, state.appointments, state.notes, newTasks);
+ 
+-                    return {
+-                        tasks: newTasks,
+-                        user: {
+-                            ...state.user,
+-                            xp: Math.max(0, state.user.xp - totalXpLoss)
+-                        },
+-                        lastProcessedDate: today
++                        return {
++                            tasks: newTasks,
++                            user: {
++                                ...state.user,
++                                xp: Math.max(0, state.user.xp - totalXpLoss)
++                            },
++                            lastProcessedDate: today
++                        };
++                    });
++
++                    if (didMutateTasks) {
++                        lastLocalTasksUpdate = Date.now();
++                        queueTasksSave(get().tasks);
+                     }
+-                }),
++                },
+ 
+                 resetHabitStats: (taskId) => {
+                     lastLocalTasksUpdate = Date.now();
+-                    readAllTasksFromDisk(get().tasks).then(allTasks => {
+-                        const finalTasks = allTasks.map(t => t.id === taskId ? { ...t, missed: 0, streak: 0, lastUpdated: Date.now() } : t);
+-                        saveAllTasksToDisk(finalTasks);
+-                    });
++                    const today = getLocalDateString();
+                     set((state) => {
+-                        const newTasks = state.tasks.map(t => t.id === taskId ? { ...t, missed: 0, streak: 0, lastUpdated: Date.now() } : t)
++                        const newTasks = state.tasks.map(t => t.id === taskId ? { ...t, missed: 0, streak: 0, lostDaysResetDate: today, lastMissedCheckDate: today, lastUpdated: Date.now() } : t);
+                         syncWidgetData(state.goals, state.appointments, state.notes, newTasks);
+-                        return { tasks: newTasks }
++                        return { tasks: newTasks };
+                     });
++                    queueTasksSave(get().tasks);
+                 },
+ 
+                 decrementLostDays: (taskId) => {
+                     lastLocalTasksUpdate = Date.now();
+-                    readAllTasksFromDisk(get().tasks).then(allTasks => {
+-                        const finalTasks = allTasks.map(t => t.id === taskId ? { ...t, missed: Math.max(0, (t.missed || 0) - 1), lastUpdated: Date.now() } : t);
+-                        saveAllTasksToDisk(finalTasks);
+-                    });
++                    const today = getLocalDateString();
++                    const parts = today.split('-');
++                    const todayDate = new Date(parseInt(parts[0], 10), parseInt(parts[1], 10) - 1, parseInt(parts[2], 10));
++
+                     set((state) => {
+-                        const newTasks = state.tasks.map(t => t.id === taskId ? { ...t, missed: Math.max(0, (t.missed || 0) - 1), lastUpdated: Date.now() } : t);
++                        let xpGain = 0;
++                        const newTasks = state.tasks.map(t => {
++                            if (t.id !== taskId) return t;
++                            const currentMissed = t.missed || 0;
++                            if (currentMissed <= 0) return t;
++
++                            const completedDates = Array.isArray(t.completedDates) ? [...t.completedDates] : [];
++                            const completionTimes = Array.isArray(t.completionTimes) ? [...t.completionTimes] : [];
++
++                            // Encontrar el día activo más reciente (<= ayer) que no esté en completedDates para registrarlo como cumplido
++                            const cursor = new Date(todayDate);
++                            cursor.setDate(cursor.getDate() - 1);
++                            for (let i = 0; i < 60; i++) {
++                                const dStr = getLocalDateString(cursor);
++                                const isActiveDay = t.recurrence === 'Monthly'
++                                    ? (!t.activeDays || t.activeDays.includes(cursor.getDate()))
++                                    : (!t.activeDays || t.activeDays.includes(cursor.getDay()));
++                                if (isActiveDay && !completedDates.includes(dStr)) {
++                                    completedDates.push(dStr);
++                                    completionTimes.push(new Date(cursor.getFullYear(), cursor.getMonth(), cursor.getDate(), 12, 0, 0).toISOString());
++                                    break;
++                                }
++                                cursor.setDate(cursor.getDate() - 1);
++                            }
++
++                            xpGain = t.energyLevel === 'High' ? 50 : t.energyLevel === 'Medium' ? 30 : 10;
++
++                            return {
++                                ...t,
++                                missed: Math.max(0, currentMissed - 1),
++                                completedDates,
++                                completionTimes,
++                                streak: (t.streak || 0) + 1,
++                                lastMissedCheckDate: today,
++                                lastUpdated: Date.now()
++                            };
++                        });
+                         syncWidgetData(state.goals, state.appointments, state.notes, newTasks);
+-                        return { tasks: newTasks };
++                        return {
++                            tasks: newTasks,
++                            user: xpGain > 0 ? { ...state.user, xp: Math.max(0, state.user.xp + xpGain) } : state.user
++                        };
+                     });
++                    queueTasksSave(get().tasks);
+                 },
+ 
+                 resetLostDays: (taskId) => {
+                     lastLocalTasksUpdate = Date.now();
+-                    readAllTasksFromDisk(get().tasks).then(allTasks => {
+-                        const finalTasks = allTasks.map(t => t.id === taskId ? { ...t, missed: 0, lastUpdated: Date.now() } : t);
+-                        saveAllTasksToDisk(finalTasks);
+-                    });
++                    const today = getLocalDateString();
+                     set((state) => {
+-                        const newTasks = state.tasks.map(t => t.id === taskId ? { ...t, missed: 0, lastUpdated: Date.now() } : t);
++                        const newTasks = state.tasks.map(t => t.id === taskId ? {
++                            ...t,
++                            missed: 0,
++                            lostDaysResetDate: today,
++                            lastMissedCheckDate: today,
++                            lastUpdated: Date.now()
++                        } : t);
+                         syncWidgetData(state.goals, state.appointments, state.notes, newTasks);
+                         return { tasks: newTasks };
+                     });
++                    queueTasksSave(get().tasks);
+                 },
+ 
+                 setHabitEnabled: (taskId, enabled) => {
+                     lastLocalTasksUpdate = Date.now();
+-                    readAllTasksFromDisk(get().tasks).then(allTasks => {
+-                        const finalTasks = allTasks.map(t => t.id === taskId ? { ...t, enabled, lastUpdated: Date.now() } : t);
+-                        saveAllTasksToDisk(finalTasks);
+-                    });
+                     set((state) => {
+-                        const newTasks = state.tasks.map(t => t.id === taskId ? { ...t, enabled, lastUpdated: Date.now() } : t)
+-                        showNativeHabitNotification(newTasks)
++                        const newTasks = state.tasks.map(t => t.id === taskId ? { ...t, enabled, lastUpdated: Date.now() } : t);
++                        showNativeHabitNotification(newTasks);
+                         syncWidgetData(state.goals, state.appointments, state.notes, newTasks);
+-                        return { tasks: newTasks }
++                        return { tasks: newTasks };
+                     });
++                    queueTasksSave(get().tasks);
+                 },
+ 
+                 addExpenseNote: (note) => {
+@@ -3256,11 +3418,23 @@ export const useStore = create<AppState>()(
+ 
+                 updateTask: (taskId, updates) => {
+                     lastLocalTasksUpdate = Date.now();
++                    const today = getLocalDateString();
+                     // 1. UI inmediata
+                     set((state) => {
+-                        const newTasks = state.tasks.map(t => t.id === taskId ? { ...t, ...updates, lastUpdated: Date.now() } : t)
++                        const newTasks = state.tasks.map(t => {
++                            if (t.id !== taskId) return t;
++                            const extra: Partial<Task> = {};
++                            if (updates.countLostDays === true && !t.countLostDays) {
++                                extra.missed = 0;
++                                extra.lostDaysResetDate = today;
++                                extra.lastMissedCheckDate = today;
++                            } else if (updates.countLostDays === false && t.countLostDays) {
++                                extra.missed = 0;
++                            }
++                            return { ...t, ...updates, ...extra, lastUpdated: Date.now() };
++                        });
+                         syncWidgetData(state.goals, state.appointments, state.notes, newTasks);
+-                        return { tasks: newTasks }
++                        return { tasks: newTasks };
+                     });
+                     // 2. Persiste con snapshot ya actualizado
+                     queueTasksSave(get().tasks);
+@@ -3402,168 +3576,32 @@ export const useStore = create<AppState>()(
+ 
+                 downloadAttachment: async (noteId: string, blockId: string) => {
+                     const state = get();
+-                    const user = state.googleUser;
+-                    if (!user || !user.accessToken) {
+-                        state.showToast(
+-                            state.language === 'es'
+-                                ? 'Inicia sesión con Google para descargar de la nube'
+-                                : 'Sign in with Google to download from cloud',
+-                            'error'
+-                        );
+-                        return false;
+-                    }
+-
+                     const note = state.notes.find(n => n.id === noteId);
+                     if (!note) return false;
+                     const block = note.blocks.find(b => b.id === blockId);
+                     if (!block || !block.driveFileId) return false;
+ 
+-                    let fileName = 'attachment';
+-                    if ((block.type === 'file' || block.type === 'video') && block.content?.name) fileName = block.content.name;
+-                    else if (block.type === 'image') fileName = 'image.png';
+-
+-                    try {
+-                        let fileUri = '';
+-
+-                        if (isNative) {
+-                            const safeFileName = fileName.replace(/[^a-zA-Z0-9.-]/g, '_');
+-                            const localFileName = `attachment_${block.driveFileId}_${safeFileName}`;
+-
+-                            const result = await Filesystem.downloadFile({
+-                                url: `https://www.googleapis.com/drive/v3/files/${block.driveFileId}?alt=media`,
+-                                path: localFileName,
+-                                directory: Directory.Data,
+-                                headers: {
+-                                    Authorization: `Bearer ${user.accessToken}`
+-                                }
+-                            });
+-
+-                            if (result.path) {
+-                                fileUri = result.path;
+-                                if (!fileUri.startsWith('file://') && !fileUri.startsWith('/')) {
+-                                    const uriRes = await Filesystem.getUri({ path: localFileName, directory: Directory.Data });
+-                                    fileUri = uriRes.uri;
+-                                } else if (fileUri.startsWith('/')) {
+-                                    fileUri = 'file://' + fileUri;
+-                                }
+-                            }
+-                        } else {
+-                            // Web / Desktop fallback: fetch from Drive and persist Blob in IndexedDB
+-                            const res = await fetch(`https://www.googleapis.com/drive/v3/files/${block.driveFileId}?alt=media`, {
+-                                headers: { Authorization: `Bearer ${user.accessToken}` }
+-                            });
+-                            if (res.status === 401 || res.status === 403) {
+-                                set({ googleSessionExpired: true });
+-                                state.showToast(
+-                                    state.language === 'es'
+-                                        ? 'Tu sesión de Google expiró, reconecta tu cuenta'
+-                                        : 'Google session expired, please reconnect your account',
+-                                    'error'
+-                                );
+-                                return false;
+-                            }
+-                            if (!res.ok) {
+-                                throw new Error(`Drive download failed (${res.status})`);
+-                            }
+-                            const blob = await res.blob();
+-                            if (!blob || blob.size === 0) {
+-                                throw new Error('Empty file from Drive');
+-                            }
+-                            const ext = (fileName.split('.').pop() || (block.type === 'image' ? 'png' : 'bin')).toLowerCase();
+-                            const { saveBlobToIndexedDB } = await import('./blob-storage');
+-                            fileUri = await saveBlobToIndexedDB(blob, ext);
+-                        }
+-
+-                        if (fileUri) {
+-                            const now = Date.now();
+-                            const currentState = get();
+-
+-                            // Fix: Wait for persistence to finish before updating UI state (Single Source of Truth)
+-                            const allNotes = await readAllNotesFromDisk(currentState.notes);
+-                            const finalNotes = allNotes.map(n => {
+-                                if (n.id === noteId) {
+-                                    return {
+-                                        ...n,
+-                                        lastUpdated: now,
+-                                        blocks: n.blocks.map(b => {
+-                                            if (b.id === blockId) {
+-                                                if (b.type === 'file' || b.type === 'video') {
+-                                                    return { ...b, content: { ...b.content, url: fileUri } };
+-                                                } else {
+-                                                    return { ...b, content: fileUri };
+-                                                }
+-                                            }
+-                                            return b;
+-                                        })
+-                                    };
+-                                }
+-                                return n;
+-                            });
+-                            await saveAllNotesToDisk(finalNotes);
+-
+-                            set((s) => {
+-                                const stateNotes = s.notes.map(n => {
+-                                    if (n.id === noteId) {
+-                                        return {
+-                                            ...n,
+-                                            lastUpdated: now,
+-                                            blocks: n.blocks.map(b => {
+-                                                if (b.id === blockId) {
+-                                                    if (b.type === 'file' || b.type === 'video') {
+-                                                        return { ...b, content: { ...b.content, url: fileUri } };
+-                                                    } else {
+-                                                        return { ...b, content: fileUri };
+-                                                    }
+-                                                }
+-                                                return b;
+-                                            })
+-                                        };
+-                                    }
+-                                    return n;
+-                                });
+-                                return { notes: stateNotes };
+-                            });
+-
+-                            if (isNative) {
+-                                // Actualizar manifest tras descarga manual exitosa
+-                                try {
+-                                    let sizeBytes = 0;
+-                                    try { const st = await Filesystem.stat({ path: fileUri.replace('file://', '') }); sizeBytes = st.size || 0; } catch {}
+-                                    await upsertManifestEntry({
+-                                        driveFileId: block.driveFileId!,
+-                                        noteId,
+-                                        blockId,
+-                                        type: block.type as 'video' | 'image' | 'file',
+-                                        localPath: fileUri,
+-                                        sizeBytes,
+-                                        lastSyncedAt: Date.now()
+-                                    });
+-                                } catch (mErr) { console.warn('[Manifest] Error actualizando manifest en downloadAttachment', mErr); }
+-                            }
++                    const { ensureAttachment, getFailureMessage } = await import('./attachment-store');
++                    const fileName = (block.type === 'file' || block.type === 'video') && block.content?.name
++                        ? block.content.name
++                        : (block.type === 'image' || block.type === 'drawing' ? 'image.png' : 'attachment');
++
++                    const res = await ensureAttachment({
++                        driveFileId: block.driveFileId,
++                        noteId,
++                        blockId,
++                        type: (['image', 'video', 'file', 'drawing'].includes(block.type) ? block.type : 'file') as 'image' | 'video' | 'file' | 'drawing',
++                        name: fileName,
++                        driveSize: block.driveSize,
++                        confirmLarge: true
++                    });
+ 
+-                            return true;
+-                        }
+-                    } catch (e: any) {
+-                        console.error('downloadAttachment error:', e);
+-                        const msg = String(e?.message || e || '');
+-                        if (msg.includes('401') || msg.includes('403') || msg.toLowerCase().includes('unauthorized')) {
+-                            set({ googleSessionExpired: true });
+-                            get().showToast(
+-                                get().language === 'es'
+-                                    ? 'Tu sesión de Google expiró, reconecta tu cuenta'
+-                                    : 'Google session expired, please reconnect your account',
+-                                'error'
+-                            );
+-                        } else {
+-                            get().showToast(
+-                                get().language === 'es'
+-                                    ? 'Error al descargar el archivo de la nube'
+-                                    : 'Failed to download file from cloud',
+-                                'error'
+-                            );
+-                        }
++                    if (!res.ok) {
++                        const msg = getFailureMessage(res.reason, get().language);
++                        get().showToast(`${msg.title}: ${msg.subtitle}`, 'error');
++                        return false;
+                     }
+-                    return false;
++                    return true;
+                 },
+ 
+                 resolveSyncConflict: async (keepLocal: boolean) => {
+@@ -3724,14 +3762,32 @@ export const useStore = create<AppState>()(
+ 
+                         console.log(`[Restore] Restaurando datos: notas=${(driveData.notes||[]).length}, tareas=${(driveData.tasks||[]).length}`);
+ 
+-                        await saveAllNotesToDisk(driveData.notes || []);
++                        const normalizedRestoredNotes = (driveData.notes || []).map((n: Note) => ({
++                            ...n,
++                            blocks: (n.blocks || []).map((b: NoteBlock) => {
++                                if (!b || !b.driveFileId) return b;
++                                if ((b.type === 'image' || b.type === 'drawing') && typeof b.content === 'string') {
++                                    if (!b.content || b.content.startsWith('file://') || b.content.startsWith('/data/') || b.content.startsWith('indexeddb://') || b.content.startsWith('content://')) {
++                                        return { ...b, content: `drive://${b.driveFileId}` };
++                                    }
++                                } else if ((b.type === 'video' || b.type === 'file') && b.content && typeof b.content === 'object') {
++                                    const u = b.content.url || '';
++                                    if (!u || u.startsWith('file://') || u.startsWith('/data/') || u.startsWith('indexeddb://') || u.startsWith('content://')) {
++                                        return { ...b, content: { ...b.content, url: `drive://${b.driveFileId}` } };
++                                    }
++                                }
++                                return b;
++                            }),
++                        }));
++
++                        await saveAllNotesToDisk(normalizedRestoredNotes);
+                         await saveAllTasksToDisk(driveData.tasks || []);
+ 
+                         const restoreTimestamp = driveData.lastUpdated || Date.now();
+                         const remoteMd5 = existingFile.md5Checksum;
+ 
+                         originalSet({
+-                            notes: driveData.notes || [],
++                            notes: normalizedRestoredNotes,
+                             tasks: driveData.tasks || [],
+                             goals: driveData.goals || [],
+                             appointments: driveData.appointments || [],
+@@ -3757,6 +3813,7 @@ export const useStore = create<AppState>()(
+                         setTimeout(() => {
+                             const s = get();
+                             syncWidgetData(s.goals, s.appointments, s.notes, s.tasks).catch(console.error);
++                            checkAndEnqueueMissingImages().catch(console.error);
+                         }, 0);
+ 
+                         const folders = await getOrCreateBackupFolderStructure(token).catch(() => null);
+@@ -4015,7 +4072,21 @@ export const useStore = create<AppState>()(
+                         };
+ 
+                         const useLocalForConflicts = localLastUpdated > driveLastUpdated;
++                        const prevDriveIds = new Set<string>();
++                        for (const n of diskNotes || []) {
++                            for (const b of n?.blocks || []) {
++                                if (b?.driveFileId) prevDriveIds.add(b.driveFileId);
++                            }
++                        }
+                         const { merged, changedLocal, changedRemote } = mergeBackupData(localDataToMerge, driveData, useLocalForConflicts);
++                        const newlyAddedDriveIds = new Set<string>();
++                        for (const n of merged.notes || []) {
++                            for (const b of n?.blocks || []) {
++                                if ((b?.type === 'image' || b?.type === 'drawing') && b?.driveFileId && !prevDriveIds.has(b.driveFileId)) {
++                                    newlyAddedDriveIds.add(b.driveFileId);
++                                }
++                            }
++                        }
+ 
+                         if (abortIfUserEdited()) return false;
+ 
+@@ -4051,6 +4122,9 @@ export const useStore = create<AppState>()(
+ 
+                             setTimeout(() => {
+                                 syncWidgetData(merged.goals, merged.appointments, merged.notes, merged.tasks).catch(console.error);
++                                if (changedLocal && newlyAddedDriveIds.size > 0) {
++                                    checkAndEnqueueMissingImages(newlyAddedDriveIds).catch(console.error);
++                                }
+                             }, 0);
+ 
+                             const sanitizedUpload = sanitizeDataForDriveUpload({
+@@ -4101,6 +4175,9 @@ export const useStore = create<AppState>()(
+ 
+                             setTimeout(() => {
+                                 syncWidgetData(merged.goals, merged.appointments, merged.notes, merged.tasks).catch(console.error);
++                                if (newlyAddedDriveIds.size > 0) {
++                                    checkAndEnqueueMissingImages(newlyAddedDriveIds).catch(console.error);
++                                }
+                             }, 0);
+ 
+                             if (!remoteLastUpdated || remoteLastUpdated !== finalTs) {
+@@ -4276,6 +4353,7 @@ export const useStore = create<AppState>()(
+                     restoreProgress,
+                     syncConflict,
+                     isCloudSyncDirty,
++                    downloadingBlocks,
+                     ...rest
+                 } = serializableState;
+                 const result = {
+@@ -4354,78 +4432,221 @@ if (typeof window !== 'undefined') {
+     });
+ }
+ 
+-export const checkAndEnqueueMissingImages = async () => {
++// ── Escrituras en lote para resultados de descargas de adjuntos ──────────────────────────
++const pendingAttachmentResults = new Map<string, { noteId: string; blockId: string; uri: string }>();
++let attachmentBatchTimer: ReturnType<typeof setTimeout> | null = null;
++let attachmentNotesSaveTimer: ReturnType<typeof setTimeout> | null = null;
++
++export const flushAttachmentResultsNow = () => {
++    if (attachmentBatchTimer) {
++        clearTimeout(attachmentBatchTimer);
++        attachmentBatchTimer = null;
++    }
++    if (pendingAttachmentResults.size === 0) return;
++
++    const batch = Array.from(pendingAttachmentResults.values());
++    pendingAttachmentResults.clear();
++
++    const byNote = new Map<string, Map<string, string>>();
++    for (const item of batch) {
++        let m = byNote.get(item.noteId);
++        if (!m) {
++            m = new Map();
++            byNote.set(item.noteId, m);
++        }
++        m.set(item.blockId, item.uri);
++    }
++
++    let anyChanged = false;
++    useStore.setState((state) => {
++        const nextNotes = state.notes.map((n) => {
++            const blockUpdates = byNote.get(n.id);
++            if (!blockUpdates) return n;
++            let noteChanged = false;
++            const nextBlocks = (n.blocks || []).map((b) => {
++                const newUri = blockUpdates.get(b.id);
++                if (!newUri) return b;
++                if (b.type === 'file' || b.type === 'video') {
++                    const currentUrl = typeof b.content === 'object' ? b.content?.url : '';
++                    if (currentUrl === newUri && !b.isDownloading) return b;
++                    noteChanged = true;
++                    anyChanged = true;
++                    return {
++                        ...b,
++                        content: typeof b.content === 'object' ? { ...b.content, url: newUri } : { url: newUri },
++                        isDownloading: false
++                    };
++                }
++                if (b.content === newUri && !b.isDownloading) return b;
++                noteChanged = true;
++                anyChanged = true;
++                return { ...b, content: newUri, isDownloading: false };
++            });
++            return noteChanged ? { ...n, blocks: nextBlocks } : n;
++        });
++
++        const nextDownloading = { ...(state.downloadingBlocks || {}) };
++        for (const item of batch) {
++            delete nextDownloading[`${item.noteId}:${item.blockId}`];
++        }
++
++        return anyChanged
++            ? { notes: nextNotes, downloadingBlocks: nextDownloading }
++            : { downloadingBlocks: nextDownloading };
++    });
++
++    if (anyChanged) {
++        if (attachmentNotesSaveTimer) clearTimeout(attachmentNotesSaveTimer);
++        attachmentNotesSaveTimer = setTimeout(() => {
++            attachmentNotesSaveTimer = null;
++            queueNotesSave(useStore.getState().notes);
++        }, 1500);
++    }
++};
++
++function queueAttachmentResult(noteId: string, blockId: string, uri: string) {
++    if (!noteId || !blockId || !uri) return;
++    pendingAttachmentResults.set(`${noteId}:${blockId}`, { noteId, blockId, uri });
++    if (attachmentBatchTimer) clearTimeout(attachmentBatchTimer);
++    attachmentBatchTimer = setTimeout(flushAttachmentResultsNow, 250);
++}
++
++export const applyAttachmentResults = (results: Array<{ noteId: string; blockId: string; uri: string }>) => {
++    for (const r of results) {
++        if (r.noteId && r.blockId && r.uri) {
++            pendingAttachmentResults.set(`${r.noteId}:${r.blockId}`, r);
++        }
++    }
++    flushAttachmentResultsNow();
++};
++
++export const applyDownloadedAttachmentToStore = async (
++    noteId: string,
++    blockId: string,
++    _driveFileId: string,
++    uri: string
++): Promise<void> => {
++    queueAttachmentResult(noteId, blockId, uri);
++};
++
++import('./attachment-store').then(({ registerAttachmentStoreBridge }) => {
++    registerAttachmentStoreBridge({
++        getAccessToken: () => {
++            const st = useStore.getState();
++            if (st.googleSessionExpired) return null;
++            return st.googleUser?.accessToken || null;
++        },
++        refreshAccessToken: () => silentRefreshGoogleToken(),
++        markSessionExpired: () => useStore.setState({ googleSessionExpired: true }),
++        applyBlockUri: (noteId, blockId, driveFileId, uri) => applyDownloadedAttachmentToStore(noteId, blockId, driveFileId, uri),
++        getAttachmentManifest: () => getAttachmentManifest(),
++        upsertManifestEntry: (entry) => upsertManifestEntry(entry)
++    });
++}).catch(() => {});
++
++const BACKGROUND_DOWNLOAD_RATE_LIMIT_PER_MIN = 8;
++const backgroundDownloadTimestamps: number[] = [];
++
++export const checkAndEnqueueMissingImages = async (onlyDriveIds?: Set<string>) => {
+     if (getPerfFlags().perfNoSync) { console.log(`[PERF][sync] ${perfStamp()} phase=checkAndEnqueueMissingImages:blocked(perf-no-sync)`); return; }
+     console.log(`[PERF][sync] ${perfStamp()} phase=checkAndEnqueueMissingImages:start`);
+     const state = useStore.getState();
+     const token = state.googleUser?.accessToken;
+     if (!token || state.googleSessionExpired) return;
+ 
++    // Solo precargar 'image' y 'drawing'. 'video' y 'file' quedan estrictamente bajo demanda.
++    const pendingItems: Array<{ noteId: string; blockId: string; driveFileId: string; type: 'image' | 'drawing'; driveSize?: number }> = [];
++
+     for (const note of state.notes) {
+         if (!note.blocks) continue;
+         for (const block of note.blocks) {
+-            if ((block.type === 'image' || block.type === 'drawing' || block.type === 'file') && block.driveFileId && !block.isDownloading) {
++            if ((block.type === 'image' || block.type === 'drawing') && block.driveFileId && !block.isDownloading) {
++                if (onlyDriveIds && !onlyDriveIds.has(block.driveFileId)) continue;
+                 let needsDownload = false;
+-                let fileUri = '';
++                const fileUri = typeof block.content === 'string' ? block.content : '';
+ 
+-                if (block.type === 'file') {
+-                    if (!block.content || !block.content.url) needsDownload = true;
+-                    else fileUri = block.content.url;
+-                } else {
+-                    if (!block.content) needsDownload = true;
+-                    else if (typeof block.content === 'string') fileUri = block.content;
+-                }
+-
+-                if (isNative) {
+-                    if (fileUri && fileUri.startsWith('file://')) {
++                if (!fileUri || fileUri.startsWith('drive://')) {
++                    needsDownload = true;
++                } else if (isNative) {
++                    if (fileUri.startsWith('indexeddb://')) {
++                        needsDownload = true;
++                    } else if (fileUri.startsWith('file://')) {
+                         try {
+                             const localSrc = Capacitor.convertFileSrc(fileUri);
+                             const res = await fetch(localSrc, { method: 'HEAD' });
+                             if (!res.ok) needsDownload = true;
+-                        } catch (e) {
++                        } catch {
+                             needsDownload = true;
+                         }
+                     }
+-                    if (needsDownload) {
+-                        state.setBlockDownloading(note.id, block.id, true);
+-                        let fileNameStr = '';
+-                        if (block.type === 'file' && block.content && block.content.name) {
+-                            fileNameStr = block.content.name;
+-                        }
+-                        WidgetSync.enqueueImageDownload({
+-                            token,
+-                            driveFileId: block.driveFileId,
+-                            noteId: note.id,
+-                            blockId: block.id,
+-                            fileName: fileNameStr
+-                        } as any).catch(console.error);
+-                    }
+                 } else {
+-                    // En Web, rutas file:// o /data/ provienen de Android y no son accesibles; descargar a IndexedDB
+-                    if (!fileUri || fileUri.startsWith('file://') || fileUri.startsWith('/data/')) {
++                    if (fileUri.startsWith('file://') || fileUri.startsWith('/data/') || fileUri.startsWith('content://')) {
+                         needsDownload = true;
+                     }
+-                    if (needsDownload) {
+-                        await state.downloadAttachment(note.id, block.id).catch(console.error);
+-                    }
++                }
++
++                if (needsDownload) {
++                    pendingItems.push({
++                        noteId: note.id,
++                        blockId: block.id,
++                        driveFileId: block.driveFileId,
++                        type: block.type,
++                        driveSize: block.driveSize,
++                    });
+                 }
+             }
+         }
+     }
+-};
+ 
+-let lastKnownAttachmentCount = -1;
+-useStore.subscribe((state) => {
+-    // Solo verificar descargas pendientes de imágenes si los adjuntos con DriveFileId cambiaron
+-    // (p. ej. tras una restauración o tras un merge que incorporó nuevas notas con adjuntos).
+-    // Evita escanear y encolar en cada ciclo inactivo donde no cambió nada.
+-    if (!state.notes) return;
+-    const currentAttachmentCount = countAttachmentDriveIds(state.notes);
+-    if (currentAttachmentCount > 0 && currentAttachmentCount !== lastKnownAttachmentCount) {
+-        lastKnownAttachmentCount = currentAttachmentCount;
+-        setTimeout(() => checkAndEnqueueMissingImages().catch(console.error), 1000);
++    if (pendingItems.length === 0) return;
++
++    // Límite por minuto para evitar ráfagas masivas en segundo plano
++    const now = Date.now();
++    while (backgroundDownloadTimestamps.length && now - backgroundDownloadTimestamps[0] > 60_000) {
++        backgroundDownloadTimestamps.shift();
+     }
+-});
++    const remainingBudget = Math.max(0, BACKGROUND_DOWNLOAD_RATE_LIMIT_PER_MIN - backgroundDownloadTimestamps.length);
++    const itemsToProcess = pendingItems.slice(0, remainingBudget);
++    if (itemsToProcess.length === 0) return;
++
++    const total = itemsToProcess.length;
++    let done = 0;
++    useStore.setState({ cloudRestoreProgress: { done: 0, total } });
++
++    const { ensureAttachment } = await import('./attachment-store');
++    const queue = [...itemsToProcess];
++    const CONCURRENCY = 2;
++
++    const worker = async () => {
++        while (queue.length > 0) {
++            // Pausar si el usuario está interactuando (scroll/toque)
++            if (!isIdle(1200)) {
++                await new Promise<void>((resolve) => whenIdle(resolve, 1500));
++            }
++            const item = queue.shift();
++            if (!item) break;
++            backgroundDownloadTimestamps.push(Date.now());
++            try {
++                await ensureAttachment({
++                    driveFileId: item.driveFileId,
++                    noteId: item.noteId,
++                    blockId: item.blockId,
++                    type: item.type,
++                    driveSize: item.driveSize,
++                });
++            } catch (e) {
++                console.error('[checkAndEnqueueMissingImages] Error:', e);
++            } finally {
++                done++;
++                useStore.setState({ cloudRestoreProgress: done < total ? { done, total } : null });
++            }
++        }
++    };
++
++    await Promise.all(Array.from({ length: Math.min(CONCURRENCY, itemsToProcess.length) }, worker));
++    flushAttachmentResultsNow();
++    useStore.setState({ cloudRestoreProgress: null });
++};
+ 
+ /**
+  * Scans the revision history of mynotes_backup.json in Google Drive looking for
+diff --git a/src/lib/sync-logic.ts b/src/lib/sync-logic.ts
+index 8718321..13afa6e 100644
+--- a/src/lib/sync-logic.ts
++++ b/src/lib/sync-logic.ts
+@@ -170,8 +170,41 @@ export const mergeListsWithDiff = <T extends SyncableItem>(
+     };
+ };
+ 
++const ATTACHMENT_BLOCK_TYPES = new Set(['image', 'video', 'file', 'drawing']);
++
++export const isLocalAttachmentUri = (u: any): boolean => {
++    if (typeof u !== 'string' || !u) return false;
++    return (
++        u.startsWith('file://') ||
++        u.startsWith('/data/') ||
++        u.startsWith('capacitor://') ||
++        u.startsWith('content://') ||
++        u.startsWith('indexeddb://') ||
++        u.startsWith('http://localhost') ||
++        u.startsWith('https://localhost') ||
++        u.startsWith('blob:') ||
++        u.startsWith('data:')
++    );
++};
++
++export const normalizeBlockForDrive = (b: any): any => {
++    if (!b || typeof b !== 'object') return b;
++    const { isDownloading, localPath, thumbnailPath, ...cleanBlock } = b;
++    if (ATTACHMENT_BLOCK_TYPES.has(cleanBlock.type) && cleanBlock.driveFileId) {
++        const cleanUrl = `drive://${cleanBlock.driveFileId}`;
++        if (typeof cleanBlock.content === 'string' || cleanBlock.content == null) {
++            return { ...cleanBlock, content: cleanUrl };
++        }
++        if (typeof cleanBlock.content === 'object') {
++            return { ...cleanBlock, content: { ...cleanBlock.content, url: cleanUrl } };
++        }
++    }
++    return cleanBlock;
++};
++
+ /**
+- * Fusión de notas preservando URIs locales de imágenes descargadas.
++ * Fusión de notas preservando URIs locales de imágenes descargadas
++ * y normalizando cualquier ruta local ajena proveniente del remoto a drive://<id>.
+  */
+ export const mergeNotesWithDiff = (
+     localNotes: any[] | undefined,
+@@ -179,27 +212,67 @@ export const mergeNotesWithDiff = (
+     useLocalForConflicts: boolean = false,
+     deletedItems?: Record<string, number>
+ ): CollectionDiffResult<any> => {
+-    const listRes = mergeListsWithDiff(localNotes, remoteNotes, useLocalForConflicts, deletedItems);
++    // 1. Normalizar bloques remotos que traigan rutas locales de otro dispositivo (ej. file:///data/...)
++    const sanitizedRemoteNotes = (remoteNotes || []).map(note => {
++        if (!note || !Array.isArray(note.blocks)) return note;
++        return {
++            ...note,
++            blocks: note.blocks.map((b: any) => {
++                if (!b || !ATTACHMENT_BLOCK_TYPES.has(b.type) || !b.driveFileId) return b;
++                const url = typeof b.content === 'string' ? b.content : b.content?.url;
++                if (!url || isLocalAttachmentUri(url) || url.startsWith('drive://')) {
++                    const driveUri = `drive://${b.driveFileId}`;
++                    return typeof b.content === 'string' || b.content == null
++                        ? { ...b, content: driveUri }
++                        : { ...b, content: { ...b.content, url: driveUri } };
++                }
++                return b;
++            })
++        };
++    });
++
++    // Para comparar igualdad de contenido cuando localTime === remoteTime sin falsos conflictos por caché local vs drive://
++    const normalizedLocalForDiff = (localNotes || []).map(note => {
++        if (!note || !Array.isArray(note.blocks)) return note;
++        return {
++            ...note,
++            blocks: note.blocks.map(normalizeBlockForDrive)
++        };
++    });
++    const normalizedRemoteForDiff = sanitizedRemoteNotes.map(note => {
++        if (!note || !Array.isArray(note.blocks)) return note;
++        return {
++            ...note,
++            blocks: note.blocks.map(normalizeBlockForDrive)
++        };
++    });
++
++    const listRes = mergeListsWithDiff(normalizedLocalForDiff, normalizedRemoteForDiff, useLocalForConflicts, deletedItems);
+     const localMap = new Map((localNotes || []).map(n => [n.id, n]));
+ 
+     const finalNotes = listRes.merged.map(note => {
+         const local = localMap.get(note.id);
+         const localBlocks = Array.isArray(local?.blocks) ? local.blocks : [];
+ 
+-        // Si la nota ganadora tiene drive:// en bloques pero en local ya teníamos file:// o localPath,
+-        // preservamos el enlace local de caché para no forzar una redescarga.
++        // Si el bloque ganador tiene drive:// pero en local ya teníamos una URI local válida para el mismo driveFileId,
++        // preservamos la URI local de este dispositivo para no forzar una redescarga ni perder la copia local.
+         if (Array.isArray(note.blocks)) {
+             const preservedBlocks = note.blocks.map((b: any) => {
+-                if (['image', 'video', 'file', 'drawing'].includes(b.type) && b.driveFileId) {
+-                    const localB = localBlocks.find((lb: any) => lb.id === b.id && lb.driveFileId === b.driveFileId);
++                if (b && ATTACHMENT_BLOCK_TYPES.has(b.type) && b.driveFileId) {
++                    const localB = localBlocks.find((lb: any) => lb && lb.id === b.id && lb.driveFileId === b.driveFileId);
+                     if (localB && localB.content) {
+-                        const localUrl = typeof localB.content === 'string' ? localB.content : localB.content.url;
++                        const localUrl = typeof localB.content === 'string' ? localB.content : localB.content?.url;
+                         if (localUrl && !localUrl.startsWith('drive://')) {
+-                            return typeof b.content === 'string'
++                            return typeof b.content === 'string' || b.content == null
+                                 ? { ...b, content: localUrl }
+                                 : { ...b, content: { ...b.content, url: localUrl } };
+                         }
+                     }
++                    // Si no hay copia local, garantizar que quede como drive://<driveFileId> (nunca ruta local remota)
++                    const driveUri = `drive://${b.driveFileId}`;
++                    return typeof b.content === 'string' || b.content == null
++                        ? { ...b, content: driveUri }
++                        : { ...b, content: { ...b.content, url: driveUri } };
+                 }
+                 return b;
+             });
+@@ -399,31 +472,9 @@ export const mergeBackupData = (
+  * - Si un bloque tiene `driveFileId`, su URL se normaliza a `drive://${driveFileId}`.
+  */
+ export const sanitizeDataForDriveUpload = (data: SyncBackupData): any => {
+-    const isLocalUrl = (u: any): boolean => {
+-        if (typeof u !== 'string') return false;
+-        return u.startsWith('file://') || u.startsWith('capacitor://') ||
+-               u.startsWith('content://') || u.startsWith('http://localhost') ||
+-               u.startsWith('data:') || u.length > 500;
+-    };
+-
+     const cleanNotes = (data.notes || []).map(note => ({
+         ...note,
+-        blocks: (note.blocks || []).map((b: any) => {
+-            if (!b) return b;
+-            const { isDownloading, localPath, ...cleanBlock } = b;
+-
+-            if (['image', 'video', 'file', 'drawing'].includes(cleanBlock.type) && cleanBlock.driveFileId) {
+-                const url = typeof cleanBlock.content === 'string' ? cleanBlock.content : cleanBlock.content?.url;
+-                if (isLocalUrl(url)) {
+-                    const cleanUrl = `drive://${cleanBlock.driveFileId}`;
+-                    return {
+-                        ...cleanBlock,
+-                        content: typeof cleanBlock.content === 'string' ? cleanUrl : { ...cleanBlock.content, url: cleanUrl }
+-                    };
+-                }
+-            }
+-            return cleanBlock;
+-        })
++        blocks: (note.blocks || []).map(normalizeBlockForDrive)
+     }));
+ 
+     const cleanExpenseNotes = (data.expenseNotes || []).map(exp => {

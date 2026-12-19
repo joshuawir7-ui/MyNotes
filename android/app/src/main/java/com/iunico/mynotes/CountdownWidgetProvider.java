@@ -1,0 +1,251 @@
+package com.iunico.mynotes;
+
+import android.app.PendingIntent;
+import android.appwidget.AppWidgetManager;
+import android.appwidget.AppWidgetProvider;
+import android.content.Context;
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import android.os.Bundle;
+import android.util.Base64;
+import android.widget.RemoteViews;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.io.File;
+import java.text.SimpleDateFormat;
+import java.util.Calendar;
+import java.util.Date;
+import java.util.Locale;
+import java.util.concurrent.TimeUnit;
+
+public class CountdownWidgetProvider extends AppWidgetProvider {
+
+    public static final String PREFS_NAME = "CountdownWidgetPrefs";
+
+    @Override
+    public void onUpdate(Context context, AppWidgetManager appWidgetManager, int[] appWidgetIds) {
+        for (int appWidgetId : appWidgetIds) {
+            updateAppWidget(context, appWidgetManager, appWidgetId);
+        }
+    }
+
+    @Override
+    public void onAppWidgetOptionsChanged(Context context, AppWidgetManager appWidgetManager, int appWidgetId, Bundle newOptions) {
+        super.onAppWidgetOptionsChanged(context, appWidgetManager, appWidgetId, newOptions);
+        updateAppWidget(context, appWidgetManager, appWidgetId);
+    }
+
+    @Override
+    public void onDeleted(Context context, int[] appWidgetIds) {
+        SharedPreferences.Editor editor = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit();
+        for (int id : appWidgetIds) {
+            editor.remove("event_id_" + id);
+            editor.remove("event_color_" + id);
+            editor.remove("has_custom_image_" + id);
+            File f = new File(context.getFilesDir(), "countdown_widget_" + id + ".png");
+            if (f.exists()) f.delete();
+        }
+        editor.apply();
+    }
+
+    public static int getBackgroundDrawable(String colorName) {
+        if (colorName == null) return R.drawable.widget_countdown_bg_pink;
+        switch (colorName) {
+            case "red": return R.drawable.widget_countdown_bg_red;
+            case "yellow": return R.drawable.widget_countdown_bg_yellow;
+            case "green": return R.drawable.widget_countdown_bg_green;
+            case "purple": return R.drawable.widget_countdown_bg_purple;
+            case "blue": return R.drawable.widget_countdown_bg_blue;
+            case "turquoise": return R.drawable.widget_countdown_bg_turquoise;
+            case "orange": return R.drawable.widget_countdown_bg_orange;
+            case "pink":
+            default:
+                return R.drawable.widget_countdown_bg_pink;
+        }
+    }
+
+    public static void updateAppWidget(Context context, AppWidgetManager appWidgetManager, int appWidgetId) {
+        SharedPreferences cfg = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+        String eventId = cfg.getString("event_id_" + appWidgetId, "");
+        String overrideColor = cfg.getString("event_color_" + appWidgetId, null);
+
+        SharedPreferences dataPrefs = context.getSharedPreferences("WidgetData", Context.MODE_PRIVATE);
+        String apptsJson = dataPrefs.getString("appointments", "[]");
+
+        String title = "Evento";
+        String dateStr = "";
+        String notes = "";
+        String colorName = overrideColor != null ? overrideColor : "pink";
+        String eventImageDataUrl = null;
+
+        try {
+            JSONArray arr = new JSONArray(apptsJson);
+            JSONObject found = null;
+            for (int i = 0; i < arr.length(); i++) {
+                JSONObject obj = arr.getJSONObject(i);
+                if (obj.optString("id", "").equals(eventId)) {
+                    found = obj;
+                    break;
+                }
+            }
+            if (found != null) {
+                title = found.optString("title", "Evento");
+                dateStr = found.optString("date", "");
+                notes = found.optString("notes", "");
+                if (overrideColor == null) {
+                    String aptColor = found.optString("widgetColor", "");
+                    if (!aptColor.isEmpty()) colorName = aptColor;
+                }
+                String img = found.optString("image", "");
+                if (!img.isEmpty()) eventImageDataUrl = img;
+            }
+        } catch (Exception e) {
+            e.printStackTrace();
+        }
+
+        // Load bitmap: prefer custom widget image saved in filesDir, fallback to event's base64 PNG
+        Bitmap eventBitmap = loadCustomBitmap(context, appWidgetId);
+        if (eventBitmap == null && eventImageDataUrl != null) {
+            eventBitmap = decodeDataUrlBitmap(eventImageDataUrl);
+        }
+
+        // Compute days difference from local midnight today
+        long daysDiff = 0;
+        String formattedDate = dateStr;
+        if (dateStr != null && dateStr.matches("\\d{4}-\\d{2}-\\d{2}")) {
+            try {
+                SimpleDateFormat parser = new SimpleDateFormat("yyyy-MM-dd", Locale.US);
+                Date target = parser.parse(dateStr);
+                Calendar todayCal = Calendar.getInstance();
+                todayCal.set(Calendar.HOUR_OF_DAY, 0);
+                todayCal.set(Calendar.MINUTE, 0);
+                todayCal.set(Calendar.SECOND, 0);
+                todayCal.set(Calendar.MILLISECOND, 0);
+
+                Calendar targetCal = Calendar.getInstance();
+                targetCal.setTime(target);
+                targetCal.set(Calendar.HOUR_OF_DAY, 0);
+                targetCal.set(Calendar.MINUTE, 0);
+                targetCal.set(Calendar.SECOND, 0);
+                targetCal.set(Calendar.MILLISECOND, 0);
+
+                long diffMs = targetCal.getTimeInMillis() - todayCal.getTimeInMillis();
+                daysDiff = TimeUnit.MILLISECONDS.toDays(diffMs);
+
+                SimpleDateFormat esFmt = new SimpleDateFormat("d 'de' MMMM 'de' yyyy", new Locale("es", "ES"));
+                formattedDate = esFmt.format(target);
+            } catch (Exception e) {
+                e.printStackTrace();
+            }
+        }
+
+        // Format countdown strings per specification:
+        // < 60 days -> days; 60..364 days -> months; >= 365 days -> years
+        String prefix;
+        String bigNumber;
+        String paraLabel;
+        String fullCountdown;
+
+        if (daysDiff == 0) {
+            prefix = "¡Es";
+            bigNumber = "HOY";
+            paraLabel = title;
+            fullCountdown = "¡Es hoy!";
+        } else if (daysDiff < 0) {
+            long absDays = Math.abs(daysDiff);
+            prefix = "Hace";
+            bigNumber = String.valueOf(absDays);
+            paraLabel = (absDays == 1 ? "día" : "días") + "\n" + title;
+            fullCountdown = absDays == 1 ? "Fue ayer" : "Hace " + absDays + " días";
+        } else if (daysDiff < 60) {
+            prefix = daysDiff == 1 ? "Falta" : "Faltan";
+            bigNumber = String.valueOf(daysDiff);
+            paraLabel = (daysDiff == 1 ? "Día para\n" : "Días para\n") + title;
+            fullCountdown = prefix + " " + daysDiff + (daysDiff == 1 ? " Día" : " Días");
+        } else if (daysDiff < 365) {
+            long months = Math.max(2, Math.round(daysDiff / 30.0));
+            prefix = "Faltan";
+            bigNumber = String.valueOf(months);
+            paraLabel = "Meses para\n" + title;
+            fullCountdown = "Faltan " + months + " Meses";
+        } else {
+            long years = Math.max(1, Math.round(daysDiff / 365.0));
+            prefix = years == 1 ? "Falta" : "Faltan";
+            bigNumber = String.valueOf(years);
+            paraLabel = (years == 1 ? "Año para\n" : "Años para\n") + title;
+            fullCountdown = prefix + " " + years + (years == 1 ? " Año" : " Años");
+        }
+
+        Bundle options = appWidgetManager.getAppWidgetOptions(appWidgetId);
+        int minWidth = options != null ? options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 250) : 250;
+        boolean isNarrow = minWidth < 170;
+
+        RemoteViews views;
+        if (isNarrow) {
+            views = new RemoteViews(context.getPackageName(), R.layout.widget_countdown_narrow);
+            views.setTextViewText(R.id.countdown_prefix, prefix);
+            views.setTextViewText(R.id.countdown_big_number, bigNumber);
+            views.setTextViewText(R.id.countdown_para_label, paraLabel);
+        } else if (eventBitmap != null) {
+            views = new RemoteViews(context.getPackageName(), R.layout.widget_countdown_image);
+            views.setImageViewBitmap(R.id.countdown_event_image, eventBitmap);
+            views.setTextViewText(R.id.countdown_title, title);
+            views.setTextViewText(R.id.countdown_text, fullCountdown);
+            views.setTextViewText(R.id.countdown_date, formattedDate);
+        } else {
+            views = new RemoteViews(context.getPackageName(), R.layout.widget_countdown_no_image);
+            views.setTextViewText(R.id.countdown_prefix, prefix);
+            views.setTextViewText(R.id.countdown_big_number, bigNumber);
+            views.setTextViewText(R.id.countdown_para_label, paraLabel);
+            views.setTextViewText(R.id.countdown_title, title);
+            String desc = (notes != null && !notes.trim().isEmpty())
+                    ? notes.trim()
+                    : (formattedDate + " · Estamos contando los días para este evento.");
+            views.setTextViewText(R.id.countdown_description, desc);
+        }
+
+        views.setInt(R.id.countdown_widget_root, "setBackgroundResource", getBackgroundDrawable(colorName));
+
+        // Tap opens the Calendar screen inside MyNotes
+        Intent launchIntent = new Intent(context, MainActivity.class);
+        launchIntent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+        launchIntent.putExtra("route", "/calendar");
+        PendingIntent pendingIntent = PendingIntent.getActivity(
+                context,
+                appWidgetId + 4000,
+                launchIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE
+        );
+        views.setOnClickPendingIntent(R.id.countdown_widget_root, pendingIntent);
+
+        appWidgetManager.updateAppWidget(appWidgetId, views);
+    }
+
+    private static Bitmap loadCustomBitmap(Context context, int appWidgetId) {
+        try {
+            File file = new File(context.getFilesDir(), "countdown_widget_" + appWidgetId + ".png");
+            if (file.exists()) {
+                return BitmapFactory.decodeFile(file.getAbsolutePath());
+            }
+        } catch (Exception e) {
+            e.printStackTrace();
+        }
+        return null;
+    }
+
+    private static Bitmap decodeDataUrlBitmap(String dataUrl) {
+        try {
+            int commaIdx = dataUrl.indexOf(',');
+            String base64 = commaIdx >= 0 ? dataUrl.substring(commaIdx + 1) : dataUrl;
+            byte[] bytes = Base64.decode(base64, Base64.DEFAULT);
+            return BitmapFactory.decodeByteArray(bytes, 0, bytes.length);
+        } catch (Exception e) {
+            e.printStackTrace();
+            return null;
+        }
+    }
+}

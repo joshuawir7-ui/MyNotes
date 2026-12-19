@@ -1,0 +1,337 @@
+﻿diff --git a/src/app/globals.css b/src/app/globals.css
+index dca82c0..1c22556 100644
+--- a/src/app/globals.css
++++ b/src/app/globals.css
+@@ -518,10 +518,13 @@ html.perf-no-motion *::after {
+ .glass[data-lite="true"] .g3{ -webkit-mask-image:none; mask-image:none;
+   -webkit-backdrop-filter:blur(12px); backdrop-filter:blur(12px); }
+ 
+-/* ---------- MODO RENDIMIENTO / SIN SOPORTE: sin blur, tinte casi opaco ---------- */
+-.glass[data-perf="true"] .g1, .glass[data-perf="true"] .g2, .glass[data-perf="true"] .g3{ display:none; }
+-.glass[data-perf="true"] .tint{ background:rgba(255,255,255,.94); }
+-.dark .glass[data-perf="true"] .tint{ background:rgba(14,14,14,.96); }
++/* ---------- MODO RENDIMIENTO / ANIMACIÓN EN CURSO / SIN SOPORTE: sin blur, tinte casi opaco ---------- */
++.glass[data-perf="true"] .g1, .glass[data-perf="true"] .g2, .glass[data-perf="true"] .g3,
++.glass[data-animating="true"] .g1, .glass[data-animating="true"] .g2, .glass[data-animating="true"] .g3{ display:none; }
++.glass[data-perf="true"] .tint,
++.glass[data-animating="true"] .tint{ background:rgba(255,255,255,.94); }
++.dark .glass[data-perf="true"] .tint,
++.dark .glass[data-animating="true"] .tint{ background:rgba(14,14,14,.96); }
+ @supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){
+   .glass .g1, .glass .g2, .glass .g3{ display:none; }
+   .glass--sheet .tint, .glass--sheet-action .tint{ background:rgba(255,255,255,.94); }
+diff --git a/src/app/tasks/page.tsx b/src/app/tasks/page.tsx
+index a4e606c..dc10ace 100644
+--- a/src/app/tasks/page.tsx
++++ b/src/app/tasks/page.tsx
+@@ -335,6 +335,8 @@ export default function TasksPage() {
+         })
+         return priorityGroups
+     }, [habits])
++    const habitsByPriorityRef = useRef(habitsByPriority)
++    habitsByPriorityRef.current = habitsByPriority
+ 
+     const progressiveLimitHigh = useProgressiveCount(habitsByPriority.High.length, 'High', 8, 6)
+     const progressiveLimitMed = useProgressiveCount(habitsByPriority.Medium.length, 'Medium', 8, 6)
+@@ -454,8 +456,9 @@ export default function TasksPage() {
+ 
+         if (!isCompleted && focusEffectEnabled && (habit.energyLevel === 'Medium' || habit.energyLevel === 'Low')) {
+             const isTaskCompleted = (h: Task) => h.completedDates && Array.isArray(h.completedDates) ? h.completedDates.includes(today) : h.completed
++            const currentByPriority = habitsByPriorityRef.current
+ 
+-            const medLowTasks = [...habitsByPriority.Medium, ...habitsByPriority.Low]
++            const medLowTasks = [...currentByPriority.Medium, ...currentByPriority.Low]
+             const totalMedLow = medLowTasks.length
+ 
+             // Calculate how many med/low are completed (including this one being checked right now)
+@@ -464,9 +467,9 @@ export default function TasksPage() {
+             const threshold = Math.max(1, Math.ceil(totalMedLow / 2))
+ 
+             // Calculate how many high are completed
+-            const completedHigh = habitsByPriority.High.filter(isTaskCompleted).length
++            const completedHigh = currentByPriority.High.filter(isTaskCompleted).length
+ 
+-            if (completedMedLow >= threshold && completedHigh === 0 && habitsByPriority.High.length > 0) {
++            if (completedMedLow >= threshold && completedHigh === 0 && currentByPriority.High.length > 0) {
+                 if (typeof navigator !== 'undefined' && navigator.vibrate) {
+                     try {
+                         navigator.vibrate([100, 50, 100, 50, 100]);
+@@ -506,7 +509,7 @@ export default function TasksPage() {
+                 nextTourStep()
+             }
+         }
+-    }, [focusEffectEnabled, habitsByPriority, toggleTask, showToast, language, tourStep, nextTourStep])
++    }, [focusEffectEnabled, toggleTask, showToast, language, tourStep, nextTourStep])
+ 
+     const noteTasksGroup = useMemo(() => {
+         if (!noteTaskKey) return [];
+diff --git a/src/components/ui/glass-toast.tsx b/src/components/ui/glass-toast.tsx
+index 40d8339..ec68944 100644
+--- a/src/components/ui/glass-toast.tsx
++++ b/src/components/ui/glass-toast.tsx
+@@ -9,19 +9,23 @@ import { Check, AlertCircle, Info, AlertTriangle } from "lucide-react"
+ export function GlassToast() {
+     const toast = useStore(state => state.toast)
+     const clearToast = useStore(state => state.clearToast)
++    const performanceMode = useStore(state => state.performanceMode ?? false)
+     const timerRef = useRef<NodeJS.Timeout | null>(null)
+     const [mounted, setMounted] = useState(false)
++    const [blurSettled, setBlurSettled] = useState(false)
+ 
+     useEffect(() => {
+         setMounted(true)
+     }, [])
+ 
+     useEffect(() => {
++        setBlurSettled(false)
+         if (toast) {
+             if (timerRef.current) {
+                 clearTimeout(timerRef.current)
+             }
+             timerRef.current = setTimeout(() => {
++                setBlurSettled(false)
+                 clearToast()
+             }, 2500) // 2.5 seconds duration as requested
+         }
+@@ -51,9 +55,18 @@ export function GlassToast() {
+                         animate={{ opacity: 1, y: 0, scale: 1 }}
+                         exit={{ opacity: 0, y: -20, scale: 0.95, transition: { duration: 0.15 } }}
+                         transition={{ type: "spring", damping: 22, stiffness: 350 }}
+-                        className="pointer-events-auto flex items-center gap-3 px-5 py-3 rounded-full bg-white/15 dark:bg-black/25 border border-white/20 dark:border-white/10 shadow-[0_15px_30px_-5px_rgba(0,0,0,0.15)] shadow-purple-500/5 backdrop-blur-[25px] max-w-sm sm:max-w-md select-none relative overflow-hidden"
++                        onAnimationComplete={() => {
++                            if (toast && !performanceMode) {
++                                setBlurSettled(true)
++                            }
++                        }}
++                        className={`pointer-events-auto flex items-center gap-3 px-5 py-3 rounded-full ${
++                            blurSettled && !performanceMode
++                                ? "bg-white/15 dark:bg-black/25 backdrop-blur-[25px]"
++                                : "bg-white/90 dark:bg-zinc-900/92"
++                        } border border-white/20 dark:border-white/10 shadow-[0_15px_30px_-5px_rgba(0,0,0,0.15)] shadow-purple-500/5 max-w-sm sm:max-w-md select-none relative overflow-hidden`}
+                         style={{
+-                            WebkitBackdropFilter: "blur(25px)",
++                            ...(blurSettled && !performanceMode ? { WebkitBackdropFilter: "blur(25px)" } : {}),
+                             boxShadow: "0 8px 32px 0 rgba(31, 38, 135, 0.08), inset 0 1px 2px rgba(255, 255, 255, 0.25)"
+                         }}
+                     >
+diff --git a/src/components/ui/mobile-context-menu.tsx b/src/components/ui/mobile-context-menu.tsx
+index bc27a4f..118e643 100644
+--- a/src/components/ui/mobile-context-menu.tsx
++++ b/src/components/ui/mobile-context-menu.tsx
+@@ -18,11 +18,23 @@ interface MobileContextMenuProps {
+ 
+ export function MobileContextMenu({ onEdit, onDelete, onTogglePin, isPinned, children, title }: MobileContextMenuProps) {
+     const appColor = useStore(state => state.appColor ?? 'purple')
++    const performanceMode = useStore(state => state.performanceMode ?? false)
+     const [isOpen, setIsOpen] = useState(false)
++    const [isBlurSettled, setIsBlurSettled] = useState(false)
+     const longPressTimer = useRef<NodeJS.Timeout | null>(null)
+     const [isLongPressing, setIsLongPressing] = useState(false)
+     const [mounted, setMounted] = useState(false)
+ 
++    const openMenu = () => {
++        setIsBlurSettled(false)
++        setIsOpen(true)
++    }
++
++    const closeMenu = () => {
++        setIsBlurSettled(false)
++        setIsOpen(false)
++    }
++
+     useEffect(() => {
+         setMounted(true)
+         return () => {
+@@ -50,7 +62,7 @@ export function MobileContextMenu({ onEdit, onDelete, onTogglePin, isPinned, chi
+         }
+         if (longPressTimer.current) clearTimeout(longPressTimer.current)
+         longPressTimer.current = setTimeout(() => {
+-            setIsOpen(true)
++            openMenu()
+             if (typeof navigator !== 'undefined' && navigator.vibrate) {
+                 try {
+                     navigator.vibrate(50)
+@@ -86,12 +98,12 @@ export function MobileContextMenu({ onEdit, onDelete, onTogglePin, isPinned, chi
+             onTouchMove={handleTouchMove}
+             onContextMenu={(e) => {
+                 e.preventDefault()
+-                setIsOpen(true)
++                openMenu()
+             }}
+         >
+             {children}
+ 
+-            {mounted && isOpen && createPortal(
++            {mounted && createPortal(
+                 <AnimatePresence>
+                     {isOpen && (
+                         <>
+@@ -99,16 +111,22 @@ export function MobileContextMenu({ onEdit, onDelete, onTogglePin, isPinned, chi
+                                 initial={{ opacity: 0 }}
+                                 animate={{ opacity: 1 }}
+                                 exit={{ opacity: 0 }}
+-                                onClick={() => setIsOpen(false)}
++                                onClick={closeMenu}
+                                 className="glass-scrim--light z-[999]"
+                             />
+                             <GlassSurface
+                                 as={motion.div}
+                                 variant="sheet-action"
++                                data-animating={!isBlurSettled || performanceMode ? "true" : "false"}
+                                 initial={{ y: "100%" }}
+                                 animate={{ y: 0 }}
+                                 exit={{ y: "100%" }}
+                                 transition={{ type: "spring", damping: 25, stiffness: 300 }}
++                                onAnimationComplete={() => {
++                                    if (isOpen && !performanceMode) {
++                                        setIsBlurSettled(true)
++                                    }
++                                }}
+                                 className="fixed bottom-0 left-0 right-0 max-w-lg mx-auto rounded-t-3xl z-[1000] text-foreground"
+                                 style={{ position: "fixed", bottom: 0, left: 0, right: 0, zIndex: 1000 }}
+                             >
+@@ -125,7 +143,7 @@ export function MobileContextMenu({ onEdit, onDelete, onTogglePin, isPinned, chi
+                                                 onClick={(e) => {
+                                                     e.stopPropagation()
+                                                     onEdit()
+-                                                    setIsOpen(false)
++                                                    closeMenu()
+                                                 }}
+                                                 className="flex items-center gap-4 p-4 rounded-2xl glass-card hover:bg-white/80 dark:hover:bg-white/10 transition-colors text-left w-full pl-5"
+                                             >
+@@ -145,7 +163,7 @@ export function MobileContextMenu({ onEdit, onDelete, onTogglePin, isPinned, chi
+                                                 onClick={(e) => {
+                                                     e.stopPropagation()
+                                                     onTogglePin()
+-                                                    setIsOpen(false)
++                                                    closeMenu()
+                                                 }}
+                                                 className="flex items-center gap-4 p-4 rounded-2xl glass-card hover:bg-white/80 dark:hover:bg-white/10 transition-colors text-left w-full pl-5"
+                                             >
+@@ -164,7 +182,7 @@ export function MobileContextMenu({ onEdit, onDelete, onTogglePin, isPinned, chi
+                                             onClick={(e) => {
+                                                 e.stopPropagation()
+                                                 onDelete()
+-                                                setIsOpen(false)
++                                                closeMenu()
+                                             }}
+                                             className="flex items-center gap-4 p-4 rounded-2xl glass-card hover:bg-white/80 dark:hover:bg-white/10 transition-colors text-left w-full pl-5"
+                                         >
+diff --git a/src/lib/store.ts b/src/lib/store.ts
+index d365fe8..27d097e 100644
+--- a/src/lib/store.ts
++++ b/src/lib/store.ts
+@@ -1328,10 +1328,10 @@ function queueNotesSave(notes: Note[]) {
+         .then(async () => {
+             const tStart = performance.now();
+             await saveAllNotesToDisk(notes);
+-            const duration = (performance.now() - tStart).toFixed(2);
+-            let kb = "0";
+-            try { kb = (JSON.stringify(notes).length / 1024).toFixed(2); } catch (e) {}
+-            console.log(`[PERF][queueNotesSave] Guardadas ${count} notas (${kb} KB). Duración I/O: ${duration} ms (tiempo total en cola: ${(performance.now() - tEnqueued).toFixed(2)} ms)`);
++            if (useStore.getState().developerMode) {
++                const duration = (performance.now() - tStart).toFixed(2);
++                console.log(`[PERF][queueNotesSave] Guardadas ${count} notas. Duración I/O: ${duration} ms (tiempo total en cola: ${(performance.now() - tEnqueued).toFixed(2)} ms)`);
++            }
+         })
+         .catch(err => console.error('[PERF][queueNotesSave] Error guardando notas:', err));
+ }
+@@ -1342,6 +1342,42 @@ function queueTasksSave(tasks: Task[]) {
+         .catch(err => console.error('[Store] Error guardando tareas:', err));
+ }
+ 
++let taskSideEffectsTimer: ReturnType<typeof setTimeout> | null = null;
++let pendingTaskSideEffects = false;
++let pendingDailyHabitNotif = false;
++
++export const flushTaskSideEffectsNow = async (): Promise<void> => {
++    if (taskSideEffectsTimer) {
++        clearTimeout(taskSideEffectsTimer);
++        taskSideEffectsTimer = null;
++    }
++    if (!pendingTaskSideEffects) return;
++    const shouldNotifyHabit = pendingDailyHabitNotif;
++    pendingTaskSideEffects = false;
++    pendingDailyHabitNotif = false;
++
++    const s = useStore.getState();
++    const currentTasks = s.tasks;
++    queueTasksSave(currentTasks);
++    await tasksSaveQueue;
++    if (shouldNotifyHabit) {
++        showNativeHabitNotification(currentTasks).catch(console.error);
++    }
++    syncWidgetData(s.goals, s.appointments, s.notes, currentTasks).catch(console.error);
++};
++
++function scheduleTaskSideEffects(isDailyHabit: boolean) {
++    pendingTaskSideEffects = true;
++    if (isDailyHabit) pendingDailyHabitNotif = true;
++    if (taskSideEffectsTimer) {
++        clearTimeout(taskSideEffectsTimer);
++    }
++    taskSideEffectsTimer = setTimeout(() => {
++        taskSideEffectsTimer = null;
++        flushTaskSideEffectsNow().catch(console.error);
++    }, 600);
++}
++
+ // Safe UUID generator: uses crypto.randomUUID when available (no collisions),
+ // falls back to a timestamp+random combo for older environments.
+ const generateId = (): string => {
+@@ -2453,18 +2489,8 @@ export const useStore = create<AppState>()(
+                         }
+                     });
+ 
+-                    // Guarda a disco usando el estado ya actualizado en memoria
+-                    const updatedTasks = get().tasks;
+-                    queueTasksSave(updatedTasks);
+-                    syncedTasks = updatedTasks;
+-
+-                    if (syncedTasks) {
+-                        if (taskToSync && taskToSync.recurrence === 'Daily') {
+-                            showNativeHabitNotification(syncedTasks).catch(console.error);
+-                        }
+-                        const state = get();
+-                        syncWidgetData(state.goals, state.appointments, state.notes, syncedTasks).catch(console.error);
+-                    }
++                    // Agrupa escritura de tareas, notificación nativa y widgets en un único planificador trailing (600 ms)
++                    scheduleTaskSideEffects(Boolean(taskToSync && taskToSync.recurrence === 'Daily'));
+                 },
+ 
+                 deleteTask: (taskId) => {
+@@ -3959,7 +3985,7 @@ export const useStore = create<AppState>()(
+                         }
+ 
+                         const driveData = await downloadRes.json();
+-                        const responseBytes = parseInt(downloadRes.headers.get('content-length') || '0', 10) || JSON.stringify(driveData).length;
++                        const responseBytes = parseInt(downloadRes.headers.get('content-length') || '0', 10) || (get().developerMode ? JSON.stringify(driveData).length : 0);
+                         recordSyncMetric('fullSync', responseBytes);
+                         const driveLastUpdated = (driveData && driveData.lastUpdated) || 0;
+ 
+@@ -4268,7 +4294,8 @@ if (isNative) {
+         if (!state.isActive) {
+             console.log("[AppState] App is going to background. Starting BackgroundTask for sync...");
+             const taskId = await BackgroundTask.beforeExit(async () => {
+-                // Flush pending persist serialization before flushing disk writes
++                // Flush pending task side effects and persist serialization before flushing disk writes
++                await flushTaskSideEffectsNow();
+                 await flushPersistNow();
+ 
+                 // Flush local writes
+@@ -4315,13 +4342,13 @@ if (isNative) {
+ if (typeof window !== 'undefined') {
+     document.addEventListener('visibilitychange', () => {
+         if (document.visibilityState === 'hidden') {
+-            flushPersistNow().then(() => {
++            Promise.all([flushTaskSideEffectsNow(), flushPersistNow()]).then(() => {
+                 if (!isNative) flushStorage();
+             });
+         }
+     });
+     window.addEventListener('pagehide', () => {
+-        flushPersistNow().then(() => {
++        Promise.all([flushTaskSideEffectsNow(), flushPersistNow()]).then(() => {
+             if (!isNative) flushStorage();
+         });
+     });

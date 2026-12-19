@@ -3,7 +3,7 @@
 import { useStore } from "@/lib/store"
 import { useState, useMemo, useCallback, useEffect } from "react"
 import { motion, LayoutGroup } from "framer-motion"
-import { ChevronLeft, ChevronRight, Plus, MapPin, Clock, CheckCircle2, XCircle, Trash2, AlertCircle, UserCheck, UserX, Clock3, Flame, Calendar } from "lucide-react"
+import { ChevronLeft, ChevronRight, Plus, MapPin, Clock, CheckCircle2, XCircle, Trash2, AlertCircle, UserCheck, UserX, Clock3, Flame, Calendar, ImagePlus, X } from "lucide-react"
 import { Reveal } from "@/components/ui/reveal"
 import { PageDescription } from "@/components/ui/page-description"
 
@@ -33,6 +33,49 @@ export default function CalendarPage() {
     const [newApptNotes, setNewApptNotes] = useState("")
     const [newApptTime, setNewApptTime] = useState("12:00")
     const [selectedColor, setSelectedColor] = useState("#7f0df2") // Default to primary
+    const [newApptImage, setNewApptImage] = useState<string | null>(null)
+    const [newApptWidgetColor, setNewApptWidgetColor] = useState<'pink' | 'red' | 'yellow' | 'green' | 'purple' | 'blue' | 'turquoise' | 'orange'>('pink')
+
+    const widgetPastelColors: { id: 'pink' | 'red' | 'yellow' | 'green' | 'purple' | 'blue' | 'turquoise' | 'orange'; label: string; gradient: string }[] = [
+        { id: 'pink', label: 'Rosa', gradient: 'linear-gradient(135deg, #F093FB 0%, #B857B2 100%)' },
+        { id: 'red', label: 'Rojo', gradient: 'linear-gradient(135deg, #FF512F 0%, #B30000 100%)' },
+        { id: 'yellow', label: 'Amarillo', gradient: 'linear-gradient(135deg, #FFF000 0%, #FF8A00 100%)' },
+        { id: 'green', label: 'Verde', gradient: 'linear-gradient(135deg, #B9E8A0 0%, #6CC454 100%)' },
+        { id: 'purple', label: 'Morado', gradient: 'linear-gradient(135deg, #D0A3FF 0%, #8A4FFF 100%)' },
+        { id: 'blue', label: 'Azul', gradient: 'linear-gradient(135deg, #8EC5FC 0%, #4A90E2 100%)' },
+        { id: 'turquoise', label: 'Turquesa', gradient: 'linear-gradient(135deg, #84FAB0 0%, #26C6DA 100%)' },
+        { id: 'orange', label: 'Naranja', gradient: 'linear-gradient(135deg, #FFD194 0%, #FF7E5F 100%)' },
+    ]
+
+    const handleEventImageSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
+        const file = e.target.files?.[0]
+        if (!file) return
+        const reader = new FileReader()
+        reader.onload = () => {
+            const img = new Image()
+            img.onload = () => {
+                const maxDim = 256
+                let { width, height } = img
+                if (width > maxDim || height > maxDim) {
+                    const ratio = Math.min(maxDim / width, maxDim / height)
+                    width = Math.round(width * ratio)
+                    height = Math.round(height * ratio)
+                }
+                const canvas = document.createElement('canvas')
+                canvas.width = width
+                canvas.height = height
+                const ctx = canvas.getContext('2d')
+                if (ctx) {
+                    ctx.clearRect(0, 0, width, height)
+                    ctx.drawImage(img, 0, 0, width, height)
+                    setNewApptImage(canvas.toDataURL('image/png'))
+                }
+            }
+            img.src = reader.result as string
+        }
+        reader.readAsDataURL(file)
+        e.target.value = ''
+    }
 
     const formatTime12h = (timeStr?: string) => {
         if (!timeStr || !timeStr.includes(':')) return timeStr || 'All Day'
@@ -155,7 +198,9 @@ export default function CalendarPage() {
                 status: apt.status,
                 color: apt.color,
                 notes: apt.notes,
-                time: apt.time
+                time: apt.time,
+                image: apt.image,
+                widgetColor: apt.widgetColor
             })
         })
         return map
@@ -304,12 +349,16 @@ export default function CalendarPage() {
             time: newApptTime || "12:00",
             notes: newApptNotes,
             status: 'pending',
-            color: selectedColor
+            color: selectedColor,
+            image: newApptImage || undefined,
+            widgetColor: newApptWidgetColor
         })
         setNewApptTitle("")
         setNewApptNotes("")
         setNewApptTime("12:00")
         setSelectedColor("#7f0df2")
+        setNewApptImage(null)
+        setNewApptWidgetColor('pink')
         setShowAddModal(false)
     }
 
@@ -344,6 +393,18 @@ export default function CalendarPage() {
             `}>
                         {d}
                     </div>
+
+                    {(() => {
+                        const imgEvent = dayItems.find(item => item.type === 'appointment' && item.image)
+                        if (!imgEvent?.image) return null
+                        return (
+                            <img
+                                src={imgEvent.image}
+                                alt={imgEvent.title || ''}
+                                className="w-5 h-5 md:w-6 md:h-6 object-contain mb-0.5 shrink-0 drop-shadow-sm pointer-events-none select-none"
+                            />
+                        )
+                    })()}
 
                     {dayItems.length > 0 && (
                         <div className="flex items-center justify-center gap-0.5 md:gap-1 flex-wrap mb-1 md:mb-1.5 px-0.5 z-10 shrink-0">
@@ -833,6 +894,53 @@ export default function CalendarPage() {
                                             <div className="px-3.5 h-12 rounded-2xl bg-black/[0.04] dark:bg-white/[0.06] border border-black/5 dark:border-white/10 flex items-center justify-center text-xs font-black tracking-wide text-foreground shrink-0">
                                                 {formatTime12h(newApptTime)}
                                             </div>
+                                        </div>
+                                    </div>
+
+                                    {/* Optional PNG / Image for Calendar & Countdown Widget */}
+                                    <div className="space-y-2 pt-2">
+                                        <label className="text-[10px] font-black text-muted-foreground/60 uppercase tracking-widest ml-4 flex items-center gap-1.5">
+                                            <ImagePlus className="w-3.5 h-3.5" />
+                                            <span>{lt(language, 'Imagen / PNG (opcional)', 'Image / PNG (optional)')}</span>
+                                        </label>
+                                        <div className="flex items-center gap-3">
+                                            <label className="flex-1 h-12 bg-black/[0.03] dark:bg-white/5 border border-dashed border-black/15 dark:border-white/15 rounded-2xl px-4 flex items-center justify-center gap-2 cursor-pointer hover:bg-black/[0.06] dark:hover:bg-white/10 transition-all text-xs font-bold text-muted-foreground">
+                                                <ImagePlus className="w-4 h-4 shrink-0" />
+                                                <span className="truncate">{newApptImage ? lt(language, 'Cambiar imagen', 'Change image') : lt(language, 'Subir PNG sin fondo', 'Upload PNG / image')}</span>
+                                                <input type="file" accept="image/*" onChange={handleEventImageSelect} className="hidden" />
+                                            </label>
+                                            {newApptImage && (
+                                                <div className="relative w-12 h-12 rounded-xl bg-black/[0.04] dark:bg-white/10 border border-black/10 dark:border-white/10 flex items-center justify-center shrink-0 overflow-hidden">
+                                                    <img src={newApptImage} alt="" className="w-10 h-10 object-contain" />
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => setNewApptImage(null)}
+                                                        className="absolute -top-0.5 -right-0.5 w-4 h-4 rounded-full bg-zinc-900 text-white flex items-center justify-center hover:bg-red-500 transition-colors"
+                                                        aria-label="Remove image"
+                                                    >
+                                                        <X className="w-2.5 h-2.5" />
+                                                    </button>
+                                                </div>
+                                            )}
+                                        </div>
+                                    </div>
+
+                                    {/* Pastel Gradient Widget Color */}
+                                    <div className="space-y-2 pt-1">
+                                        <label className="text-[10px] font-black text-muted-foreground/60 uppercase tracking-widest ml-4">
+                                            {lt(language, 'Color degradado del widget', 'Widget gradient color')}
+                                        </label>
+                                        <div className="flex flex-wrap gap-2.5 justify-center">
+                                            {widgetPastelColors.map(wc => (
+                                                <button
+                                                    key={wc.id}
+                                                    type="button"
+                                                    title={wc.label}
+                                                    onClick={() => setNewApptWidgetColor(wc.id)}
+                                                    className={`w-7 h-7 rounded-full transition-all border-2 ${newApptWidgetColor === wc.id ? 'border-foreground scale-115 shadow-md' : 'border-white/40 opacity-75 hover:opacity-100'}`}
+                                                    style={{ background: wc.gradient }}
+                                                />
+                                            ))}
                                         </div>
                                     </div>
                                 </div>
