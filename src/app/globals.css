@@ -1509,6 +1509,14 @@ html[data-fx-motion="minimal"] .motion-text-blur-enter {
   margin-bottom: 0;
 }
 
+/* Optional compact paragraph spacing toggle */
+[data-compact-paragraphs="true"] .rich-text-editor p,
+[data-compact-paragraphs="true"] .rich-text-editor > div:not([data-inline-task]):not([data-inline-voice]):not([data-link-preview]),
+.rich-text-editor.compact-paragraphs p,
+.rich-text-editor.compact-paragraphs > div:not([data-inline-task]):not([data-inline-voice]):not([data-link-preview]) {
+  margin-bottom: 0 !important;
+}
+
 /* Restoring list styles for rich-text-editor */
 .rich-text-editor ul {
   list-style-type: disc !important;

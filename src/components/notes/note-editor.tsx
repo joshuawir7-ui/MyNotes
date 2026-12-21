@@ -15,7 +15,7 @@ import { translations } from "@/lib/translations"
 import { motion, AnimatePresence } from "framer-motion"
 import { App as CapacitorApp } from "@capacitor/app"
 import { Capacitor } from "@capacitor/core"
-import { X, Type, CheckSquare, Table as TableIcon, Image as ImageIcon, PenTool, Share2, Trash2, StickyNote, Bold, Italic, Underline, AlignLeft, AlignCenter, AlignRight, List, ListOrdered, Eraser, ChevronUp, ChevronDown, Check, Plus, Minus, SeparatorHorizontal, Cloud, CheckCircle2, AlertCircle, Paperclip, FileIcon, FileText, FileSpreadsheet, FileAudio, Presentation, Film, PictureInPicture, Download, Loader2, Move, Maximize2, Undo2, Redo2, Lock, Unlock, Mic, Square } from "lucide-react"
+import { X, Type, CheckSquare, Table as TableIcon, Image as ImageIcon, PenTool, Share2, Trash2, StickyNote, Bold, Italic, Underline, AlignLeft, AlignCenter, AlignRight, List, ListOrdered, Eraser, ChevronUp, ChevronDown, Check, Plus, Minus, SeparatorHorizontal, Cloud, CheckCircle2, AlertCircle, Paperclip, FileIcon, FileText, FileSpreadsheet, FileAudio, Presentation, Film, PictureInPicture, Download, Loader2, Move, Maximize2, Undo2, Redo2, Lock, Unlock, Mic, Square, Pilcrow } from "lucide-react"
 import { VoiceNotePlayer, VoiceRecorderBlockCard, FloatingLiveDictationButton, formatAudioDuration, getSpeechRecognitionLang, pickSupportedAudioMimeType, saveRecordedAudioBlob } from "./voice-note"
 import { ConfirmationDialog } from "@/components/ui/confirmation-dialog"
 import { GlassSurface } from "@/components/ui/glass-surface"
@@ -143,6 +143,24 @@ export function NoteEditor({ note, onClose }: NoteEditorProps) {
         }
         recordHistorySnapshot(title, blocks);
     }, [title, blocks, recordHistorySnapshot]);
+
+    const [compactParagraphs, setCompactParagraphs] = useState<boolean>(() => {
+        if (typeof window === 'undefined') return false;
+        try {
+            return localStorage.getItem('mynotes:compact-paragraphs') === '1';
+        } catch {
+            return false;
+        }
+    });
+
+    useEffect(() => {
+        if (typeof document !== 'undefined') {
+            document.documentElement.dataset.compactParagraphs = compactParagraphs ? 'true' : 'false';
+        }
+        try {
+            localStorage.setItem('mynotes:compact-paragraphs', compactParagraphs ? '1' : '0');
+        } catch { }
+    }, [compactParagraphs]);
 
     const handleUndo = useCallback(() => {
         // Flush any uncommitted RichTextEditor DOM input first
@@ -1323,6 +1341,12 @@ export function NoteEditor({ note, onClose }: NoteEditorProps) {
                             {/* Lists Group */}
                             <FormatButton icon={List} label="Viñetas" onClick={() => applyFormat('insertUnorderedList')} active={formatStates.insertUnorderedList} />
                             <FormatButton icon={ListOrdered} label="Numeración" onClick={() => applyFormat('insertOrderedList')} active={formatStates.insertOrderedList} />
+                            <FormatButton
+                                icon={Pilcrow}
+                                label={compactParagraphs ? lt(language, "Restaurar espacio entre párrafos", "Restore paragraph spacing") : lt(language, "Quitar espacio entre párrafos", "Remove paragraph spacing")}
+                                onClick={() => setCompactParagraphs(prev => !prev)}
+                                active={compactParagraphs}
+                            />
 
                             <div className="w-[1px] h-5 bg-zinc-200 dark:bg-white/10 mx-1 shrink-0" />
 
@@ -2257,6 +2281,30 @@ function InlineTaskButton({ language }: { language: string }) {
         const breakHtml = needsBreak ? '<br />' : '';
         const taskHtml = `${breakHtml}<span data-inline-task="1" style="display:flex;align-items:center;gap:6px;margin:4px 0;width:100%;clear:both;line-height:1.4;"><span contenteditable="false" style="display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;user-select:none;cursor:pointer;vertical-align:middle;"><input type="checkbox" style="width:18px;height:18px;margin:0;cursor:pointer;vertical-align:middle;" /></span>&nbsp;</span>`;
         document.execCommand('insertHTML', false, taskHtml);
+
+        // Ensure caret sits cleanly inside the newly inserted task so Enter immediately creates the next task
+        const afterSel = window.getSelection();
+        if (afterSel && afterSel.rangeCount > 0) {
+            const node = afterSel.anchorNode;
+            const el = node?.nodeType === Node.ELEMENT_NODE ? (node as HTMLElement) : node?.parentElement;
+            const activeTask = el?.closest('[data-inline-task]') as HTMLElement | null;
+            if (!activeTask && el) {
+                const tasks = el.closest('[contenteditable]')?.querySelectorAll('[data-inline-task]');
+                const lastTask = tasks && tasks.length > 0 ? (tasks[tasks.length - 1] as HTMLElement) : null;
+                if (lastTask) {
+                    const lastChild = lastTask.lastChild;
+                    const r = document.createRange();
+                    if (lastChild && lastChild.nodeType === Node.TEXT_NODE) {
+                        r.setStart(lastChild, lastChild.textContent?.length || 0);
+                    } else {
+                        r.selectNodeContents(lastTask);
+                        r.collapse(false);
+                    }
+                    afterSel.removeAllRanges();
+                    afterSel.addRange(r);
+                }
+            }
+        }
     };
 
     return (
@@ -5989,12 +6037,83 @@ const RichTextEditor = React.memo(function RichTextEditor({ content, onChange, a
         }
     };
 
+    const handleKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+        if (e.key === 'Enter' && !e.shiftKey) {
+            const sel = window.getSelection();
+            if (!sel || sel.rangeCount === 0 || !editorRef.current) return;
+            const node = sel.anchorNode;
+            const startEl = node?.nodeType === Node.ELEMENT_NODE ? (node as HTMLElement) : node?.parentElement;
+            const currentTask = startEl?.closest('[data-inline-task]') as HTMLElement | null;
+            if (!currentTask || !editorRef.current.contains(currentTask)) return;
+
+            e.preventDefault();
+
+            // Measure text inside current inline task (excluding checkbox span)
+            const textClone = currentTask.cloneNode(true) as HTMLElement;
+            textClone.querySelectorAll('input, [contenteditable="false"]').forEach(el => el.remove());
+            const remainingText = (textClone.textContent || '').replace(/[\u00a0\u200b]/g, '').trim();
+
+            if (!remainingText) {
+                // Empty task + Enter -> exit task list into a normal paragraph line
+                const p = document.createElement('p');
+                const br = document.createElement('br');
+                p.appendChild(br);
+                currentTask.replaceWith(p);
+                const newRange = document.createRange();
+                newRange.setStart(p, 0);
+                newRange.collapse(true);
+                sel.removeAllRanges();
+                sel.addRange(newRange);
+                handleInput();
+                return;
+            }
+
+            // Create a new inline task right after the current one
+            const range = sel.getRangeAt(0);
+            const afterRange = range.cloneRange();
+            afterRange.setEndAfter(currentTask.lastChild || currentTask);
+            const extracted = afterRange.extractContents();
+            // Remove any duplicate checkbox wrapper accidentally extracted
+            extracted.querySelectorAll?.('input[type="checkbox"], [contenteditable="false"]').forEach(el => el.remove());
+
+            const newTask = document.createElement('span');
+            newTask.setAttribute('data-inline-task', '1');
+            newTask.style.cssText = 'display:flex;align-items:center;gap:6px;margin:4px 0;width:100%;clear:both;line-height:1.4;';
+
+            const cbWrap = document.createElement('span');
+            cbWrap.setAttribute('contenteditable', 'false');
+            cbWrap.style.cssText = 'display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;user-select:none;cursor:pointer;vertical-align:middle;';
+            const cb = document.createElement('input');
+            cb.type = 'checkbox';
+            cb.style.cssText = 'width:18px;height:18px;margin:0;cursor:pointer;vertical-align:middle;';
+            cbWrap.appendChild(cb);
+            newTask.appendChild(cbWrap);
+
+            const hasExtractedText = (extracted.textContent || '').replace(/[\u00a0\u200b]/g, '').trim().length > 0;
+            const caretNode = document.createTextNode('\u00A0');
+            newTask.appendChild(caretNode);
+            if (hasExtractedText) {
+                newTask.appendChild(extracted);
+            }
+
+            currentTask.insertAdjacentElement('afterend', newTask);
+
+            const newRange = document.createRange();
+            newRange.setStart(caretNode, 1);
+            newRange.collapse(true);
+            sel.removeAllRanges();
+            sel.addRange(newRange);
+            handleInput();
+        }
+    };
+
     return (
         <>
             <div
                 ref={editorRef}
                 contentEditable
                 onInput={handleInput}
+                onKeyDown={handleKeyDown}
                 onFocus={onFocus}
                 onBlur={() => {
                     if (timeoutRef.current) {
