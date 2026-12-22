@@ -89,6 +89,18 @@ export interface PendingAccessRequest {
     detail: string;
 }
 
+export type AITokenMode = 'eco' | 'auto' | 'extended';
+
+export interface AIMemoryEntry {
+    id: string;
+    text: string;
+    keywords: string[];
+    noteId?: string;
+    noteTitle?: string;
+    triggerDate?: string; // YYYY-MM-DD optional reminder/date trigger
+    createdAt: number;
+}
+
 export interface AIConfig {
     enabled?: boolean;
     provider: AIProviderId;
@@ -101,6 +113,140 @@ export interface AIConfig {
     accessMode?: AIAccessMode;
     safetyNoticeAccepted?: boolean;
     partialPermissions?: AIPartialPermissions;
+    tokenMode?: AITokenMode;
+}
+
+const AI_MEMORY_KEY = 'mynotes_ai_memory_v1';
+const MAX_AI_MEMORIES = 30;
+const MEMORY_STOPWORDS = new Set([
+    'para', 'como', 'pero', 'este', 'esta', 'esto', 'estos', 'estas', 'sobre', 'entre',
+    'todo', 'toda', 'todos', 'todas', 'tengo', 'tiene', 'tener', 'hace', 'hacer', 'puede',
+    'puedes', 'algo', 'aqui', 'aquí', 'alli', 'allí', 'cuando', 'cuándo', 'donde', 'dónde',
+    'quien', 'quién', 'cual', 'cuál', 'porque', 'porqué', 'that', 'this', 'with', 'from',
+    'have', 'what', 'when', 'where', 'about', 'into', 'your', 'just', 'like', 'some',
+    'recuerda', 'recuerdas', 'acuerdate', 'acuérdate', 'guarda', 'memoria', 'olvides', 'avísame', 'avisame',
+]);
+
+export function extractMemoryKeywords(text: string): string[] {
+    const clean = (text || '')
+        .toLowerCase()
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .replace(/[^a-z0-9\s]/g, ' ');
+    const seen = new Set<string>();
+    for (const w of clean.split(/\s+/)) {
+        if (w.length >= 4 && !MEMORY_STOPWORDS.has(w)) {
+            seen.add(w);
+        }
+    }
+    return Array.from(seen).slice(0, 12);
+}
+
+export function loadAIMemories(): AIMemoryEntry[] {
+    if (typeof window === 'undefined') return [];
+    try {
+        const raw = localStorage.getItem(AI_MEMORY_KEY);
+        if (!raw) return [];
+        const parsed = JSON.parse(raw);
+        return Array.isArray(parsed) ? parsed : [];
+    } catch {
+        return [];
+    }
+}
+
+export function saveAIMemories(list: AIMemoryEntry[]): void {
+    if (typeof window === 'undefined') return;
+    try {
+        localStorage.setItem(AI_MEMORY_KEY, JSON.stringify(list.slice(0, MAX_AI_MEMORIES)));
+    } catch {}
+}
+
+export function addAIMemoryEntry(entry: Omit<AIMemoryEntry, 'id' | 'keywords' | 'createdAt'>): AIMemoryEntry {
+    const current = loadAIMemories();
+    const text = String(entry.text || '').trim().slice(0, 180);
+    const item: AIMemoryEntry = {
+        id: `mem_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        text,
+        keywords: extractMemoryKeywords(`${text} ${entry.noteTitle || ''}`),
+        ...(entry.noteId ? { noteId: entry.noteId } : {}),
+        ...(entry.noteTitle ? { noteTitle: entry.noteTitle } : {}),
+        ...(entry.triggerDate && /^\d{4}-\d{2}-\d{2}$/.test(entry.triggerDate) ? { triggerDate: entry.triggerDate } : {}),
+        createdAt: Date.now(),
+    };
+    const deduped = current.filter((m) => m.text.toLowerCase() !== text.toLowerCase());
+    const next = [item, ...deduped].slice(0, MAX_AI_MEMORIES);
+    saveAIMemories(next);
+    return item;
+}
+
+export function deleteAIMemoryEntry(idOrQuery: string): boolean {
+    const current = loadAIMemories();
+    const q = String(idOrQuery || '').trim().toLowerCase();
+    if (!q) return false;
+    const next = current.filter((m) => m.id !== idOrQuery && !m.text.toLowerCase().includes(q) && !(m.noteTitle || '').toLowerCase().includes(q));
+    if (next.length === current.length) return false;
+    saveAIMemories(next);
+    return true;
+}
+
+export function getRelevantAIMemories(query: string, todayStr: string, maxItems = 5): AIMemoryEntry[] {
+    const all = loadAIMemories();
+    if (all.length === 0) return [];
+    const qKeys = new Set(extractMemoryKeywords(query));
+    const wantsRecall = /recuerda|acord|memoria|dije|hab[ií]a dicho|antes|viernes|lunes|martes|mi[eé]rcoles|jueves|s[aá]bado|domingo|ma[ñn]ana|pendiente|pendientes|hoy/.test(
+        (query || '').toLowerCase()
+    );
+    const todayMs = new Date(`${todayStr}T00:00:00`).getTime();
+
+    const scored = all.map((m) => {
+        let score = 0;
+        if (m.triggerDate && /^\d{4}-\d{2}-\d{2}$/.test(m.triggerDate)) {
+            const trigMs = new Date(`${m.triggerDate}T00:00:00`).getTime();
+            const diffDays = Math.round((trigMs - todayMs) / 86400000);
+            if (diffDays === 0) score += 100;
+            else if (diffDays > 0 && diffDays <= 2) score += 50;
+            else if (diffDays === -1) score += 10;
+        }
+        for (const kw of m.keywords || []) {
+            if (qKeys.has(kw)) score += 15;
+        }
+        if (wantsRecall) score += 5;
+        const ageDays = Math.max(0, (Date.now() - (m.createdAt || 0)) / 86400000);
+        if (ageDays < 3) score += 3;
+        return { m, score };
+    });
+
+    const matched = scored
+        .filter((s) => s.score > 0)
+        .sort((a, b) => b.score - a.score || b.m.createdAt - a.m.createdAt)
+        .slice(0, maxItems)
+        .map((s) => s.m);
+
+    if (matched.length > 0) return matched;
+    return wantsRecall ? all.slice(0, Math.min(3, maxItems)) : [];
+}
+
+function resolveTokenBudget(tokenMode: AITokenMode | undefined, userText: string): {
+    historyTurns: number;
+    maxTurnChars: number;
+    maxMemories: number;
+    compactReply: boolean;
+} {
+    const mode = tokenMode || 'auto';
+    if (mode === 'eco') {
+        return { historyTurns: 4, maxTurnChars: 240, maxMemories: 3, compactReply: true };
+    }
+    if (mode === 'extended') {
+        return { historyTurns: 12, maxTurnChars: 800, maxMemories: 10, compactReply: false };
+    }
+    const q = (userText || '').toLowerCase();
+    const isComplex =
+        q.length > 140 ||
+        /analiza|compara|en detalle|explica|profund|planifica|estrategia|resume mi semana|resumen|recuerda|recuerdas|qu[eé] ten[ií]a/.test(q);
+    if (isComplex) {
+        return { historyTurns: 10, maxTurnChars: 600, maxMemories: 8, compactReply: false };
+    }
+    return { historyTurns: 6, maxTurnChars: 360, maxMemories: 5, compactReply: true };
 }
 
 export interface RemoteModelOption {
@@ -794,6 +940,37 @@ const AI_TOOLS = [
             },
         },
     },
+    {
+        type: 'function',
+        function: {
+            name: 'save_memory',
+            description: 'Guarda un recuerdo importante del usuario para futuras conversaciones (ej. "el viernes tengo cita", preferencias, rutinas). Para datos cortos usa text (<=160 chars). Si el usuario pide recordar información extensa (listas, planes, varios párrafos), envía también detailedContent y se creará una Nota de memoria con puntero corto. Si menciona un día o fecha ("el viernes", "el 25"), calcula y pasa triggerDate en formato YYYY-MM-DD para que se active automáticamente ese día.',
+            parameters: {
+                type: 'object',
+                properties: {
+                    text: { type: 'string', description: 'Resumen corto del recuerdo (máx 160 caracteres)' },
+                    triggerDate: { type: 'string', description: 'Fecha disparadora opcional YYYY-MM-DD (ej. próximo viernes)' },
+                    detailedTitle: { type: 'string', description: 'Título de la nota de memoria si hay contenido extenso' },
+                    detailedContent: { type: 'string', description: 'Contenido completo si el usuario pidió recordar algo extenso (se guarda como Nota de memoria)' },
+                },
+                required: ['text'],
+            },
+        },
+    },
+    {
+        type: 'function',
+        function: {
+            name: 'delete_memory',
+            description: 'Olvida o elimina un recuerdo guardado del asistente cuando el usuario lo pida.',
+            parameters: {
+                type: 'object',
+                properties: {
+                    query: { type: 'string', description: 'ID o texto/palabra clave del recuerdo a olvidar' },
+                },
+                required: ['query'],
+            },
+        },
+    },
 ];
 
 function escapeHtmlBasic(str: string): string {
@@ -855,7 +1032,8 @@ async function executeTool(
     pendingCommits: Array<() => void>,
     pendingPermissions: PendingPermissionAction[],
     pendingCreatedNotes: Array<{ id: string; title: string; blocks: NoteBlock[] }>,
-    choreoMeta: AIChoreoMeta
+    choreoMeta: AIChoreoMeta,
+    canAccessNotes = true
 ): Promise<any> {
     const st = useStore.getState();
 
@@ -1964,6 +2142,72 @@ async function executeTool(
             actionLog.push(`Recordatorio programado: "${title}" (${formattedDate} ${formattedTime})`);
             return { ok: true, date: formattedDate, time: formattedTime };
         }
+        case 'save_memory': {
+            const summary = String(args?.text || '').trim().slice(0, 180);
+            if (!summary) return { error: 'Falta el texto del recuerdo.' };
+            const triggerDate = args?.triggerDate && /^\d{4}-\d{2}-\d{2}$/.test(String(args.triggerDate))
+                ? String(args.triggerDate)
+                : undefined;
+            const detailedContent = String(args?.detailedContent || '').trim();
+            let linkedNoteId: string | undefined;
+            let linkedNoteTitle: string | undefined;
+
+            if (detailedContent) {
+                if (!canAccessNotes) {
+                    return {
+                        ok: false,
+                        requiresNotesAccess: true,
+                        error: 'La IA necesita acceso a las notas para guardar las notas de su memoria.',
+                    };
+                }
+                const noteId = `note_mem_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+                const noteTitle = String(args?.detailedTitle || summary.slice(0, 48) || 'Memoria IA');
+                const blocks: NoteBlock[] = [
+                    {
+                        id: makeBlockId(),
+                        type: 'text',
+                        content: markdownTextToNoteHtml(
+                            `${triggerDate ? `**Fecha de activación:** ${triggerDate}\n\n` : ''}${detailedContent}`
+                        ),
+                        lastUpdated: Date.now(),
+                    },
+                ];
+                const createdNote = {
+                    id: noteId,
+                    title: noteTitle,
+                    blocks,
+                    tags: ['memoria-ia'],
+                    isPinned: false,
+                    isAiMemory: true,
+                    createdAt: new Date().toISOString(),
+                    lastUpdated: Date.now(),
+                };
+                choreoMeta.createdNoteIds.push(noteId);
+                pendingCreatedNotes.push(createdNote);
+                pendingCommits.push(() => {
+                    useStore.setState((s) => ({
+                        notes: [createdNote, ...(s.notes || [])],
+                    }));
+                });
+                linkedNoteId = noteId;
+                linkedNoteTitle = noteTitle;
+                actionLog.push(`Nota de memoria creada: "${noteTitle}"`);
+            }
+
+            const saved = addAIMemoryEntry({
+                text: summary,
+                noteId: linkedNoteId,
+                noteTitle: linkedNoteTitle,
+                triggerDate,
+            });
+            actionLog.push(`Recuerdo guardado: "${saved.text}"${triggerDate ? ` (${triggerDate})` : ''}`);
+            return { ok: true, id: saved.id, text: saved.text, triggerDate, noteId: linkedNoteId, noteTitle: linkedNoteTitle };
+        }
+        case 'delete_memory': {
+            const deleted = deleteAIMemoryEntry(String(args?.query || ''));
+            if (deleted) actionLog.push('Recuerdo eliminado de la memoria');
+            return { ok: deleted, message: deleted ? 'Recuerdo eliminado.' : 'No se encontró un recuerdo coincidente.' };
+        }
         default:
             return { error: `Herramienta desconocida: ${name}` };
     }
@@ -2013,6 +2257,7 @@ function selectToolsForPrompt(
     const balanceToolNames = new Set(['get_balance_summary', 'list_expense_notes', 'add_balance_transaction']);
     const goalToolNames = new Set(['list_goals', 'create_goal', 'update_goal_progress', 'add_goal_image']);
     const calToolNames = new Set(['list_events', 'create_event', 'update_event', 'delete_event', 'schedule_reminder']);
+    const memoryToolNames = new Set(['save_memory', 'delete_memory']);
 
     const selected = new Set<string>();
     const mentionsExistingTask = (snapshot?.tasks || []).some((t) => {
@@ -2044,6 +2289,9 @@ function selectToolsForPrompt(
     }
     if (mentionsExistingExpenseNote || /balance|dinero|gasto|gasté|notas?\s+de\s+gas?tos?|producto|compra|precio|costo|ingreso|gané|salario|ahorro|plata|presupuesto/.test(q)) {
         balanceToolNames.forEach((n) => selected.add(n));
+    }
+    if (/recuerda|recu[eé]rdame|acu[eé]rdate|guarda en (tu )?memoria|no olvides|av[ií]same|toma nota de que|para el pr[oó]ximo|el viernes|el lunes|el martes|el mi[eé]rcoles|el jueves|el s[aá]bado|el domingo|olvida|borra recuerdo|elimina recuerdo/.test(q)) {
+        memoryToolNames.forEach((n) => selected.add(n));
     }
     if (mentionsExistingGoal || /meta|objetivo|progreso/.test(q)) {
         goalToolNames.forEach((n) => selected.add(n));
@@ -2303,23 +2551,31 @@ export async function runAIAssistantTurn(params: {
     const includeGuide = needsAppGuideContext(userText);
     const includeHealth = needsHealthScienceContext(userText);
     const includeHabitMethod = needsHabitMethodContext(userText);
-    const isSmallTalk = accessMode === 'none' || (activeTools.length === 0 && attachments.length === 0 && !includeGuide && !includeHealth && !includeHabitMethod);
+    const tokenBudget = resolveTokenBudget(config.tokenMode, userText);
+    const relevantMemories = getRelevantAIMemories(userText, todayStr, tokenBudget.maxMemories);
+    const compactMemoryBlock = relevantMemories.length > 0
+        ? `\nMemoria relevante del usuario:\n${relevantMemories
+              .map((m) => `- ${m.triggerDate ? `[FECHA:${m.triggerDate}] ` : ''}${m.text}${m.noteTitle ? ` (detalle en nota "${m.noteTitle}")` : ''}`)
+              .join('\n')}`
+        : '';
+    const isSmallTalk = accessMode === 'none' || (activeTools.length === 0 && attachments.length === 0 && !includeGuide && !includeHealth && !includeHabitMethod && relevantMemories.length === 0);
 
     const baseSystemPrompt = accessMode === 'none'
-        ? `Eres el asistente de MyNotes en modo Solo Chat (el usuario anuló el acceso a sus datos de la app). Responde de forma cordial, breve y útil a sus preguntas generales, sin afirmar ni inventar que puedes ver o modificar sus notas, hábitos, balance, metas ni calendario.${AI_CORE_BEHAVIOR_RULES}${includeHealth ? `\n${AI_HEALTH_SCIENCE_RULES}` : ''}`
+        ? `Eres el asistente de MyNotes en modo Solo Chat (el usuario anuló el acceso a sus datos de la app). Responde de forma cordial, breve y útil a sus preguntas generales, sin afirmar ni inventar que puedes ver o modificar sus notas, hábitos, balance, metas ni calendario.${compactMemoryBlock}${AI_CORE_BEHAVIOR_RULES}${includeHealth ? `\n${AI_HEALTH_SCIENCE_RULES}` : ''}`
         : isSmallTalk
-        ? `Eres el asistente de MyNotes, una app de notas, hábitos y balance personal. Responde en 1-2 frases breves, cercano y en el idioma del usuario.${AI_CORE_BEHAVIOR_RULES}`
+        ? `Eres el asistente de MyNotes, una app de notas, hábitos y balance personal. Responde en 1-2 frases breves, cercano y en el idioma del usuario.${compactMemoryBlock}${AI_CORE_BEHAVIOR_RULES}`
         : `Eres el asistente de MyNotes (notas, hábitos y balance personal). Hoy es ${todayStr}.
 Estado actual:
 ${isScopeAllowed('balance') ? `Balance neto: $${netBal} (Meta ahorro: $${stSnapshot.savingsGoal || 0})\nNotas de gastos (productos en Balance): ${compactExpenseNotes || 'ninguna'}` : 'Balance y Gastos: [Sin acceso por privacidad]'}
 ${isScopeAllowed('tasks') ? `Hábitos/Tareas: ${compactTasks || 'ninguno'}` : 'Hábitos/Tareas: [Sin acceso por privacidad]'}
 ${isScopeAllowed('notes') ? `Notas generales (/notes): ${compactNotes || 'ninguna'}` : 'Notas generales: [Sin acceso por privacidad]'}
-${isScopeAllowed('goals') ? `Metas: ${compactGoals || 'ninguna'}` : 'Metas: [Sin acceso por privacidad]'}${includeHealth ? `\n${AI_HEALTH_SCIENCE_RULES}` : ''}${includeHabitMethod ? `\n${AI_HABIT_METHOD_RULES}` : ''}
+${isScopeAllowed('goals') ? `Metas: ${compactGoals || 'ninguna'}` : 'Metas: [Sin acceso por privacidad]'}${compactMemoryBlock}${includeHealth ? `\n${AI_HEALTH_SCIENCE_RULES}` : ''}${includeHabitMethod ? `\n${AI_HABIT_METHOD_RULES}` : ''}
 ${AI_CORE_BEHAVIOR_RULES}
 
 Reglas operativas:
 - NUNCA digas que ya renombraste, creaste, editaste o borraste un hábito/nota/evento si NO ejecutaste la herramienta real (update_task, create_task, update_note, etc.) en este turno.
-- Para acciones sencillas (renombrar, marcar, borrar, crear un hábito simple) o preguntas breves, responde en MÁXIMO 1-2 frases directas para ahorrar tokens. Solo extiende la respuesta si el tema es complejo o el usuario pide detalle.
+- Si el usuario te pide recordar algo para el futuro (ej. "el viernes tengo tal cosa", "recuerda que..."), usa save_memory. Si además es extenso, envía detailedContent para guardarlo en una Nota de memoria (marcará su icono de base de datos). Si tiene un día específico, incluye triggerDate (YYYY-MM-DD).
+- ${tokenBudget.compactReply ? 'Para acciones sencillas o preguntas breves, responde en MÁXIMO 1-2 frases directas para ahorrar tokens.' : 'Puedes dar una respuesta más detallada y completa cuando ayude al usuario.'}
 - Si usas search_web, haz UNA sola consulta bien enfocada (máximo 1 llamada) para no agotar la cuota ni provocar error 429.
 - No muestres IDs/UUIDs ni tablas "|".
 - Para organizar o priorizar hábitos, ya tienes la lista completa arriba: NO llames a list_tasks primero; llama DIRECTAMENTE a reprioritize_tasks en el primer paso reevaluando su importancia real (ej.: salud, tomar agua, estudiar, programar, entrenar/trabajo → High; metas o idiomas secundarios → Medium; ocio, videojuegos, "no hacer nada" o distracciones → Low) con updates: [{"id": "<título exacto>", "energyLevel": "High"|"Medium"|"Low"}] y orderedIds: ["<título1>", ...]. NUNCA te limites a listarlos ni a copiar sus prioridades actuales sin reclasificarlos.
@@ -2342,9 +2598,9 @@ Cuando recibas los resultados de las herramientas, responde al usuario normalmen
                 content: usePromptTools ? baseSystemPrompt + promptToolFallbackAddendum : baseSystemPrompt,
             },
         ];
-        for (const turn of history.slice(-6)) {
+        for (const turn of history.slice(-tokenBudget.historyTurns)) {
             if (!turn.error) {
-                const trimmed = turn.content.length > 360 ? `${turn.content.slice(0, 360)}…` : turn.content;
+                const trimmed = turn.content.length > tokenBudget.maxTurnChars ? `${turn.content.slice(0, tokenBudget.maxTurnChars)}…` : turn.content;
                 msgs.push({ role: turn.role, content: trimmed });
             }
         }
@@ -2498,7 +2754,7 @@ Cuando recibas los resultados de las herramientas, responde al usuario normalmen
                 const results = await Promise.all(
                     promptParsed.calls.map(async (c) => ({
                         tool: c.name,
-                        result: await executeTool(c.name, c.arguments, attachments, actionLog, pendingCommits, pendingPermissions, pendingCreatedNotes, choreoMeta),
+                        result: await executeTool(c.name, c.arguments, attachments, actionLog, pendingCommits, pendingPermissions, pendingCreatedNotes, choreoMeta, isScopeAllowed('notes')),
                     }))
                 );
                 if (!hasSearch && Date.now() - t0 < 280) {
@@ -2520,7 +2776,22 @@ Cuando recibas los resultados de las herramientas, responde al usuario normalmen
                     parsedArgs = tc?.function?.arguments ? JSON.parse(tc.function.arguments) : {};
                 } catch {}
                 const t0 = Date.now();
-                const toolResult = await executeTool(fnName, parsedArgs, attachments, actionLog, pendingCommits, pendingPermissions, pendingCreatedNotes, choreoMeta);
+                const toolResult = await executeTool(fnName, parsedArgs, attachments, actionLog, pendingCommits, pendingPermissions, pendingCreatedNotes, choreoMeta, isScopeAllowed('notes'));
+                if (toolResult?.requiresNotesAccess) {
+                    return {
+                        reply: '',
+                        actions: actionLog,
+                        pendingCommits: [],
+                        pendingPermissions: [],
+                        pendingAccessRequest: {
+                            id: `acc_notes_mem_${Date.now()}`,
+                            scope: 'notes',
+                            scopeLabel: 'Notas (Memoria de la IA)',
+                            detail: 'La IA necesita acceso a las notas para guardar las notas de su memoria.',
+                        },
+                        choreoMeta,
+                    };
+                }
                 if (!isSearch && Date.now() - t0 < 280) {
                     await new Promise((r) => setTimeout(r, 280 - (Date.now() - t0)));
                 }
@@ -2549,7 +2820,7 @@ Cuando recibas los resultados de las herramientas, responde al usuario normalmen
             const results = await Promise.all(
                 calls.map(async (c) => ({
                     tool: c.name,
-                    result: await executeTool(c.name, c.arguments, attachments, actionLog, pendingCommits, pendingPermissions, pendingCreatedNotes, choreoMeta),
+                    result: await executeTool(c.name, c.arguments, attachments, actionLog, pendingCommits, pendingPermissions, pendingCreatedNotes, choreoMeta, isScopeAllowed('notes')),
                 }))
             );
             if (!hasSearch && Date.now() - t0 < 280) {

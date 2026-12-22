@@ -688,13 +688,37 @@ const NoteCard = memo(({ note, onEdit, onDelete, onTogglePin, isAiCreated, t }: 
                         <StickyNote className="w-3 h-3" />
                         <span>{note.createdAt ? new Date(note.createdAt).toLocaleDateString() : 'No date'}</span>
                     </div>
-                    <button
-                        onClick={handleDeleteClick}
-                        className="p-2 rounded-lg hover:bg-red-500/20 text-muted-foreground hover:text-red-500 transition-all opacity-0 group-hover:opacity-100 active:scale-90"
-                        title="Delete Note"
-                    >
-                        <Trash2 className="w-4 h-4" />
-                    </button>
+                    <div className="flex items-center gap-1">
+                        <button
+                            onClick={handleDeleteClick}
+                            className="p-2 rounded-lg hover:bg-red-500/20 text-muted-foreground hover:text-red-500 transition-all opacity-0 group-hover:opacity-100 active:scale-90"
+                            title="Delete Note"
+                        >
+                            <Trash2 className="w-4 h-4" />
+                        </button>
+                        {note.isAiMemory && (
+                            <span
+                                className="inline-flex items-center justify-center p-1 text-zinc-700 dark:text-zinc-300 opacity-85"
+                                title="Nota de memoria de la IA"
+                                aria-label="Nota de memoria de la IA"
+                            >
+                                <svg
+                                    viewBox="0 0 24 24"
+                                    fill="none"
+                                    stroke="currentColor"
+                                    strokeWidth="1.5"
+                                    strokeLinecap="round"
+                                    strokeLinejoin="round"
+                                    className="w-4 h-4"
+                                >
+                                    <ellipse cx="12" cy="5.5" rx="7.5" ry="2.8" />
+                                    <path d="M4.5 5.5v4.3c0 1.55 3.36 2.8 7.5 2.8s7.5-1.25 7.5-2.8V5.5" />
+                                    <path d="M4.5 9.8v4.3c0 1.55 3.36 2.8 7.5 2.8s7.5-1.25 7.5-2.8V9.8" />
+                                    <path d="M4.5 14.1v4.4c0 1.55 3.36 2.8 7.5 2.8s7.5-1.25 7.5-2.8v-4.4" />
+                                </svg>
+                            </span>
+                        )}
+                    </div>
                 </div>
             </div>
         </MobileContextMenu>
@@ -703,6 +727,7 @@ const NoteCard = memo(({ note, onEdit, onDelete, onTogglePin, isAiCreated, t }: 
     return prev.note.id === next.note.id &&
         prev.note.title === next.note.title &&
         prev.note.isPinned === next.note.isPinned &&
+        prev.note.isAiMemory === next.note.isAiMemory &&
         prev.note.lastUpdated === next.note.lastUpdated &&
         prev.note.blocks === next.note.blocks &&
         prev.isAiCreated === next.isAiCreated &&

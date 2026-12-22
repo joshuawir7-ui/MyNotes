@@ -1104,6 +1104,7 @@ export interface Note {
     tags: string[]
     lastUpdated?: number
     isPinned?: boolean
+    isAiMemory?: boolean
 }
 
 export type GoalType =

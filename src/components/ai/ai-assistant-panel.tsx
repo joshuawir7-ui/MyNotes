@@ -17,6 +17,8 @@ import {
     type AIChoreoMeta,
     type AIConfig,
     type AIProviderId,
+    type AITokenMode,
+    type AIMemoryEntry,
     type ChatTurn,
     type PendingAccessRequest,
     type PendingAttachment,
@@ -25,6 +27,8 @@ import {
     DEFAULT_PARTIAL_PERMISSIONS,
     loadAIConfig,
     saveAIConfig,
+    loadAIMemories,
+    deleteAIMemoryEntry,
     fetchAvailableModels,
     runAIAssistantTurn,
     setCalendarAlwaysAllowed,
@@ -179,6 +183,7 @@ export function AiAssistantPanel() {
     const [showSettings, setShowSettings] = useState(false)
     const [showHistory, setShowHistory] = useState(false)
     const [savedConversations, setSavedConversations] = useState<SavedAIConversation[]>([])
+    const [savedMemories, setSavedMemories] = useState<AIMemoryEntry[]>([])
     const [activeConversationId, setActiveConversationId] = useState<string>(() => `conv_${Date.now()}`)
     const [mounted, setMounted] = useState(false)
     const [config, setConfig] = useState<AIConfig>(() => loadAIConfig())
@@ -344,6 +349,7 @@ export function AiAssistantPanel() {
         setMounted(true)
         setConfig(loadAIConfig())
         setSavedConversations(loadSavedConversations())
+        setSavedMemories(loadAIMemories())
         const onCfgChange = () => setConfig(loadAIConfig())
         const onOpenPrivacyPreview = () => {
             const cur = loadAIConfig()
@@ -565,6 +571,7 @@ export function AiAssistantPanel() {
                 setPendingAccessRequest(result.pendingAccessRequest)
                 return
             }
+            setSavedMemories(loadAIMemories())
 
             setMessages((prev) => [
                 ...prev,
@@ -999,6 +1006,94 @@ export function AiAssistantPanel() {
                                                     </button>
                                                 )
                                             })}
+                                        </div>
+                                    )}
+                                </div>
+
+                                <div className="space-y-1.5 pt-1">
+                                    <div className="font-semibold text-zinc-700 dark:text-zinc-300">Modo de tokens</div>
+                                    <div className="grid grid-cols-3 gap-1.5">
+                                        {([
+                                            { id: "eco", label: "Ahorro" },
+                                            { id: "auto", label: "Auto" },
+                                            { id: "extended", label: "Extendido" },
+                                        ] as Array<{ id: AITokenMode; label: string }>).map((opt) => (
+                                            <button
+                                                key={opt.id}
+                                                type="button"
+                                                onClick={() => {
+                                                    const next: AIConfig = { ...config, tokenMode: opt.id }
+                                                    setConfig(next)
+                                                    saveAIConfig(next)
+                                                }}
+                                                className={`py-1.5 rounded-xl font-semibold border transition-colors cursor-pointer ${
+                                                    (config.tokenMode || "auto") === opt.id
+                                                        ? "bg-zinc-900 text-white border-zinc-900 dark:bg-white dark:text-zinc-900 dark:border-white"
+                                                        : "bg-white dark:bg-zinc-800 border-zinc-200 dark:border-zinc-700"
+                                                }`}
+                                            >
+                                                {opt.label}
+                                            </button>
+                                        ))}
+                                    </div>
+                                    <p className="text-[10px] text-zinc-500">
+                                        {(config.tokenMode || "auto") === "eco"
+                                            ? "Historial corto y respuestas breves para gastar el mínimo."
+                                            : (config.tokenMode || "auto") === "extended"
+                                                ? "Mayor contexto y respuestas detalladas (ideal con API key propia)."
+                                                : "Se adapta automáticamente según la complejidad de tu mensaje."}
+                                    </p>
+                                </div>
+
+                                <div className="space-y-1.5 pt-1">
+                                    <div className="flex items-center justify-between">
+                                        <span className="font-semibold text-zinc-700 dark:text-zinc-300 flex items-center gap-1.5">
+                                            <Database className="w-3.5 h-3.5" />
+                                            Memoria ({savedMemories.length})
+                                        </span>
+                                        <button
+                                            type="button"
+                                            onClick={() => setSavedMemories(loadAIMemories())}
+                                            className="text-[10px] text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200 cursor-pointer"
+                                        >
+                                            Actualizar
+                                        </button>
+                                    </div>
+                                    {savedMemories.length === 0 ? (
+                                        <p className="text-[10px] text-zinc-500 italic">
+                                            Aún no hay recuerdos guardados. Puedes decirle por ejemplo: «Recuerda que el viernes tengo cita».
+                                        </p>
+                                    ) : (
+                                        <div className="max-h-32 overflow-y-auto space-y-1 pr-1">
+                                            {savedMemories.map((m) => (
+                                                <div
+                                                    key={m.id}
+                                                    className="flex items-start justify-between gap-2 rounded-xl border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-800/70 px-2.5 py-1.5"
+                                                >
+                                                    <div className="min-w-0 flex-1">
+                                                        <p className="text-[11px] leading-snug text-zinc-800 dark:text-zinc-100 break-words">
+                                                            {m.text}
+                                                        </p>
+                                                        {(m.triggerDate || m.noteTitle) && (
+                                                            <div className="flex flex-wrap gap-1.5 mt-0.5 text-[9.5px] text-zinc-500">
+                                                                {m.triggerDate && <span>📅 {m.triggerDate}</span>}
+                                                                {m.noteTitle && <span>📝 {m.noteTitle}</span>}
+                                                            </div>
+                                                        )}
+                                                    </div>
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => {
+                                                            deleteAIMemoryEntry(m.id)
+                                                            setSavedMemories(loadAIMemories())
+                                                        }}
+                                                        className="p-1 text-zinc-400 hover:text-red-500 cursor-pointer shrink-0"
+                                                        title="Eliminar recuerdo"
+                                                    >
+                                                        <Trash2 className="w-3 h-3" />
+                                                    </button>
+                                                </div>
+                                            ))}
                                         </div>
                                     )}
                                 </div>
