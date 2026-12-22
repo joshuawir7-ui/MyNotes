@@ -29,6 +29,7 @@ import {
     saveAIConfig,
     loadAIMemories,
     deleteAIMemoryEntry,
+    checkDueAIMemoriesToday,
     fetchAvailableModels,
     runAIAssistantTurn,
     setCalendarAlwaysAllowed,
@@ -350,6 +351,7 @@ export function AiAssistantPanel() {
         setConfig(loadAIConfig())
         setSavedConversations(loadSavedConversations())
         setSavedMemories(loadAIMemories())
+        checkDueAIMemoriesToday()
         const onCfgChange = () => setConfig(loadAIConfig())
         const onOpenPrivacyPreview = () => {
             const cur = loadAIConfig()

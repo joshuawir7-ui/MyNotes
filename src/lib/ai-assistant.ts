@@ -98,6 +98,7 @@ export interface AIMemoryEntry {
     noteId?: string;
     noteTitle?: string;
     triggerDate?: string; // YYYY-MM-DD optional reminder/date trigger
+    triggerTime?: string; // HH:MM optional (default 09:00)
     createdAt: number;
 }
 
@@ -171,6 +172,7 @@ export function addAIMemoryEntry(entry: Omit<AIMemoryEntry, 'id' | 'keywords' | 
         ...(entry.noteId ? { noteId: entry.noteId } : {}),
         ...(entry.noteTitle ? { noteTitle: entry.noteTitle } : {}),
         ...(entry.triggerDate && /^\d{4}-\d{2}-\d{2}$/.test(entry.triggerDate) ? { triggerDate: entry.triggerDate } : {}),
+        ...(entry.triggerTime && /^\d{2}:\d{2}$/.test(entry.triggerTime) ? { triggerTime: entry.triggerTime } : {}),
         createdAt: Date.now(),
     };
     const deduped = current.filter((m) => m.text.toLowerCase() !== text.toLowerCase());
@@ -224,6 +226,74 @@ export function getRelevantAIMemories(query: string, todayStr: string, maxItems 
 
     if (matched.length > 0) return matched;
     return wantsRecall ? all.slice(0, Math.min(3, maxItems)) : [];
+}
+
+function scheduleMemoryNotification(opts: {
+    title: string;
+    body: string;
+    triggerDate: string;
+    triggerTime?: string;
+}) {
+    const timeStr = opts.triggerTime && /^\d{2}:\d{2}$/.test(opts.triggerTime) ? opts.triggerTime : '09:00';
+    const targetDate = new Date(`${opts.triggerDate}T${timeStr}:00`);
+    if (isNaN(targetDate.getTime()) || targetDate.getTime() <= Date.now()) return;
+    const delayMs = targetDate.getTime() - Date.now();
+
+    (async () => {
+        try {
+            const { Capacitor } = await import('@capacitor/core');
+            if (Capacitor.isNativePlatform()) {
+                const { LocalNotifications } = await import('@capacitor/local-notifications');
+                await LocalNotifications.requestPermissions().catch(() => {});
+                await LocalNotifications.schedule({
+                    notifications: [
+                        {
+                            id: Math.floor((Date.now() % 1_000_000) + Math.random() * 1000),
+                            title: opts.title,
+                            body: opts.body,
+                            schedule: { at: targetDate, allowWhileIdle: true },
+                        },
+                    ],
+                });
+                return;
+            }
+        } catch {}
+
+        if (typeof window !== 'undefined') {
+            if ('Notification' in window && Notification.permission === 'default') {
+                Notification.requestPermission().catch(() => {});
+            }
+            if (delayMs <= 24 * 60 * 60 * 1000) {
+                setTimeout(() => {
+                    useStore.getState().showToast(`🔔 ${opts.title}: ${opts.body}`, 'info');
+                    if ('Notification' in window && Notification.permission === 'granted') {
+                        try {
+                            new Notification(opts.title, { body: opts.body });
+                        } catch {}
+                    }
+                }, delayMs);
+            }
+        }
+    })();
+}
+
+export function checkDueAIMemoriesToday(): AIMemoryEntry[] {
+    if (typeof window === 'undefined') return [];
+    const todayStr = getTodayStr();
+    const due = loadAIMemories().filter((m) => m.triggerDate === todayStr);
+    if (due.length === 0) return [];
+    const key = 'mynotes_ai_mem_notified_date';
+    try {
+        if (localStorage.getItem(key) === todayStr) return due;
+        localStorage.setItem(key, todayStr);
+    } catch {}
+    const msg = due.length === 1
+        ? `🔔 Recordatorio de hoy: ${due[0].text}`
+        : `🔔 Tienes ${due.length} recordatorios de la IA para hoy`;
+    try {
+        useStore.getState().showToast(msg, 'info');
+    } catch {}
+    return due;
 }
 
 function resolveTokenBudget(tokenMode: AITokenMode | undefined, userText: string): {
@@ -950,6 +1020,7 @@ const AI_TOOLS = [
                 properties: {
                     text: { type: 'string', description: 'Resumen corto del recuerdo (máx 160 caracteres)' },
                     triggerDate: { type: 'string', description: 'Fecha disparadora opcional YYYY-MM-DD (ej. próximo viernes)' },
+                    triggerTime: { type: 'string', description: 'Hora opcional HH:MM 24h para la notificación (por defecto 09:00)' },
                     detailedTitle: { type: 'string', description: 'Título de la nota de memoria si hay contenido extenso' },
                     detailedContent: { type: 'string', description: 'Contenido completo si el usuario pidió recordar algo extenso (se guarda como Nota de memoria)' },
                 },
@@ -2148,6 +2219,9 @@ async function executeTool(
             const triggerDate = args?.triggerDate && /^\d{4}-\d{2}-\d{2}$/.test(String(args.triggerDate))
                 ? String(args.triggerDate)
                 : undefined;
+            const triggerTime = args?.triggerTime && /^\d{2}:\d{2}$/.test(String(args.triggerTime))
+                ? String(args.triggerTime)
+                : undefined;
             const detailedContent = String(args?.detailedContent || '').trim();
             let linkedNoteId: string | undefined;
             let linkedNoteTitle: string | undefined;
@@ -2199,9 +2273,24 @@ async function executeTool(
                 noteId: linkedNoteId,
                 noteTitle: linkedNoteTitle,
                 triggerDate,
+                triggerTime,
             });
-            actionLog.push(`Recuerdo guardado: "${saved.text}"${triggerDate ? ` (${triggerDate})` : ''}`);
-            return { ok: true, id: saved.id, text: saved.text, triggerDate, noteId: linkedNoteId, noteTitle: linkedNoteTitle };
+            if (triggerDate) {
+                const notifTitle = linkedNoteTitle ? `Recordatorio: ${linkedNoteTitle}` : 'Recordatorio de MyNotes';
+                const notifTime = triggerTime || '09:00';
+                pendingCommits.push(() => {
+                    scheduleMemoryNotification({
+                        title: notifTitle,
+                        body: saved.text,
+                        triggerDate,
+                        triggerTime: notifTime,
+                    });
+                });
+                actionLog.push(`Recuerdo y notificación programados: "${saved.text}" (${triggerDate} ${notifTime})`);
+            } else {
+                actionLog.push(`Recuerdo guardado: "${saved.text}"`);
+            }
+            return { ok: true, id: saved.id, text: saved.text, triggerDate, triggerTime, noteId: linkedNoteId, noteTitle: linkedNoteTitle };
         }
         case 'delete_memory': {
             const deleted = deleteAIMemoryEntry(String(args?.query || ''));
