@@ -170,8 +170,14 @@ export async function getOrCreateBackupFolderStructure(token: string): Promise<D
 
     folderPromise = (async () => {
         try {
-            // 1. Asegurar carpeta raíz "MyNotes Backup"
-            const backupFolderId = await ensureFolder(token, 'MyNotes Backup');
+            // 1. Asegurar carpeta raíz "MyNotes Sync" (compatible con la carpeta heredada "MyNotes Backup")
+            let backupFolderId = await findFolder(token, 'MyNotes Sync');
+            if (!backupFolderId) {
+                backupFolderId = await findFolder(token, 'MyNotes Backup');
+            }
+            if (!backupFolderId) {
+                backupFolderId = await createFolder(token, 'MyNotes Sync');
+            }
 
             // 2. Asegurar las 4 subcarpetas en paralelo dentro de "MyNotes Backup"
             const [imagesFolderId, videosFolderId, audioFolderId, documentsFolderId] = await Promise.all([
@@ -238,7 +244,7 @@ export async function moveDriveFile(
 export async function organizeLooseDriveFiles(token: string, folders: DriveFolders): Promise<{ movedCount: number }> {
     try {
         // Consultar archivos accesibles en la raíz creados por la aplicación
-        const q = `'root' in parents and trashed = false and name != 'MyNotes Backup'`;
+        const q = `'root' in parents and trashed = false and name != 'MyNotes Sync' and name != 'MyNotes Backup'`;
         const url = `https://www.googleapis.com/drive/v3/files?q=${encodeURIComponent(q)}&fields=files(id,name,mimeType,parents)&pageSize=100`;
         const res = await fetchWithTimeout(url, {
             headers: { Authorization: `Bearer ${token}` }
@@ -260,8 +266,8 @@ export async function organizeLooseDriveFiles(token: string, folders: DriveFolde
         let movedCount = 0;
 
         for (const file of files) {
-            // Si es el archivo de respaldo JSON -> a la carpeta raíz de MyNotes Backup
-            if (file.name === 'mynotes_backup.json') {
+            // Si es el archivo de sincronización JSON -> a la carpeta raíz de MyNotes Sync
+            if (file.name === 'mynotes_sync.json' || file.name === 'mynotes_backup.json') {
                 const moved = await moveDriveFile(token, file.id, folders.backupFolderId, file.parents);
                 if (moved) movedCount++;
                 continue;

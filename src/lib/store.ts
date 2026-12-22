@@ -4827,9 +4827,10 @@ export const useStore = create<AppState>()(
                         let token = await resolveGoogleAccessToken();
                         if (!token) throw new Error("auth_error: no access token");
 
-                        console.log('[Restore] Buscando respaldo mynotes_backup.json en Google Drive...');
+                        console.log('[Restore] Buscando archivo de sincronización en Google Drive...');
+                        const syncQuery = encodeURIComponent(`(name='mynotes_sync.json' or name='mynotes_backup.json') and trashed=false`);
                         let searchRes = await fetchWithTimeout(
-                            `https://www.googleapis.com/drive/v3/files?q=name='mynotes_backup.json' and trashed=false&fields=files(id,appProperties,md5Checksum,parents)`,
+                            `https://www.googleapis.com/drive/v3/files?q=${syncQuery}&fields=files(id,name,appProperties,md5Checksum,parents)`,
                             { headers: { Authorization: `Bearer ${token}` } }
                         );
                         if (searchRes.status === 401) {
@@ -4837,7 +4838,7 @@ export const useStore = create<AppState>()(
                             if (refreshed) {
                                 token = refreshed;
                                 searchRes = await fetchWithTimeout(
-                                    `https://www.googleapis.com/drive/v3/files?q=name='mynotes_backup.json' and trashed=false&fields=files(id,appProperties,md5Checksum,parents)`,
+                                    `https://www.googleapis.com/drive/v3/files?q=${syncQuery}&fields=files(id,name,appProperties,md5Checksum,parents)`,
                                     { headers: { Authorization: `Bearer ${token}` } }
                                 );
                             }
@@ -5028,8 +5029,9 @@ export const useStore = create<AppState>()(
                         await uploadMissingAttachments(token, get().notes);
                         await uploadMissingGoalAndTaskImages(token);
 
+                        const syncQuery = encodeURIComponent(`(name='mynotes_sync.json' or name='mynotes_backup.json') and trashed=false`);
                         const searchRes = await fetchWithTimeout(
-                            `https://www.googleapis.com/drive/v3/files?q=name='mynotes_backup.json' and trashed=false&fields=files(id,appProperties,md5Checksum,parents)`,
+                            `https://www.googleapis.com/drive/v3/files?q=${syncQuery}&fields=files(id,name,appProperties,md5Checksum,parents)`,
                             {
                                 headers: { Authorization: `Bearer ${token}` }
                             }
@@ -5088,7 +5090,7 @@ export const useStore = create<AppState>()(
                             const jsonStr = JSON.stringify(dataToSync);
 
                             const metadata: any = {
-                                name: 'mynotes_backup.json',
+                                name: 'mynotes_sync.json',
                                 mimeType: 'application/json',
                                 appProperties: {
                                     lastUpdated: dataToSync.lastUpdated.toString()
@@ -5961,11 +5963,12 @@ export const recoverImagesFromDriveRevisions = async (): Promise<{ recovered: nu
     };
 
     // 1. Find the backup file in Drive
-    console.log('[Recovery] Searching for mynotes_backup.json in Drive...');
+    console.log('[Recovery] Searching for sync file in Drive...');
     let fileId: string | null = null;
     try {
+        const recoveryQuery = encodeURIComponent(`(name='mynotes_sync.json' or name='mynotes_backup.json') and trashed=false`);
         const searchRes = await fetchWithTokenRetry(
-            `https://www.googleapis.com/drive/v3/files?q=name='mynotes_backup.json' and trashed=false&fields=files(id,name)`
+            `https://www.googleapis.com/drive/v3/files?q=${recoveryQuery}&fields=files(id,name)`
         );
         if (!searchRes.ok) throw new Error(`Drive search failed: ${searchRes.status}`);
         const searchData = await searchRes.json();

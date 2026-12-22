@@ -44,6 +44,8 @@ import { getWhatsAppShareFormat, setWhatsAppShareFormat, type WhatsAppShareForma
 import { WhatsAppIcon } from "@/components/ui/whatsapp-icon"
 import {
     AI_PROVIDER_PRESETS,
+    isMinorSafeMode,
+    setMinorSafeMode,
     type AIConfig,
     type AIScopeKey,
     DEFAULT_PARTIAL_PERMISSIONS,
@@ -53,6 +55,126 @@ import {
     saveAIConfig,
     fetchAvailableModels,
 } from "@/lib/ai-assistant"
+
+function PrivacyAndMinorSafetySection({ language }: { language: string }) {
+    const [minorSafe, setMinorSafe] = useState(false);
+    const [confirmWipe, setConfirmWipe] = useState(false);
+
+    useEffect(() => {
+        setMinorSafe(isMinorSafeMode());
+        const onChange = (e: Event) => {
+            const detail = (e as CustomEvent)?.detail;
+            if (typeof detail?.enabled === "boolean") setMinorSafe(detail.enabled);
+        };
+        window.addEventListener("mynotes:minor-safe-mode-changed", onChange);
+        return () => window.removeEventListener("mynotes:minor-safe-mode-changed", onChange);
+    }, []);
+
+    const handleToggleMinorSafe = () => {
+        const next = !minorSafe;
+        setMinorSafe(next);
+        setMinorSafeMode(next);
+    };
+
+    const handleWipeAllLocalData = () => {
+        try {
+            localStorage.clear();
+        } catch {}
+        try {
+            if (typeof indexedDB !== "undefined") {
+                indexedDB.deleteDatabase("mynotes-db");
+            }
+        } catch {}
+        window.location.reload();
+    };
+
+    return (
+        <div className="space-y-3">
+            <h3 className="text-xs font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-2 px-1">
+                <ShieldCheck className="w-3.5 h-3.5" />
+                {lt(language, "Privacidad, Menores y Control de Datos", "Privacy, Minors & Data Control")}
+            </h3>
+
+            <div className="glass-card rounded-2xl p-4 space-y-3">
+                <p className="text-[11px] leading-relaxed text-muted-foreground">
+                    {lt(
+                        language,
+                        "MyNotes funciona 100% offline. La sincronización utiliza únicamente tu propio Google Drive (permiso drive.file). Para usar servicios en la nube o el asistente de IA debes ser mayor de 18 años o contar con la autorización de tus padres o tutor legal.",
+                        "MyNotes works 100% offline. Sync uses only your own Google Drive (drive.file scope). To use cloud sync or the AI assistant, you must be 18+ or have permission from a parent or legal guardian."
+                    )}
+                </p>
+
+                <button
+                    type="button"
+                    onClick={handleToggleMinorSafe}
+                    className="w-full flex items-center justify-between gap-3 p-3 rounded-xl bg-black/[0.03] dark:bg-white/[0.04] hover:bg-black/[0.06] dark:hover:bg-white/[0.07] transition-colors cursor-pointer text-left"
+                >
+                    <div className="min-w-0">
+                        <p className="text-sm font-bold flex items-center gap-1.5">
+                            {minorSafe ? <ShieldCheck className="w-4 h-4 text-emerald-500 shrink-0" /> : <ShieldAlert className="w-4 h-4 text-amber-500 shrink-0" />}
+                            <span>{lt(language, "Modo Seguro para Menores", "Minor Safe Mode")}</span>
+                        </p>
+                        <p className="text-[11px] text-muted-foreground mt-0.5">
+                            {minorSafe
+                                ? lt(language, "Activo: la IA en la nube está bloqueada para proteger tus datos.", "On: cloud AI is blocked to protect your data.")
+                                : lt(language, "Desactivado: puedes activar la IA si cumples con el consentimiento de edad/tutor.", "Off: AI can be used with age/guardian consent.")}
+                        </p>
+                    </div>
+                    <span
+                        className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors duration-300 ${
+                            minorSafe ? "bg-emerald-500" : "bg-zinc-300 dark:bg-zinc-700"
+                        }`}
+                    >
+                        <span
+                            className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform duration-300 ${
+                                minorSafe ? "translate-x-6" : "translate-x-1"
+                            }`}
+                        />
+                    </span>
+                </button>
+
+                <div className="pt-1 border-t border-black/5 dark:border-white/5">
+                    {!confirmWipe ? (
+                        <button
+                            type="button"
+                            onClick={() => setConfirmWipe(true)}
+                            className="w-full flex items-center justify-center gap-2 p-2.5 rounded-xl text-xs font-bold text-red-600 dark:text-red-400 bg-red-500/10 hover:bg-red-500/15 transition-colors cursor-pointer"
+                        >
+                            <Trash2 className="w-3.5 h-3.5" />
+                            {lt(language, "Borrar todos los datos locales", "Delete all local data")}
+                        </button>
+                    ) : (
+                        <div className="space-y-2 rounded-xl border border-red-500/30 bg-red-500/10 p-3">
+                            <p className="text-[11px] font-semibold text-red-700 dark:text-red-300">
+                                {lt(
+                                    language,
+                                    "¿Seguro? Se eliminarán tus notas, hábitos, metas, recuerdos de IA y preferencias guardadas en este dispositivo.",
+                                    "Are you sure? This will delete all local notes, habits, goals, AI memories, and preferences on this device."
+                                )}
+                            </p>
+                            <div className="flex gap-2">
+                                <button
+                                    type="button"
+                                    onClick={() => setConfirmWipe(false)}
+                                    className="flex-1 py-2 rounded-lg text-xs font-bold bg-black/10 dark:bg-white/10 hover:bg-black/15 cursor-pointer"
+                                >
+                                    {lt(language, "Cancelar", "Cancel")}
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={handleWipeAllLocalData}
+                                    className="flex-1 py-2 rounded-lg text-xs font-bold bg-red-600 text-white hover:bg-red-700 cursor-pointer"
+                                >
+                                    {lt(language, "Sí, borrar todo", "Yes, delete all")}
+                                </button>
+                            </div>
+                        </div>
+                    )}
+                </div>
+            </div>
+        </div>
+    );
+}
 
 function WhatsAppShareSettingsSection({ language }: { language: string }) {
     const [format, setFormat] = useState<WhatsAppShareFormat>(() => getWhatsAppShareFormat())
@@ -2540,6 +2662,9 @@ export function SettingsDialog() {
 
                                 {/* Asistente de Inteligencia Artificial */}
                                 <AISettingsSection language={language} />
+
+                                {/* Privacidad, Menores y Control de Datos */}
+                                <PrivacyAndMinorSafetySection language={language} />
 
                                 {/* 4. Modo Desarrollador (despliega funciones de prueba, guía y estado de notificaciones) */}
                                 <div className="space-y-3">

@@ -328,7 +328,26 @@ export interface RemoteModelOption {
 
 const AI_CONFIG_KEY = 'mynotes_ai_config_v1';
 const AI_ALLOW_CALENDAR_KEY = 'mynotes_ai_allow_calendar_always';
+const AI_MINOR_SAFE_MODE_KEY = 'mynotes_minor_safe_mode';
 const RETIRED_MODELS = new Set(['meta-llama/llama-3.3-70b-instruct:free']);
+
+export function isMinorSafeMode(): boolean {
+    if (typeof window === 'undefined') return false;
+    try {
+        return localStorage.getItem(AI_MINOR_SAFE_MODE_KEY) === '1';
+    } catch {
+        return false;
+    }
+}
+
+export function setMinorSafeMode(enabled: boolean): void {
+    if (typeof window === 'undefined') return;
+    try {
+        if (enabled) localStorage.setItem(AI_MINOR_SAFE_MODE_KEY, '1');
+        else localStorage.removeItem(AI_MINOR_SAFE_MODE_KEY);
+        window.dispatchEvent(new CustomEvent('mynotes:minor-safe-mode-changed', { detail: { enabled } }));
+    } catch {}
+}
 
 export function isCalendarAlwaysAllowed(): boolean {
     if (typeof window === 'undefined') return false;
@@ -2470,6 +2489,23 @@ export async function runAIAssistantTurn(params: {
     onStatusChange?: (status: AIAssistantStatus) => void;
 }): Promise<AITurnResult> {
     const { config, history, userText, attachments, onStatusChange } = params;
+
+    if (isMinorSafeMode()) {
+        return {
+            reply: 'El Modo Seguro para Menores está activado. Para proteger tus datos personales, el asistente de IA en la nube está bloqueado. Si cuentas con autorización de tus padres o tutor legal (o tienes 18 años o más), puedes desactivarlo en Ajustes → Privacidad y Menores.',
+            actions: [],
+            pendingCommits: [],
+            pendingPermissions: [],
+            choreoMeta: {
+                movedTaskIds: [],
+                typewriteTaskIds: [],
+                createdNoteIds: [],
+                affectedEventIds: [],
+                affectedGoalIds: [],
+                affectedTransactionIds: [],
+            },
+        };
+    }
     const isWebSearchTool = (name: string) => name === 'search_web' || name === 'search_and_insert_web_image';
     const preset = AI_PROVIDER_PRESETS[config.provider];
     const endpoint = config.provider === 'custom' ? config.customEndpoint.trim() : preset.endpoint;
