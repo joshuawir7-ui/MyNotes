@@ -2583,12 +2583,10 @@ export const triggerBackgroundSync = async () => {
     
     if (!user || state.googleSessionExpired) return;
     
-    // En todas las plataformas, usamos el ciclo unificado de sincronización (3-way merge)
+    // En todas las plataformas, usamos el ciclo unificado de sincronización (3-way merge).
+    // NO limpiamos isCloudSyncDirty aquí: solo syncCycle() lo limpia cuando termina con éxito.
     console.log("[Background Sync] Triggering unified syncCycle...");
     state.syncCycle().catch(console.error);
-    
-    // Asumimos exito inmediato para el flag (el reintento lo maneja el Worker o la próxima acción)
-    isCloudSyncDirty = false;
 };
 
 /**
@@ -4998,6 +4996,12 @@ export const useStore = create<AppState>()(
 
                     if (!force && !isIdle()) {
                         console.log("[Sync] Usuario interactuando. Posponiendo syncCycle...");
+                        if (isCloudSyncDirty) {
+                            if (cloudSyncDebounceTimeout) clearTimeout(cloudSyncDebounceTimeout);
+                            cloudSyncDebounceTimeout = setTimeout(() => {
+                                triggerBackgroundSync();
+                            }, 3000);
+                        }
                         return false;
                     }
 
@@ -5202,7 +5206,6 @@ export const useStore = create<AppState>()(
                             lastUpdated: localLastUpdated
                         };
 
-                        const useLocalForConflicts = localLastUpdated > driveLastUpdated;
                         const collectDriveIds = (notesArr: any[], goalsArr: any[], tasksArr: any[], out: Set<string>) => {
                             for (const n of notesArr || []) {
                                 for (const b of n?.blocks || []) {
@@ -5229,6 +5232,15 @@ export const useStore = create<AppState>()(
 
                         const lastSyncedAtMs = freshState.lastCloudSyncAt || 0;
                         const conflictInfo = detectSyncConflicts(localDataToMerge, driveData, lastSyncedAtMs);
+
+                        // Comparar primero las marcas REALES de modificación de contenido (ignorando una versión
+                        // con timestamp de sync más reciente pero sin cambios reales, ej. abrir la PC a la 1:30 PM
+                        // cuando la última edición real se hizo en el teléfono a las 12:30 PM).
+                        const hasRealTimestamps = conflictInfo.latestLocalModified > 0 || conflictInfo.latestRemoteModified > 0;
+                        const useLocalForConflicts = hasRealTimestamps
+                            ? conflictInfo.latestLocalModified > conflictInfo.latestRemoteModified
+                            : localLastUpdated > driveLastUpdated;
+
                         if (conflictInfo.hasConflict && Date.now() >= syncConflictDismissedUntil) {
                             console.log(`[Sync] Conflicto real detectado (${conflictInfo.conflictingCount} elementos modificados en ambos lados) -> solicitando decisión al usuario.`);
                             set({
@@ -5426,13 +5438,24 @@ export const useStore = create<AppState>()(
                         return false;
                     }
                     } finally {
+                        const shouldDrainQueue = syncQueued;
+                        syncQueued = false;
                         isSyncing = false;
                         if (syncResolve) {
                             try { syncResolve(syncOutcome); } catch (_) {}
                         }
                         activeSyncPromise = null;
                         const tSyncCycleDur = ((typeof performance !== 'undefined' ? performance.now() : Date.now()) - tSyncCycleStart).toFixed(1);
-                        console.log(`[PERF][sync] ${perfStamp()} phase=syncCycle:end totalDuration=${tSyncCycleDur}ms outcome=${syncOutcome}`);
+                        console.log(`[PERF][sync] ${perfStamp()} phase=syncCycle:end totalDuration=${tSyncCycleDur}ms outcome=${syncOutcome} queued=${shouldDrainQueue}`);
+                        if (shouldDrainQueue && isCloudSyncDirty) {
+                            setTimeout(() => {
+                                const st = useStore.getState();
+                                if (st.googleUser && !st.googleSessionExpired) {
+                                    console.log("[Sync] Ejecutando ciclo encolado pendiente...");
+                                    st.syncCycle(true).catch(console.error);
+                                }
+                            }, 250);
+                        }
                     }
                 }
             };
@@ -5645,6 +5668,11 @@ if (typeof window !== 'undefined') {
         if (document.visibilityState === 'hidden') {
             Promise.all([flushTaskSideEffectsNow(), flushPersistNow()]).then(() => {
                 if (!isNative) flushStorage();
+                const st = useStore.getState();
+                if (isCloudSyncDirty && st.googleUser && !st.googleSessionExpired) {
+                    console.log("[Visibility] Forzando syncCycle al ocultar pestaña/app...");
+                    st.syncCycle(true).catch(console.error);
+                }
             });
         }
     });

@@ -392,8 +392,8 @@ export default function Layout({ children }: { children: React.ReactNode }) {
                 } else {
                     const state = useStore.getState();
                     if (state.googleUser && !state.googleSessionExpired) {
-                        console.log("[Background] Instantly syncing with Google Drive on exit...");
-                        import('../../lib/store').then(({ triggerBackgroundSync }) => triggerBackgroundSync());
+                        console.log("[Background] Forcing Google Drive sync on app exit...");
+                        state.syncCycle(true).catch(console.error);
                     }
                 }
             }).then((l: any) => stateListener = l).catch(console.error);
