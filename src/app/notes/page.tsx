@@ -2,11 +2,11 @@
 
 import { motion, AnimatePresence } from "framer-motion"
 import { TypewriterText } from "@/components/ui/typewriter-text"
-import { useStore, Note } from "@/lib/store"
+import { useStore, Note, markCloudSyncDirty } from "@/lib/store"
 import { useShallow } from "zustand/react/shallow"
 import React, { useState, useEffect, useMemo, useRef, memo } from "react"
 import { useSearchParams } from "next/navigation"
-import { Plus, StickyNote, Trash2, Calendar, ArrowUpAZ, ArrowDownAZ, Pin, Image as ImageIcon, Film } from "lucide-react"
+import { Plus, StickyNote, Trash2, Calendar, ArrowUpAZ, ArrowDownAZ, Pin, Image as ImageIcon, Film, Folder, FolderPlus, X } from "lucide-react"
 import { getFileIcon } from "@/lib/file-icons"
 import { WelcomeNotesModal } from "@/components/ui/welcome-notes-modal"
 import { isNoteEmpty } from "@/lib/note-utils"
@@ -83,11 +83,73 @@ export default function NotesPage() {
     const [isDeleting, setIsDeleting] = useState<string | null>(null)
     const [sortBy, setSortBy] = useState<'recent' | 'oldest' | 'az' | 'za'>('recent')
     const [isSortOpen, setIsSortOpen] = useState(false)
+    const [activeFolder, setActiveFolder] = useState<string>('all')
+    const [customFolders, setCustomFolders] = useState<string[]>(() => {
+        if (typeof window === 'undefined') return []
+        try {
+            const raw = localStorage.getItem('mynotes:note-folders')
+            const parsed = raw ? JSON.parse(raw) : []
+            return Array.isArray(parsed) ? parsed.filter((f): f is string => typeof f === 'string' && f.trim().length > 0) : []
+        } catch {
+            return []
+        }
+    })
+    const [showNewFolderInput, setShowNewFolderInput] = useState(false)
+    const [newFolderName, setNewFolderName] = useState('')
+    const [movingNote, setMovingNote] = useState<Note | null>(null)
     const searchParams = useSearchParams()
+
+    useEffect(() => {
+        try {
+            localStorage.setItem('mynotes:note-folders', JSON.stringify(customFolders))
+        } catch { }
+    }, [customFolders])
+
+    const allFolders = useMemo(() => {
+        const set = new Set<string>(customFolders)
+        for (const n of notes || []) {
+            if (n?.folder && n.folder.trim()) set.add(n.folder.trim())
+        }
+        return Array.from(set).sort((a, b) => a.localeCompare(b))
+    }, [customFolders, notes])
+
+    const handleCreateFolder = () => {
+        const trimmed = newFolderName.trim()
+        if (!trimmed) return
+        if (!allFolders.includes(trimmed)) {
+            setCustomFolders(prev => [...prev, trimmed])
+        }
+        setActiveFolder(trimmed)
+        setNewFolderName('')
+        setShowNewFolderInput(false)
+    }
+
+    const handleDeleteFolder = (folderName: string) => {
+        setCustomFolders(prev => prev.filter(f => f !== folderName))
+        useStore.setState(s => ({
+            notes: (s.notes || []).map(n => n?.folder === folderName ? { ...n, folder: undefined, lastUpdated: Date.now() } : n)
+        }))
+        markCloudSyncDirty()
+        if (activeFolder === folderName) setActiveFolder('all')
+    }
+
+    const handleMoveNoteToFolder = (noteId: string, folderName?: string) => {
+        useStore.setState(s => ({
+            notes: (s.notes || []).map(n => n?.id === noteId ? { ...n, folder: folderName, lastUpdated: Date.now() } : n)
+        }))
+        markCloudSyncDirty()
+        setMovingNote(null)
+        showToast(
+            folderName
+                ? lt(language, `Movida a "${folderName}"`, `Moved to "${folderName}"`)
+                : lt(language, "Sacada de la carpeta", "Removed from folder"),
+            "success"
+        )
+    }
 
     const sortedNotes = useMemo(() => {
         if (!notes) return []
-        return [...notes.filter(n => n && typeof n === 'object' && n.id)].sort((a, b) => {
+        return [...notes.filter(n => n && typeof n === 'object' && n.id && (activeFolder === 'all' || n.folder === activeFolder))].sort((a, b) => {
             const aPinned = !!a.isPinned;
             const bPinned = !!b.isPinned;
             if (aPinned !== bPinned) {
@@ -115,7 +177,7 @@ export default function NotesPage() {
             }
             return 0
         })
-    }, [notes, sortBy, t.untitled])
+    }, [notes, sortBy, t.untitled, activeFolder])
 
 
     useEffect(() => {
@@ -283,6 +345,92 @@ export default function NotesPage() {
                 </header>
             </Reveal>
 
+            {/* Folders bar */}
+            <div className="flex items-center gap-2 overflow-x-auto pb-2 mb-5 scrollbar-hide">
+                <button
+                    type="button"
+                    onClick={() => setActiveFolder('all')}
+                    className={`px-3.5 py-1.5 rounded-full text-xs font-bold whitespace-nowrap transition-all cursor-pointer border shrink-0 ${
+                        activeFolder === 'all'
+                            ? 'bg-zinc-900 text-white border-zinc-900 dark:bg-white dark:text-zinc-900 dark:border-white'
+                            : 'bg-black/[0.03] dark:bg-white/[0.04] text-muted-foreground border-black/10 dark:border-white/10 hover:text-foreground'
+                    }`}
+                >
+                    {lt(language, 'Todas', 'All')} ({(notes || []).length})
+                </button>
+                {allFolders.map((folderName) => {
+                    const count = (notes || []).filter(n => n?.folder === folderName).length
+                    const isActive = activeFolder === folderName
+                    return (
+                        <div
+                            key={folderName}
+                            className={`flex items-center gap-1.5 pl-3 pr-2 py-1.5 rounded-full text-xs font-bold whitespace-nowrap transition-all border shrink-0 ${
+                                isActive
+                                    ? 'bg-zinc-900 text-white border-zinc-900 dark:bg-white dark:text-zinc-900 dark:border-white'
+                                    : 'bg-black/[0.03] dark:bg-white/[0.04] text-muted-foreground border-black/10 dark:border-white/10 hover:text-foreground'
+                            }`}
+                        >
+                            <button
+                                type="button"
+                                onClick={() => setActiveFolder(folderName)}
+                                className="flex items-center gap-1.5 cursor-pointer"
+                            >
+                                <Folder className="w-3.5 h-3.5 shrink-0" />
+                                <span>{folderName}</span>
+                                <span className="opacity-65">({count})</span>
+                            </button>
+                            {isActive && (
+                                <button
+                                    type="button"
+                                    onClick={() => handleDeleteFolder(folderName)}
+                                    className="p-0.5 rounded-full hover:bg-red-500/25 cursor-pointer"
+                                    title={lt(language, 'Eliminar carpeta (las notas se conservan)', 'Delete folder (notes are kept)')}
+                                >
+                                    <X className="w-3 h-3" />
+                                </button>
+                            )}
+                        </div>
+                    )
+                })}
+                {!showNewFolderInput ? (
+                    <button
+                        type="button"
+                        onClick={() => setShowNewFolderInput(true)}
+                        className="flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold whitespace-nowrap border border-dashed border-black/20 dark:border-white/20 text-muted-foreground hover:text-foreground hover:border-primary/50 transition-all cursor-pointer shrink-0"
+                    >
+                        <FolderPlus className="w-3.5 h-3.5" />
+                        <span>{lt(language, 'Carpeta', 'Folder')}</span>
+                    </button>
+                ) : (
+                    <form
+                        onSubmit={(e) => { e.preventDefault(); handleCreateFolder() }}
+                        className="flex items-center gap-1.5 shrink-0"
+                    >
+                        <input
+                            autoFocus
+                            type="text"
+                            value={newFolderName}
+                            onChange={(e) => setNewFolderName(e.target.value)}
+                            placeholder={lt(language, 'Ej: Negocios', 'Ex: Business')}
+                            className="h-8 px-3 rounded-full text-xs font-medium bg-black/[0.04] dark:bg-white/[0.06] border border-black/15 dark:border-white/15 outline-none focus:ring-1 focus:ring-primary w-36"
+                        />
+                        <button
+                            type="submit"
+                            className="h-8 px-3 rounded-full text-xs font-bold bg-zinc-900 text-white dark:bg-white dark:text-zinc-900 cursor-pointer"
+                        >
+                            {lt(language, 'Crear', 'Add')}
+                        </button>
+                        <button
+                            type="button"
+                            onClick={() => { setShowNewFolderInput(false); setNewFolderName('') }}
+                            className="p-1.5 rounded-full text-muted-foreground hover:text-foreground cursor-pointer"
+                        >
+                            <X className="w-3.5 h-3.5" />
+                        </button>
+                    </form>
+                )}
+            </div>
+
             <div className="relative z-10">
                 {!mounted ? (
                     <div className="grid grid-cols-1 md:grid-cols-3 gap-6 w-full">
@@ -295,7 +443,12 @@ export default function NotesPage() {
                         {/* Create new note button */}
                         <div
                             onClick={() => {
-                                const newNote = addNote({ title: "", blocks: [{ id: Math.random().toString(36).substring(7), type: 'text', content: '' }], tags: [] })
+                                const newNote = addNote({
+                                    title: "",
+                                    blocks: [{ id: Math.random().toString(36).substring(7), type: 'text', content: '' }],
+                                    tags: [],
+                                    ...(activeFolder !== 'all' ? { folder: activeFolder } : {})
+                                })
                                 setEditingNote(newNote)
                                 showToast(lt(language, "Nota creada", "Note created"), "success")
                             }}
@@ -319,6 +472,7 @@ export default function NotesPage() {
                                     onEdit={handleEditNote}
                                     onDelete={handleDeleteNote}
                                     onTogglePin={handleTogglePin}
+                                    onMoveFolder={setMovingNote}
                                     isAiCreated={aiCreatedNoteIds.has(note.id)}
                                     t={t}
                                 />
@@ -329,6 +483,52 @@ export default function NotesPage() {
             </div>
 
             {/* Editor Modal */}
+            {movingNote && (
+                <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-black/50" onClick={() => setMovingNote(null)}>
+                    <div
+                        onClick={(e) => e.stopPropagation()}
+                        className="w-full max-w-xs rounded-2xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 p-4 shadow-2xl space-y-2"
+                    >
+                        <div className="flex items-center justify-between mb-1">
+                            <h3 className="text-sm font-bold flex items-center gap-2">
+                                <Folder className="w-4 h-4" />
+                                {lt(language, 'Mover a carpeta', 'Move to folder')}
+                            </h3>
+                            <button type="button" onClick={() => setMovingNote(null)} className="p-1 rounded-full hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer">
+                                <X className="w-4 h-4" />
+                            </button>
+                        </div>
+                        <button
+                            type="button"
+                            onClick={() => handleMoveNoteToFolder(movingNote.id, undefined)}
+                            className={`w-full text-left px-3 py-2 rounded-xl text-xs font-semibold transition-colors cursor-pointer ${
+                                !movingNote.folder ? 'bg-zinc-900 text-white dark:bg-white dark:text-zinc-900' : 'hover:bg-black/5 dark:hover:bg-white/5'
+                            }`}
+                        >
+                            {lt(language, 'Sin carpeta', 'No folder')}
+                        </button>
+                        {allFolders.map((fn) => (
+                            <button
+                                key={fn}
+                                type="button"
+                                onClick={() => handleMoveNoteToFolder(movingNote.id, fn)}
+                                className={`w-full text-left px-3 py-2 rounded-xl text-xs font-semibold flex items-center gap-2 transition-colors cursor-pointer ${
+                                    movingNote.folder === fn ? 'bg-zinc-900 text-white dark:bg-white dark:text-zinc-900' : 'hover:bg-black/5 dark:hover:bg-white/5'
+                                }`}
+                            >
+                                <Folder className="w-3.5 h-3.5" />
+                                <span className="truncate">{fn}</span>
+                            </button>
+                        ))}
+                        {allFolders.length === 0 && (
+                            <p className="text-[11px] text-muted-foreground px-1 py-2">
+                                {lt(language, 'Crea una carpeta con "+ Carpeta" en la parte superior.', 'Create a folder using "+ Folder" at the top.')}
+                            </p>
+                        )}
+                    </div>
+                </div>
+            )}
+
             {editingNote && (
                 <NoteEditor
                     note={editingNote}
@@ -607,7 +807,7 @@ const NoteThumbnail = memo(({ media, noteId }: { media: NotePreviewMedia | null;
 });
 NoteThumbnail.displayName = "NoteThumbnail";
 
-const NoteCard = memo(({ note, onEdit, onDelete, onTogglePin, isAiCreated, t }: { note: Note; onEdit: (note: Note) => void; onDelete: (id: string) => void; onTogglePin: (id: string) => void; isAiCreated?: boolean; t: any }) => {
+const NoteCard = memo(({ note, onEdit, onDelete, onTogglePin, onMoveFolder, isAiCreated, t }: { note: Note; onEdit: (note: Note) => void; onDelete: (id: string) => void; onTogglePin: (id: string) => void; onMoveFolder: (note: Note) => void; isAiCreated?: boolean; t: any }) => {
     const rawThumb = useMemo(() => getRawNoteThumbnail(note.blocks), [note.blocks]);
 
     const previewText = useMemo(() => {
@@ -684,11 +884,24 @@ const NoteCard = memo(({ note, onEdit, onDelete, onTogglePin, isAiCreated, t }: 
                 <NoteThumbnail media={rawThumb} noteId={note.id} />
 
                 <div className="flex items-center justify-between mt-3 pt-2 border-t border-white/5">
-                    <div className="flex items-center gap-2 text-xs text-muted-foreground">
-                        <StickyNote className="w-3 h-3" />
-                        <span>{note.createdAt ? new Date(note.createdAt).toLocaleDateString() : 'No date'}</span>
+                    <div className="flex items-center gap-2 text-xs text-muted-foreground min-w-0">
+                        <StickyNote className="w-3 h-3 shrink-0" />
+                        <span className="shrink-0">{note.createdAt ? new Date(note.createdAt).toLocaleDateString() : 'No date'}</span>
+                        {note.folder && (
+                            <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-black/[0.05] dark:bg-white/[0.08] text-[10px] font-semibold truncate max-w-[90px]">
+                                <Folder className="w-2.5 h-2.5 shrink-0" />
+                                <span className="truncate">{note.folder}</span>
+                            </span>
+                        )}
                     </div>
-                    <div className="flex items-center gap-1">
+                    <div className="flex items-center gap-1 shrink-0">
+                        <button
+                            onClick={(e) => { e.stopPropagation(); onMoveFolder(note); }}
+                            className="p-2 rounded-lg hover:bg-black/10 dark:hover:bg-white/10 text-muted-foreground hover:text-foreground transition-all opacity-0 group-hover:opacity-100 active:scale-90"
+                            title="Mover a carpeta"
+                        >
+                            <Folder className="w-4 h-4" />
+                        </button>
                         <button
                             onClick={handleDeleteClick}
                             className="p-2 rounded-lg hover:bg-red-500/20 text-muted-foreground hover:text-red-500 transition-all opacity-0 group-hover:opacity-100 active:scale-90"
@@ -727,6 +940,7 @@ const NoteCard = memo(({ note, onEdit, onDelete, onTogglePin, isAiCreated, t }: 
     return prev.note.id === next.note.id &&
         prev.note.title === next.note.title &&
         prev.note.isPinned === next.note.isPinned &&
+        prev.note.folder === next.note.folder &&
         prev.note.isAiMemory === next.note.isAiMemory &&
         prev.note.lastUpdated === next.note.lastUpdated &&
         prev.note.blocks === next.note.blocks &&

@@ -1102,6 +1102,7 @@ export interface Note {
     blocks: NoteBlock[]
     createdAt: string
     tags: string[]
+    folder?: string
     lastUpdated?: number
     isPinned?: boolean
     isAiMemory?: boolean
@@ -1329,6 +1330,8 @@ export interface Appointment {
     color?: string
     image?: string
     widgetColor?: 'pink' | 'red' | 'yellow' | 'green' | 'purple' | 'blue' | 'turquoise' | 'orange'
+    recurrence?: 'none' | 'daily' | 'weekdays' | 'weekly' | 'monthly' | 'yearly'
+    isSystemHoliday?: boolean
     lastUpdated?: number
 }
 

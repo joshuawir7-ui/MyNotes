@@ -2860,6 +2860,29 @@ export function SettingsDialog() {
                                                 </div>
                                             </motion.div>
 
+                                            {/* Probar Modal de Cumpleaños */}
+                                            <motion.div
+                                                onClick={() => {
+                                                    setIsOpen(false);
+                                                    setTimeout(() => {
+                                                        window.dispatchEvent(new Event('mynotes:open-birthday-modal'));
+                                                    }, 150);
+                                                }}
+                                                whileHover="hover"
+                                                whileTap="tap"
+                                                className="flex items-center justify-between p-4 glass-card rounded-2xl cursor-pointer hover:bg-black/10 dark:hover:bg-white/10 transition-all duration-300"
+                                            >
+                                                <div className="flex items-center gap-3">
+                                                    <div className="shrink-0 text-pink-500 dark:text-pink-400">
+                                                        <Sparkles className="w-5 h-5" />
+                                                    </div>
+                                                    <div>
+                                                        <p className="font-bold text-sm">{lt(language, "Probar modal de Cumpleaños", "Test Birthday Modal")}</p>
+                                                        <p className="text-xs text-muted-foreground">{lt(language, "Abrir tarjeta «Cumpleaños feliz» (sale tras 1 mes)", "Open birthday prompt (shows after 1 month)")}</p>
+                                                    </div>
+                                                </div>
+                                            </motion.div>
+
                                             {/* Probar Modal de Conflicto de Sincronización */}
                                             <motion.div
                                                 onClick={() => {

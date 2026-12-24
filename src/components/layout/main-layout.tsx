@@ -34,6 +34,7 @@ const CelebrationModal = dynamic(() => import("@/components/ui/celebration-modal
 const CloudPrompt = dynamic(() => import("@/components/ui/cloud-prompt").then(m => m.CloudPrompt), { ssr: false })
 const SyncConflictDialog = dynamic(() => import("@/components/ui/sync-conflict-dialog").then(m => m.SyncConflictDialog), { ssr: false })
 const AiAssistantPanel = dynamic(() => import("@/components/ai/ai-assistant-panel").then(m => m.AiAssistantPanel), { ssr: false })
+const BirthdayPromptModal = dynamic(() => import("@/components/ui/birthday-prompt-modal").then(m => m.BirthdayPromptModal), { ssr: false })
 const PerfDebugModal = dynamic(() => import("@/components/ui/perf-debug-modal").then(m => m.PerfDebugModal), { ssr: false })
 const PerfHud = dynamic(() => import("@/components/ui/perf-hud").then(m => m.PerfHud), { ssr: false })
 import { useIsMobile } from "@/hooks/use-is-mobile"
@@ -1288,6 +1289,7 @@ export default function Layout({ children }: { children: React.ReactNode }) {
             <HabitTimerModal />
             <WidgetsPromoModal />
             <AiAssistantPanel />
+            <BirthdayPromptModal />
 
             <main
                 className={`flex-1 max-w-full bg-background text-foreground ${

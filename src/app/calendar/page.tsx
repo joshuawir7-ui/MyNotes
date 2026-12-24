@@ -3,7 +3,7 @@
 import { useStore } from "@/lib/store"
 import { useState, useMemo, useCallback, useEffect } from "react"
 import { motion, LayoutGroup } from "framer-motion"
-import { ChevronLeft, ChevronRight, Plus, MapPin, Clock, CheckCircle2, XCircle, Trash2, AlertCircle, UserCheck, UserX, Clock3, Flame, Calendar, ImagePlus, X } from "lucide-react"
+import { ChevronLeft, ChevronRight, Plus, MapPin, Clock, CheckCircle2, XCircle, Trash2, AlertCircle, UserCheck, UserX, Clock3, Flame, Calendar, ImagePlus, X, Repeat, Check, ArrowLeft } from "lucide-react"
 import { Reveal } from "@/components/ui/reveal"
 import { PageDescription } from "@/components/ui/page-description"
 
@@ -35,6 +35,22 @@ export default function CalendarPage() {
     const [selectedColor, setSelectedColor] = useState("#7f0df2") // Default to primary
     const [newApptImage, setNewApptImage] = useState<string | null>(null)
     const [newApptWidgetColor, setNewApptWidgetColor] = useState<'pink' | 'red' | 'yellow' | 'green' | 'purple' | 'blue' | 'turquoise' | 'orange'>('pink')
+    const [newApptRecurrence, setNewApptRecurrence] = useState<'none' | 'daily' | 'weekdays' | 'weekly' | 'monthly' | 'yearly'>('none')
+    const [showRepeatSheet, setShowRepeatSheet] = useState(false)
+
+    const recurrenceOptions: { id: 'none' | 'daily' | 'weekdays' | 'weekly' | 'monthly' | 'yearly'; labelEs: string; labelEn: string }[] = [
+        { id: 'none', labelEs: 'Nunca', labelEn: 'Never' },
+        { id: 'daily', labelEs: 'Diariamente', labelEn: 'Daily' },
+        { id: 'weekdays', labelEs: 'Lunes a viernes', labelEn: 'Weekdays' },
+        { id: 'weekly', labelEs: 'Semanalmente', labelEn: 'Weekly' },
+        { id: 'monthly', labelEs: 'Mensualmente', labelEn: 'Monthly' },
+        { id: 'yearly', labelEs: 'Anualmente', labelEn: 'Yearly' },
+    ]
+
+    const getRecurrenceLabel = (rec: string) => {
+        const found = recurrenceOptions.find(o => o.id === rec) || recurrenceOptions[0]
+        return language === 'es' ? found.labelEs : found.labelEn
+    }
 
     const widgetPastelColors: { id: 'pink' | 'red' | 'yellow' | 'green' | 'purple' | 'blue' | 'turquoise' | 'orange'; label: string; gradient: string }[] = [
         { id: 'pink', label: 'Rosa', gradient: 'linear-gradient(135deg, #F093FB 0%, #B857B2 100%)' },
@@ -135,6 +151,33 @@ export default function CalendarPage() {
         loadAllTasks()
         setIsMounted(true)
         setSelectedDate(new Date().toISOString().split('T')[0])
+
+        // Auto-seed annual default holidays if not already present
+        const currentYear = new Date().getFullYear()
+        const existingIds = new Set((useStore.getState().appointments || []).map(a => a.id))
+        const defaultHolidays = [
+            { id: 'holiday_new_year', title: 'Año Nuevo', date: `${currentYear}-01-01`, color: '#3b82f6', widgetColor: 'blue' as const, notes: '¡Feliz Año Nuevo!' },
+            { id: 'holiday_valentines', title: 'San Valentín', date: `${currentYear}-02-14`, color: '#ec4899', widgetColor: 'pink' as const, notes: 'Día del amor y la amistad.' },
+            { id: 'holiday_halloween', title: 'Halloween', date: `${currentYear}-10-31`, color: '#f97316', widgetColor: 'orange' as const, notes: 'Noche de brujas.' },
+            { id: 'holiday_christmas', title: 'Navidad', date: `${currentYear}-12-25`, color: '#22c55e', widgetColor: 'green' as const, notes: '¡Feliz Navidad!' },
+        ]
+        const missing = defaultHolidays.filter(h => !existingIds.has(h.id))
+        if (missing.length > 0) {
+            useStore.setState((s) => ({
+                appointments: [
+                    ...(s.appointments || []),
+                    ...missing.map(h => ({
+                        ...h,
+                        time: '09:00',
+                        status: 'pending' as const,
+                        recurrence: 'yearly' as const,
+                        isSystemHoliday: true,
+                        lastUpdated: Date.now(),
+                    })),
+                ],
+            }))
+        }
+
         return () => {
             unloadTasks()
         }
@@ -187,6 +230,24 @@ export default function CalendarPage() {
         setCurrentDate(new Date(currentDate.getFullYear(), currentDate.getMonth() + 1, 1))
     }
 
+    const appointmentMatchesDate = useCallback((apt: any, dateStr: string) => {
+        if (!apt?.date || !/^\d{4}-\d{2}-\d{2}$/.test(apt.date)) return false
+        const rec = apt.recurrence || 'none'
+        if (rec === 'none') return apt.date === dateStr
+        if (rec === 'yearly') {
+            return apt.date.slice(5) === dateStr.slice(5)
+        }
+        if (dateStr < apt.date) return false
+        if (rec === 'daily') return true
+        const dObj = new Date(dateStr + 'T12:00:00')
+        const dow = dObj.getDay()
+        if (rec === 'weekdays') return dow >= 1 && dow <= 5
+        const aObj = new Date(apt.date + 'T12:00:00')
+        if (rec === 'weekly') return dow === aObj.getDay()
+        if (rec === 'monthly') return dObj.getDate() === aObj.getDate()
+        return apt.date === dateStr
+    }, [])
+
     const appointmentsByDate = useMemo(() => {
         const map: Record<string, any[]> = {}
         appointments.forEach(apt => {
@@ -200,7 +261,9 @@ export default function CalendarPage() {
                 notes: apt.notes,
                 time: apt.time,
                 image: apt.image,
-                widgetColor: apt.widgetColor
+                widgetColor: apt.widgetColor,
+                recurrence: apt.recurrence,
+                isSystemHoliday: apt.isSystemHoliday
             })
         })
         return map
@@ -219,8 +282,20 @@ export default function CalendarPage() {
         for (let d = 1; d <= daysInM; d++) {
             const dateStr = `${year}-${String(month + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`
             map[dateStr] = []
-            const dayAppts = appointmentsByDate[dateStr]
-            if (dayAppts) {
+            const dayAppts = appointments.filter(apt => appointmentMatchesDate(apt, dateStr)).map(apt => ({
+                id: apt.id,
+                title: apt.title,
+                type: 'appointment' as const,
+                status: apt.status,
+                color: apt.color,
+                notes: apt.notes,
+                time: apt.time,
+                image: apt.image,
+                widgetColor: apt.widgetColor,
+                recurrence: apt.recurrence,
+                isSystemHoliday: apt.isSystemHoliday
+            }))
+            if (dayAppts.length > 0) {
                 map[dateStr].push(...dayAppts)
             }
             // Add Quick Note as an event if it exists and has content
@@ -283,7 +358,7 @@ export default function CalendarPage() {
         })
 
         return map
-    }, [currentDate, appointmentsByDate, relevantCalendarTasks, calendarNotes])
+    }, [currentDate, appointments, appointmentMatchesDate, relevantCalendarTasks, calendarNotes])
 
     const getCalendarItemsForDate = useCallback((dateString: string) => {
         if (calendarItemsByDate[dateString]) {
@@ -351,7 +426,8 @@ export default function CalendarPage() {
             status: 'pending',
             color: selectedColor,
             image: newApptImage || undefined,
-            widgetColor: newApptWidgetColor
+            widgetColor: newApptWidgetColor,
+            recurrence: newApptRecurrence
         })
         setNewApptTitle("")
         setNewApptNotes("")
@@ -359,6 +435,7 @@ export default function CalendarPage() {
         setSelectedColor("#7f0df2")
         setNewApptImage(null)
         setNewApptWidgetColor('pink')
+        setNewApptRecurrence('none')
         setShowAddModal(false)
     }
 
@@ -897,6 +974,22 @@ export default function CalendarPage() {
                                         </div>
                                     </div>
 
+                                    {/* Repeat / Recurrence Picker */}
+                                    <div className="space-y-2 pt-2">
+                                        <label className="text-[10px] font-black text-muted-foreground/60 uppercase tracking-widest ml-4 flex items-center gap-1.5">
+                                            <Repeat className="w-3.5 h-3.5" />
+                                            <span>{lt(language, 'Repetir', 'Repeat')}</span>
+                                        </label>
+                                        <button
+                                            type="button"
+                                            onClick={() => setShowRepeatSheet(true)}
+                                            className="w-full h-12 bg-black/[0.03] dark:bg-white/5 border border-black/10 dark:border-white/10 rounded-2xl px-4 flex items-center justify-between text-sm font-bold text-foreground hover:bg-black/[0.06] dark:hover:bg-white/10 transition-all cursor-pointer"
+                                        >
+                                            <span>{getRecurrenceLabel(newApptRecurrence)}</span>
+                                            <ChevronRight className="w-4 h-4 text-muted-foreground" />
+                                        </button>
+                                    </div>
+
                                     {/* Optional PNG / Image for Calendar & Countdown Widget */}
                                     <div className="space-y-2 pt-2">
                                         <label className="text-[10px] font-black text-muted-foreground/60 uppercase tracking-widest ml-4 flex items-center gap-1.5">
@@ -962,6 +1055,49 @@ export default function CalendarPage() {
                                 </button>
                             </div>
                         </form>
+                    </div>
+                </div>
+            )}
+
+            {/* Repeat Selection Sheet (matches reference design) */}
+            {showRepeatSheet && (
+                <div className="fixed inset-0 z-[120] flex items-center justify-center p-4 bg-black/50" onClick={() => setShowRepeatSheet(false)}>
+                    <div
+                        onClick={(e) => e.stopPropagation()}
+                        className="w-full max-w-sm rounded-3xl bg-[#F4F6FA] dark:bg-zinc-950 border border-black/5 dark:border-white/10 p-5 shadow-2xl space-y-4"
+                    >
+                        <div className="flex items-center gap-3">
+                            <button
+                                type="button"
+                                onClick={() => setShowRepeatSheet(false)}
+                                className="p-1.5 rounded-full hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
+                                aria-label="Back"
+                            >
+                                <ArrowLeft className="w-5 h-5" />
+                            </button>
+                            <h3 className="text-xl font-bold tracking-tight">{lt(language, 'Repetir', 'Repeat')}</h3>
+                        </div>
+                        <div className="rounded-2xl bg-white dark:bg-zinc-900 overflow-hidden divide-y divide-black/5 dark:divide-white/5 border border-black/5 dark:border-white/10">
+                            {recurrenceOptions.map((opt) => {
+                                const active = newApptRecurrence === opt.id
+                                return (
+                                    <button
+                                        key={opt.id}
+                                        type="button"
+                                        onClick={() => {
+                                            setNewApptRecurrence(opt.id)
+                                            setShowRepeatSheet(false)
+                                        }}
+                                        className="w-full px-5 py-3.5 flex items-center justify-between text-left hover:bg-black/[0.03] dark:hover:bg-white/5 transition-colors cursor-pointer"
+                                    >
+                                        <span className={`text-[15px] font-semibold ${active ? 'text-blue-500' : 'text-foreground'}`}>
+                                            {language === 'es' ? opt.labelEs : opt.labelEn}
+                                        </span>
+                                        {active && <Check className="w-4 h-4 text-blue-500" />}
+                                    </button>
+                                )
+                            })}
+                        </div>
                     </div>
                 </div>
             )}
