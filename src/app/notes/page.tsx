@@ -346,7 +346,7 @@ export default function NotesPage() {
             </Reveal>
 
             {/* Folders bar */}
-            <div className="flex items-center gap-2 overflow-x-auto pb-2 mb-5 scrollbar-hide">
+            <div className="flex items-center gap-2 overflow-x-auto py-1.5 px-0.5 mb-5 [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]">
                 <button
                     type="button"
                     onClick={() => setActiveFolder('all')}
@@ -412,7 +412,7 @@ export default function NotesPage() {
                             value={newFolderName}
                             onChange={(e) => setNewFolderName(e.target.value)}
                             placeholder={lt(language, 'Ej: Negocios', 'Ex: Business')}
-                            className="h-8 px-3 rounded-full text-xs font-medium bg-black/[0.04] dark:bg-white/[0.06] border border-black/15 dark:border-white/15 outline-none focus:ring-1 focus:ring-primary w-36"
+                            className="h-8 px-3 rounded-full text-xs font-medium bg-black/[0.04] dark:bg-white/[0.06] border border-zinc-900/60 dark:border-white/50 outline-none focus:border-zinc-900 dark:focus:border-white w-36"
                         />
                         <button
                             type="submit"

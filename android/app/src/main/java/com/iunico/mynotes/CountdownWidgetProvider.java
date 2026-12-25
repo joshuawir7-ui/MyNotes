@@ -8,6 +8,11 @@ import android.content.Intent;
 import android.content.SharedPreferences;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
+import android.graphics.Canvas;
+import android.graphics.LinearGradient;
+import android.graphics.Paint;
+import android.graphics.RectF;
+import android.graphics.Shader;
 import android.os.Bundle;
 import android.util.Base64;
 import android.widget.RemoteViews;
@@ -46,6 +51,8 @@ public class CountdownWidgetProvider extends AppWidgetProvider {
         for (int id : appWidgetIds) {
             editor.remove("event_id_" + id);
             editor.remove("event_color_" + id);
+            editor.remove("custom_start_" + id);
+            editor.remove("custom_end_" + id);
             editor.remove("has_custom_image_" + id);
             File f = new File(context.getFilesDir(), "countdown_widget_" + id + ".png");
             if (f.exists()) f.delete();
@@ -69,16 +76,51 @@ public class CountdownWidgetProvider extends AppWidgetProvider {
         }
     }
 
+    /**
+     * Resolves the next upcoming YYYY-MM-DD occurrence for yearly/holiday/birthday events.
+     */
+    public static String resolveEffectiveDate(String rawDate, String recurrence, String eventId) {
+        if (rawDate == null || !rawDate.matches("\\d{4}-\\d{2}-\\d{2}")) return rawDate;
+        boolean isYearly = "yearly".equals(recurrence)
+                || (eventId != null && (eventId.startsWith("holiday_") || "user_birthday".equals(eventId)));
+        if (!isYearly) return rawDate;
+
+        try {
+            Calendar todayCal = Calendar.getInstance();
+            int curYear = todayCal.get(Calendar.YEAR);
+            String mmdd = rawDate.substring(5);
+            String candidate = curYear + "-" + mmdd;
+
+            SimpleDateFormat fmt = new SimpleDateFormat("yyyy-MM-dd", Locale.US);
+            Date candDate = fmt.parse(candidate);
+
+            todayCal.set(Calendar.HOUR_OF_DAY, 0);
+            todayCal.set(Calendar.MINUTE, 0);
+            todayCal.set(Calendar.SECOND, 0);
+            todayCal.set(Calendar.MILLISECOND, 0);
+
+            if (candDate != null && candDate.getTime() < todayCal.getTimeInMillis()) {
+                return (curYear + 1) + "-" + mmdd;
+            }
+            return candidate;
+        } catch (Exception e) {
+            return rawDate;
+        }
+    }
+
     public static void updateAppWidget(Context context, AppWidgetManager appWidgetManager, int appWidgetId) {
         SharedPreferences cfg = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
         String eventId = cfg.getString("event_id_" + appWidgetId, "");
         String overrideColor = cfg.getString("event_color_" + appWidgetId, null);
+        int customStart = cfg.getInt("custom_start_" + appWidgetId, 0xFFE4B5DE);
+        int customEnd = cfg.getInt("custom_end_" + appWidgetId, 0xFFC44CB4);
 
         SharedPreferences dataPrefs = context.getSharedPreferences("WidgetData", Context.MODE_PRIVATE);
         String apptsJson = dataPrefs.getString("appointments", "[]");
 
         String title = "Evento";
         String dateStr = "";
+        String recurrence = "none";
         String notes = "";
         String colorName = overrideColor != null ? overrideColor : "pink";
         String eventImageDataUrl = null;
@@ -96,6 +138,7 @@ public class CountdownWidgetProvider extends AppWidgetProvider {
             if (found != null) {
                 title = found.optString("title", "Evento");
                 dateStr = found.optString("date", "");
+                recurrence = found.optString("recurrence", "none");
                 notes = found.optString("notes", "");
                 if (overrideColor == null) {
                     String aptColor = found.optString("widgetColor", "");
@@ -107,6 +150,8 @@ public class CountdownWidgetProvider extends AppWidgetProvider {
         } catch (Exception e) {
             e.printStackTrace();
         }
+
+        dateStr = resolveEffectiveDate(dateStr, recurrence, eventId);
 
         // Load bitmap: prefer custom widget image saved in filesDir, fallback to event's image (asset path or base64)
         Bitmap eventBitmap = loadCustomBitmap(context, appWidgetId);
@@ -144,8 +189,6 @@ public class CountdownWidgetProvider extends AppWidgetProvider {
             }
         }
 
-        // Format countdown strings per specification:
-        // < 60 days -> days; 60..364 days -> months; >= 365 days -> years
         String prefix;
         String bigNumber;
         String paraLabel;
@@ -156,6 +199,11 @@ public class CountdownWidgetProvider extends AppWidgetProvider {
             bigNumber = "HOY";
             paraLabel = title;
             fullCountdown = "¡Es hoy!";
+        } else if (daysDiff == 1) {
+            prefix = "¡Es";
+            bigNumber = "Mañana";
+            paraLabel = title;
+            fullCountdown = "Mañana";
         } else if (daysDiff < 0) {
             long absDays = Math.abs(daysDiff);
             prefix = "Hace";
@@ -163,10 +211,10 @@ public class CountdownWidgetProvider extends AppWidgetProvider {
             paraLabel = (absDays == 1 ? "día" : "días") + "\n" + title;
             fullCountdown = absDays == 1 ? "Fue ayer" : "Hace " + absDays + " días";
         } else if (daysDiff < 60) {
-            prefix = daysDiff == 1 ? "Falta" : "Faltan";
+            prefix = "Faltan";
             bigNumber = String.valueOf(daysDiff);
-            paraLabel = (daysDiff == 1 ? "Día para\n" : "Días para\n") + title;
-            fullCountdown = prefix + " " + daysDiff + (daysDiff == 1 ? " Día" : " Días");
+            paraLabel = "Días para\n" + title;
+            fullCountdown = "Faltan " + daysDiff + " Días";
         } else if (daysDiff < 365) {
             long months = Math.max(2, Math.round(daysDiff / 30.0));
             prefix = "Faltan";
@@ -209,7 +257,12 @@ public class CountdownWidgetProvider extends AppWidgetProvider {
             views.setTextViewText(R.id.countdown_description, desc);
         }
 
-        views.setInt(R.id.countdown_widget_root, "setBackgroundResource", getBackgroundDrawable(colorName));
+        if ("custom".equals(colorName)) {
+            Bitmap gradBmp = createRoundedGradientBitmap(context, customStart, customEnd);
+            views.setImageViewBitmap(R.id.countdown_bg_image, gradBmp);
+        } else {
+            views.setImageViewResource(R.id.countdown_bg_image, getBackgroundDrawable(colorName));
+        }
 
         // Tap opens the Calendar screen inside MyNotes
         Intent launchIntent = new Intent(context, MainActivity.class);
@@ -226,6 +279,18 @@ public class CountdownWidgetProvider extends AppWidgetProvider {
         appWidgetManager.updateAppWidget(appWidgetId, views);
     }
 
+    private static Bitmap createRoundedGradientBitmap(Context context, int startColor, int endColor) {
+        int w = 480;
+        int h = 220;
+        float radius = 26f * context.getResources().getDisplayMetrics().density * (480f / 720f);
+        Bitmap bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+        Canvas canvas = new Canvas(bmp);
+        Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        paint.setShader(new LinearGradient(0, h, w, 0, startColor, endColor, Shader.TileMode.CLAMP));
+        canvas.drawRoundRect(new RectF(0, 0, w, h), radius, radius, paint);
+        return bmp;
+    }
+
     private static Bitmap loadCustomBitmap(Context context, int appWidgetId) {
         try {
             File file = new File(context.getFilesDir(), "countdown_widget_" + appWidgetId + ".png");
@@ -238,7 +303,7 @@ public class CountdownWidgetProvider extends AppWidgetProvider {
         return null;
     }
 
-    private static Bitmap loadEventBitmap(Context context, String imageRef) {
+    public static Bitmap loadEventBitmap(Context context, String imageRef) {
         try {
             Bitmap raw = null;
             if (imageRef.startsWith("/")) {
