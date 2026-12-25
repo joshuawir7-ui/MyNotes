@@ -10,6 +10,7 @@ import { PageDescription } from "@/components/ui/page-description"
 import { translations } from "@/lib/translations"
 import { useDeferredBlur } from "@/hooks/use-deferred-blur"
 import { lt } from "@/lib/i18n-inline"
+import { getYearlyHolidayImage } from "@/lib/holiday-images"
 
 export default function CalendarPage() {
     const appointments = useStore(state => state.appointments)
@@ -157,22 +158,24 @@ export default function CalendarPage() {
         const existingAppts = useStore.getState().appointments || []
         const existingById = new Map(existingAppts.map(a => [a.id, a]))
         const defaultHolidays = [
-            { id: 'holiday_new_year', title: 'Año Nuevo', date: `${currentYear}-01-01`, color: '#3b82f6', widgetColor: 'blue' as const, image: '/images/holiday-new-year.png', notes: '¡Feliz Año Nuevo!' },
-            { id: 'holiday_valentines', title: 'San Valentín', date: `${currentYear}-02-14`, color: '#ec4899', widgetColor: 'pink' as const, image: '/images/holiday-valentines.png', notes: 'Día del amor y la amistad.' },
-            { id: 'holiday_halloween', title: 'Halloween', date: `${currentYear}-10-31`, color: '#f97316', widgetColor: 'orange' as const, image: '/images/holiday-halloween.png', notes: 'Noche de brujas.' },
-            { id: 'holiday_christmas', title: 'Navidad', date: `${currentYear}-12-25`, color: '#22c55e', widgetColor: 'green' as const, image: '/images/holiday-christmas.png', notes: '¡Feliz Navidad!' },
+            { id: 'holiday_new_year', title: 'Año Nuevo', date: `${currentYear}-01-01`, color: '#3b82f6', widgetColor: 'blue' as const, image: getYearlyHolidayImage('holiday_new_year', currentYear) || '/images/holiday-new-year.png', notes: '¡Feliz Año Nuevo!' },
+            { id: 'holiday_valentines', title: 'San Valentín', date: `${currentYear}-02-14`, color: '#ec4899', widgetColor: 'pink' as const, image: getYearlyHolidayImage('holiday_valentines', currentYear) || '/images/holiday-valentines.png', notes: 'Día del amor y la amistad.' },
+            { id: 'holiday_halloween', title: 'Halloween', date: `${currentYear}-10-31`, color: '#f97316', widgetColor: 'orange' as const, image: getYearlyHolidayImage('holiday_halloween', currentYear) || '/images/holiday-halloween.png', notes: 'Noche de brujas.' },
+            { id: 'holiday_christmas', title: 'Navidad', date: `${currentYear}-12-25`, color: '#22c55e', widgetColor: 'green' as const, image: getYearlyHolidayImage('holiday_christmas', currentYear) || '/images/holiday-christmas.png', notes: '¡Feliz Navidad!' },
         ]
         const missing = defaultHolidays.filter(h => !existingById.has(h.id))
-        const needsImageBackfill = defaultHolidays.some(h => {
+        const needsImageSync = defaultHolidays.some(h => {
             const cur = existingById.get(h.id)
-            return cur && !cur.image
+            return cur && cur.image !== h.image
         })
-        if (missing.length > 0 || needsImageBackfill) {
+        if (missing.length > 0 || needsImageSync) {
             const imgMap = new Map(defaultHolidays.map(h => [h.id, h.image]))
             useStore.setState((s) => ({
                 appointments: [
                     ...(s.appointments || []).map(a =>
-                        !a.image && imgMap.has(a.id) ? { ...a, image: imgMap.get(a.id), lastUpdated: Date.now() } : a
+                        imgMap.has(a.id) && a.image !== imgMap.get(a.id)
+                            ? { ...a, image: imgMap.get(a.id), lastUpdated: Date.now() }
+                            : a
                     ),
                     ...missing.map(h => ({
                         ...h,
@@ -258,6 +261,7 @@ export default function CalendarPage() {
 
     const appointmentsByDate = useMemo(() => {
         const map: Record<string, any[]> = {}
+        const viewYear = currentDate.getFullYear()
         appointments.forEach(apt => {
             if (!map[apt.date]) map[apt.date] = []
             map[apt.date].push({
@@ -268,14 +272,14 @@ export default function CalendarPage() {
                 color: apt.color,
                 notes: apt.notes,
                 time: apt.time,
-                image: apt.image,
+                image: getYearlyHolidayImage(apt.id, viewYear) || apt.image,
                 widgetColor: apt.widgetColor,
                 recurrence: apt.recurrence,
                 isSystemHoliday: apt.isSystemHoliday
             })
         })
         return map
-    }, [appointments])
+    }, [appointments, currentDate])
 
     const relevantCalendarTasks = useMemo(() => {
         return tasks.filter(t => !t.isHabit || t.projectId === 'someday')
@@ -298,7 +302,7 @@ export default function CalendarPage() {
                 color: apt.color,
                 notes: apt.notes,
                 time: apt.time,
-                image: apt.image,
+                image: getYearlyHolidayImage(apt.id, year) || apt.image,
                 widgetColor: apt.widgetColor,
                 recurrence: apt.recurrence,
                 isSystemHoliday: apt.isSystemHoliday
@@ -486,6 +490,8 @@ export default function CalendarPage() {
                             <img
                                 src={imgEvent.image}
                                 alt={imgEvent.title || ''}
+                                loading="lazy"
+                                decoding="async"
                                 className="w-5 h-5 md:w-6 md:h-6 object-contain mb-0.5 shrink-0 drop-shadow-sm pointer-events-none select-none"
                             />
                         )

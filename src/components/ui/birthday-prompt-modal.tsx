@@ -5,6 +5,7 @@ import { createPortal } from "react-dom"
 import { useRouter } from "next/navigation"
 import { motion, AnimatePresence } from "framer-motion"
 import { useStore, markCloudSyncDirty } from "@/lib/store"
+import { getYearlyHolidayImage } from "@/lib/holiday-images"
 
 const FIRST_OPEN_KEY = "mynotes:first-open-ts"
 const DONE_KEY = "mynotes:birthday-prompt-done"
@@ -123,7 +124,7 @@ export function BirthdayPromptModal() {
                         description: message,
                         status: "pending" as const,
                         color: "#ec4899",
-                        image: "/images/birthday-cake.webp",
+                        image: getYearlyHolidayImage("user_birthday", year) || "/images/birthday-cake.webp",
                         widgetColor: "pink" as const,
                         recurrence: "yearly" as const,
                         isSystemHoliday: true,
