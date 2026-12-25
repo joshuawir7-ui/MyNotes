@@ -851,6 +851,7 @@ const NoteCard = memo(({ note, onEdit, onDelete, onTogglePin, onMoveFolder, isAi
             onEdit={handleCardClick}
             onDelete={() => onDelete(note.id)}
             onTogglePin={() => onTogglePin(note.id)}
+            onCategorize={() => onMoveFolder(note)}
             isPinned={note.isPinned}
         >
             <div

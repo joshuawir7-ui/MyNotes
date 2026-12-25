@@ -152,20 +152,28 @@ export default function CalendarPage() {
         setIsMounted(true)
         setSelectedDate(new Date().toISOString().split('T')[0])
 
-        // Auto-seed annual default holidays if not already present
+        // Auto-seed annual default holidays (and backfill their PNG images if missing)
         const currentYear = new Date().getFullYear()
-        const existingIds = new Set((useStore.getState().appointments || []).map(a => a.id))
+        const existingAppts = useStore.getState().appointments || []
+        const existingById = new Map(existingAppts.map(a => [a.id, a]))
         const defaultHolidays = [
-            { id: 'holiday_new_year', title: 'Año Nuevo', date: `${currentYear}-01-01`, color: '#3b82f6', widgetColor: 'blue' as const, notes: '¡Feliz Año Nuevo!' },
-            { id: 'holiday_valentines', title: 'San Valentín', date: `${currentYear}-02-14`, color: '#ec4899', widgetColor: 'pink' as const, notes: 'Día del amor y la amistad.' },
-            { id: 'holiday_halloween', title: 'Halloween', date: `${currentYear}-10-31`, color: '#f97316', widgetColor: 'orange' as const, notes: 'Noche de brujas.' },
-            { id: 'holiday_christmas', title: 'Navidad', date: `${currentYear}-12-25`, color: '#22c55e', widgetColor: 'green' as const, notes: '¡Feliz Navidad!' },
+            { id: 'holiday_new_year', title: 'Año Nuevo', date: `${currentYear}-01-01`, color: '#3b82f6', widgetColor: 'blue' as const, image: '/images/holiday-new-year.png', notes: '¡Feliz Año Nuevo!' },
+            { id: 'holiday_valentines', title: 'San Valentín', date: `${currentYear}-02-14`, color: '#ec4899', widgetColor: 'pink' as const, image: '/images/holiday-valentines.png', notes: 'Día del amor y la amistad.' },
+            { id: 'holiday_halloween', title: 'Halloween', date: `${currentYear}-10-31`, color: '#f97316', widgetColor: 'orange' as const, image: '/images/holiday-halloween.png', notes: 'Noche de brujas.' },
+            { id: 'holiday_christmas', title: 'Navidad', date: `${currentYear}-12-25`, color: '#22c55e', widgetColor: 'green' as const, image: '/images/holiday-christmas.png', notes: '¡Feliz Navidad!' },
         ]
-        const missing = defaultHolidays.filter(h => !existingIds.has(h.id))
-        if (missing.length > 0) {
+        const missing = defaultHolidays.filter(h => !existingById.has(h.id))
+        const needsImageBackfill = defaultHolidays.some(h => {
+            const cur = existingById.get(h.id)
+            return cur && !cur.image
+        })
+        if (missing.length > 0 || needsImageBackfill) {
+            const imgMap = new Map(defaultHolidays.map(h => [h.id, h.image]))
             useStore.setState((s) => ({
                 appointments: [
-                    ...(s.appointments || []),
+                    ...(s.appointments || []).map(a =>
+                        !a.image && imgMap.has(a.id) ? { ...a, image: imgMap.get(a.id), lastUpdated: Date.now() } : a
+                    ),
                     ...missing.map(h => ({
                         ...h,
                         time: '09:00',

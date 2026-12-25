@@ -3,7 +3,7 @@
 import { useState, useEffect, useRef } from "react"
 import { createPortal } from "react-dom"
 import { motion, AnimatePresence } from "framer-motion"
-import { Trash2, Edit2, Pin } from "lucide-react"
+import { Trash2, Edit2, Pin, Folder } from "lucide-react"
 import { GlassSurface } from "@/components/ui/glass-surface"
 import { useStore } from "@/lib/store"
 import { usePerfTier, resolveEffectiveAttributes } from "@/lib/perf-tier"
@@ -12,12 +12,13 @@ interface MobileContextMenuProps {
     onEdit?: () => void
     onDelete: () => void
     onTogglePin?: () => void
+    onCategorize?: () => void
     isPinned?: boolean
     children: React.ReactNode
     title?: string
 }
 
-export function MobileContextMenu({ onEdit, onDelete, onTogglePin, isPinned, children, title }: MobileContextMenuProps) {
+export function MobileContextMenu({ onEdit, onDelete, onTogglePin, onCategorize, isPinned, children, title }: MobileContextMenuProps) {
     const appColor = useStore(state => state.appColor ?? 'black')
     const tierState = usePerfTier()
     const attrs = resolveEffectiveAttributes(tierState)
@@ -178,6 +179,26 @@ export function MobileContextMenu({ onEdit, onDelete, onTogglePin, isPinned, chi
                                                     }`} />
                                                 </div>
                                                 <span className="font-semibold text-lg">{isPinned ? 'Desfijar' : 'Fijar'}</span>
+                                            </button>
+                                        )}
+
+                                        {onCategorize && (
+                                            <button
+                                                onClick={(e) => {
+                                                    e.stopPropagation()
+                                                    onCategorize()
+                                                    closeMenu()
+                                                }}
+                                                className="flex items-center gap-4 p-4 rounded-2xl glass-card hover:bg-white/80 dark:hover:bg-white/10 transition-colors text-left w-full pl-5"
+                                            >
+                                                <div className="w-6 flex items-center justify-center shrink-0">
+                                                    <Folder className={`w-5 h-5 ${
+                                                        appColor === 'black'
+                                                            ? 'text-zinc-900 dark:text-zinc-100'
+                                                            : 'text-zinc-700 dark:text-zinc-300'
+                                                    }`} />
+                                                </div>
+                                                <span className="font-semibold text-lg">Categorizar</span>
                                             </button>
                                         )}
 

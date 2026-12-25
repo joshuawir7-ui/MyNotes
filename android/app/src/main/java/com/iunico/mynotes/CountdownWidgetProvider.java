@@ -16,6 +16,7 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.io.File;
+import java.io.InputStream;
 import java.text.SimpleDateFormat;
 import java.util.Calendar;
 import java.util.Date;
@@ -107,10 +108,10 @@ public class CountdownWidgetProvider extends AppWidgetProvider {
             e.printStackTrace();
         }
 
-        // Load bitmap: prefer custom widget image saved in filesDir, fallback to event's base64 PNG
+        // Load bitmap: prefer custom widget image saved in filesDir, fallback to event's image (asset path or base64)
         Bitmap eventBitmap = loadCustomBitmap(context, appWidgetId);
         if (eventBitmap == null && eventImageDataUrl != null) {
-            eventBitmap = decodeDataUrlBitmap(eventImageDataUrl);
+            eventBitmap = loadEventBitmap(context, eventImageDataUrl);
         }
 
         // Compute days difference from local midnight today
@@ -237,12 +238,31 @@ public class CountdownWidgetProvider extends AppWidgetProvider {
         return null;
     }
 
-    private static Bitmap decodeDataUrlBitmap(String dataUrl) {
+    private static Bitmap loadEventBitmap(Context context, String imageRef) {
         try {
-            int commaIdx = dataUrl.indexOf(',');
-            String base64 = commaIdx >= 0 ? dataUrl.substring(commaIdx + 1) : dataUrl;
-            byte[] bytes = Base64.decode(base64, Base64.DEFAULT);
-            return BitmapFactory.decodeByteArray(bytes, 0, bytes.length);
+            Bitmap raw = null;
+            if (imageRef.startsWith("/")) {
+                String assetPath = "public" + imageRef;
+                try (InputStream is = context.getAssets().open(assetPath)) {
+                    raw = BitmapFactory.decodeStream(is);
+                }
+            } else {
+                int commaIdx = imageRef.indexOf(',');
+                String base64 = commaIdx >= 0 ? imageRef.substring(commaIdx + 1) : imageRef;
+                byte[] bytes = Base64.decode(base64, Base64.DEFAULT);
+                raw = BitmapFactory.decodeByteArray(bytes, 0, bytes.length);
+            }
+            if (raw == null) return null;
+            int maxDim = 256;
+            int w = raw.getWidth();
+            int h = raw.getHeight();
+            if (w > maxDim || h > maxDim) {
+                float scale = Math.min((float) maxDim / w, (float) maxDim / h);
+                w = Math.max(1, Math.round(w * scale));
+                h = Math.max(1, Math.round(h * scale));
+                return Bitmap.createScaledBitmap(raw, w, h, true);
+            }
+            return raw;
         } catch (Exception e) {
             e.printStackTrace();
             return null;
