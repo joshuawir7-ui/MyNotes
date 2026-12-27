@@ -1637,7 +1637,7 @@ export default function BalancePage() {
                                 animate={{ opacity: 1 }}
                                 exit={{ opacity: 0 }}
                                 transition={{ duration: 0.14, ease: "easeOut" }}
-                                className="fixed inset-0 bg-black/45"
+                                className="fixed inset-0 bg-black/45 backdrop-blur-md"
                                 style={{ willChange: "opacity" }}
                                 onClick={() => setIsModalOpen(false)}
                             />

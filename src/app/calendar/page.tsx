@@ -1024,7 +1024,7 @@ export default function CalendarPage() {
             {showAddModal && (
                 <div className="fixed inset-0 z-[9999] flex items-center justify-center px-4 py-6">
                     <div
-                        className={`absolute inset-0 bg-black/50 dark:bg-black/75 ${modalBlur ? "backdrop-blur-md" : ""} animate-in fade-in duration-300`}
+                        className="absolute inset-0 bg-black/45 dark:bg-black/75 backdrop-blur-md animate-in fade-in duration-300"
                         onClick={() => setShowAddModal(false)}
                     />
                     <div className="w-full max-w-md md:max-w-2xl max-h-[86vh] overflow-y-auto relative bg-white dark:bg-zinc-900 rounded-[2.2rem] border border-zinc-200 dark:border-white/10 p-6 sm:p-8 shadow-[0_20px_50px_rgba(0,0,0,0.22)] animate-in zoom-in-95 duration-300">

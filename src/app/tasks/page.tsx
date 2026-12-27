@@ -1424,7 +1424,7 @@ export default function TasksPage() {
                                 animate={{ opacity: 1 }}
                                 exit={{ opacity: 0 }}
                                 onClick={() => setShowGroupCreator(false)}
-                                className={`absolute inset-0 bg-black/60 ${groupCreatorBlur ? "backdrop-blur-md" : ""}`}
+                                className="absolute inset-0 bg-black/50 backdrop-blur-md"
                             />
                             <motion.div
                                 initial={{ opacity: 0, y: 20, scale: 0.9 }}
