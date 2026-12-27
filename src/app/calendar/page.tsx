@@ -905,18 +905,18 @@ export default function CalendarPage() {
 
             {/* Redesigned Modal */}
             {showAddModal && (
-                <div className="fixed inset-0 z-[100] flex items-center justify-center px-4">
+                <div className="fixed inset-0 z-[9999] flex items-center justify-center px-4 py-6">
                     <div
-                        className={`absolute inset-0 bg-white/40 dark:bg-black/80 ${modalBlur ? "backdrop-blur-xl" : ""} animate-in fade-in duration-500`}
+                        className={`absolute inset-0 bg-black/50 dark:bg-black/75 ${modalBlur ? "backdrop-blur-md" : ""} animate-in fade-in duration-300`}
                         onClick={() => setShowAddModal(false)}
                     />
-                    <div className="w-full max-w-md md:max-w-2xl relative glass-panel rounded-[2.5rem] border border-zinc-200 dark:border-white/10 p-10 shadow-[0_20px_50px_rgba(0,0,0,0.15)] animate-in zoom-in-95 duration-300">
-                        <div className="flex flex-col items-center text-center mb-8">
-                            <div className="w-16 h-16 rounded-[2rem] bg-zinc-500/10 flex items-center justify-center mb-4">
-                                <AlertCircle className="w-8 h-8 text-zinc-500 dark:text-zinc-400" />
+                    <div className="w-full max-w-md md:max-w-2xl max-h-[86vh] overflow-y-auto relative bg-white dark:bg-zinc-900 rounded-[2.2rem] border border-zinc-200 dark:border-white/10 p-6 sm:p-8 shadow-[0_20px_50px_rgba(0,0,0,0.22)] animate-in zoom-in-95 duration-300">
+                        <div className="flex flex-col items-center text-center mb-6">
+                            <div className="w-14 h-14 rounded-[1.5rem] bg-zinc-500/10 flex items-center justify-center mb-3">
+                                <AlertCircle className="w-7 h-7 text-zinc-500 dark:text-zinc-400" />
                             </div>
                             <h3 className="text-2xl font-black tracking-tighter">New Event</h3>
-                            <p className="text-xs font-bold text-zinc-500 dark:text-zinc-400 uppercase tracking-[0.2em] mt-2">Selected: {selectedDate}</p>
+                            <p className="text-xs font-bold text-zinc-500 dark:text-zinc-400 uppercase tracking-[0.2em] mt-1.5">Selected: {selectedDate}</p>
                         </div>
 
                         <form onSubmit={handleAddAppointment} className="space-y-6">
