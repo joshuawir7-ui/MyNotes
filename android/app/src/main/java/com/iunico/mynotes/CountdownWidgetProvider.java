@@ -8,7 +8,9 @@ import android.content.Intent;
 import android.content.SharedPreferences;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
+import android.graphics.BitmapShader;
 import android.graphics.Canvas;
+import android.graphics.Color;
 import android.graphics.LinearGradient;
 import android.graphics.Paint;
 import android.graphics.RectF;
@@ -346,12 +348,35 @@ public class CountdownWidgetProvider extends AppWidgetProvider {
         try {
             File file = new File(context.getFilesDir(), "countdown_widget_" + appWidgetId + ".png");
             if (file.exists()) {
-                return BitmapFactory.decodeFile(file.getAbsolutePath());
+                Bitmap raw = BitmapFactory.decodeFile(file.getAbsolutePath());
+                return applyRoundedCornersIfOpaque(raw);
             }
         } catch (Exception e) {
             e.printStackTrace();
         }
         return null;
+    }
+
+    public static Bitmap applyRoundedCornersIfOpaque(Bitmap bmp) {
+        if (bmp == null) return null;
+        int w = bmp.getWidth();
+        int h = bmp.getHeight();
+        if (w < 8 || h < 8) return bmp;
+        int c1 = Color.alpha(bmp.getPixel(2, 2));
+        int c2 = Color.alpha(bmp.getPixel(w - 3, 2));
+        int c3 = Color.alpha(bmp.getPixel(2, h - 3));
+        int c4 = Color.alpha(bmp.getPixel(w - 3, h - 3));
+        // Only round corners when image has a solid/non-transparent background
+        if (c1 < 245 || c2 < 245 || c3 < 245 || c4 < 245) {
+            return bmp;
+        }
+        Bitmap out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+        Canvas canvas = new Canvas(out);
+        Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        paint.setShader(new BitmapShader(bmp, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP));
+        float radius = Math.min(w, h) * 0.14f;
+        canvas.drawRoundRect(new RectF(0, 0, w, h), radius, radius, paint);
+        return out;
     }
 
     public static Bitmap loadEventBitmap(Context context, String imageRef) {
@@ -376,9 +401,9 @@ public class CountdownWidgetProvider extends AppWidgetProvider {
                 float scale = Math.min((float) maxDim / w, (float) maxDim / h);
                 w = Math.max(1, Math.round(w * scale));
                 h = Math.max(1, Math.round(h * scale));
-                return Bitmap.createScaledBitmap(raw, w, h, true);
+                raw = Bitmap.createScaledBitmap(raw, w, h, true);
             }
-            return raw;
+            return applyRoundedCornersIfOpaque(raw);
         } catch (Exception e) {
             e.printStackTrace();
             return null;

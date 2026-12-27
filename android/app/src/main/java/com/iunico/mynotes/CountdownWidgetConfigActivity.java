@@ -462,7 +462,7 @@ public class CountdownWidgetConfigActivity extends Activity {
         Bitmap bmp = null;
         if (hasCustomImage) {
             File f = new File(getFilesDir(), "countdown_widget_" + mAppWidgetId + ".png");
-            if (f.exists()) bmp = BitmapFactory.decodeFile(f.getAbsolutePath());
+            if (f.exists()) bmp = CountdownWidgetProvider.applyRoundedCornersIfOpaque(BitmapFactory.decodeFile(f.getAbsolutePath()));
         }
         if (bmp == null && selectedEvent.image != null && !selectedEvent.image.isEmpty()) {
             bmp = CountdownWidgetProvider.loadEventBitmap(this, selectedEvent.image);

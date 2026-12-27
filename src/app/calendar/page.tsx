@@ -2,7 +2,7 @@
 
 import { useStore } from "@/lib/store"
 import { useState, useMemo, useCallback, useEffect } from "react"
-import { motion, LayoutGroup } from "framer-motion"
+import { motion, LayoutGroup, AnimatePresence } from "framer-motion"
 import { ChevronLeft, ChevronRight, Plus, MapPin, Clock, CheckCircle2, XCircle, Trash2, AlertCircle, UserCheck, UserX, Clock3, Flame, Calendar, ImagePlus, X, Repeat, Check, ArrowLeft } from "lucide-react"
 import { Reveal } from "@/components/ui/reveal"
 import { PageDescription } from "@/components/ui/page-description"
@@ -39,6 +39,9 @@ export default function CalendarPage() {
     const [newApptRecurrence, setNewApptRecurrence] = useState<'none' | 'daily' | 'weekdays' | 'weekly' | 'monthly' | 'yearly'>('none')
     const [showRepeatSheet, setShowRepeatSheet] = useState(false)
     const [showTimePicker, setShowTimePicker] = useState(false)
+    const [showMonthPicker, setShowMonthPicker] = useState(false)
+    const [pickerYear, setPickerYear] = useState(new Date().getFullYear())
+    const [showMonthHintGlow, setShowMonthHintGlow] = useState(false)
 
     const recurrenceOptions: { id: 'none' | 'daily' | 'weekdays' | 'weekly' | 'monthly' | 'yearly'; labelEs: string; labelEn: string; labelZh: string }[] = [
         { id: 'none', labelEs: 'Nunca', labelEn: 'Never', labelZh: '从不' },
@@ -154,6 +157,14 @@ export default function CalendarPage() {
         loadAllTasks()
         setIsMounted(true)
         setSelectedDate(new Date().toISOString().split('T')[0])
+
+        try {
+            const firstEvTs = parseInt(localStorage.getItem('mynotes:cal-first-event-ts') || '0', 10)
+            const hintSeen = localStorage.getItem('mynotes:cal-month-hint-seen') === '1'
+            if (!hintSeen && firstEvTs > 0 && Date.now() - firstEvTs >= 3 * 24 * 60 * 60 * 1000) {
+                setShowMonthHintGlow(true)
+            }
+        } catch { }
 
         // Auto-seed annual default holidays (and backfill their PNG images if missing)
         const currentYear = new Date().getFullYear()
@@ -448,6 +459,11 @@ export default function CalendarPage() {
             widgetColor: newApptWidgetColor,
             recurrence: newApptRecurrence
         })
+        try {
+            if (!localStorage.getItem('mynotes:cal-first-event-ts')) {
+                localStorage.setItem('mynotes:cal-first-event-ts', String(Date.now()))
+            }
+        } catch { }
         setNewApptTitle("")
         setNewApptNotes("")
         setNewApptTime("12:00")
@@ -474,12 +490,27 @@ export default function CalendarPage() {
             const dateObj = new Date(currentDate.getFullYear(), currentDate.getMonth(), d);
             const dayOfWeek = dateObj.getDay(); // 0 = Sun, ..., 6 = Sat
 
+            const prevDateStr = `${currentDate.getFullYear()}-${String(currentDate.getMonth() + 1).padStart(2, '0')}-${String(d - 1).padStart(2, '0')}`
+            const nextDateStr = `${currentDate.getFullYear()}-${String(currentDate.getMonth() + 1).padStart(2, '0')}-${String(d + 1).padStart(2, '0')}`
+            const leftFree = dayOfWeek > 0 && d > 1 && getCalendarItemsForDate(prevDateStr).length === 0
+            const rightFree = dayOfWeek < 6 && d < daysInMonth && getCalendarItemsForDate(nextDateStr).length === 0
+
+            const chipExpandClass =
+                leftFree && rightFree
+                    ? 'w-max min-w-full max-w-[215%] self-center z-20'
+                    : leftFree && !rightFree
+                        ? 'w-max min-w-full max-w-[185%] self-end z-20'
+                        : !leftFree && rightFree
+                            ? 'w-max min-w-full max-w-[185%] self-start z-20'
+                            : 'w-full max-w-full'
+            const isSurrounded = !leftFree && !rightFree
+
             days.push(
                 <div
                     key={d}
                     data-calendar-date={dateString}
                     onClick={() => setSelectedDate(dateString)}
-                    className={`min-h-[90px] md:min-h-[100px] p-1 md:p-2 border-b border-r border-white/5 relative group cursor-pointer transition-all hover:bg-white/[0.03] flex flex-col items-center overflow-hidden md:overflow-visible
+                    className={`min-h-[90px] md:min-h-[100px] p-1 md:p-2 border-b border-r border-white/5 relative group cursor-pointer transition-all hover:bg-white/[0.03] flex flex-col items-center ${dayItems.length > 0 ? 'overflow-visible z-10 hover:z-30' : 'overflow-hidden md:overflow-visible'}
                 ${isSelected ? 'bg-primary/[0.07] ring-1 ring-inset ring-primary/20' : ''}
                 ${isToday ? 'bg-white/[0.02]' : ''}
             `}
@@ -528,15 +559,15 @@ export default function CalendarPage() {
                         </div>
                     )}
 
-                    <div className="relative z-10 flex flex-col items-center space-y-1 w-full box-border overflow-hidden md:overflow-visible">
+                    <div className="relative z-20 flex flex-col items-center space-y-1 w-full box-border overflow-visible">
                         {dayItems.slice(0, 3).map(item => {
                             if (item.type === 'note') {
                                 return (
                                     <div
                                         key={item.id}
-                                        className="text-[8px] md:text-[9px] font-bold px-1 md:px-2 py-0.5 md:py-1 rounded-md md:rounded border break-all md:break-words [overflow-wrap:anywhere] leading-tight text-center shrink-0 w-full md:w-fit max-w-full bg-[#6b7280]/20 text-[#9ca3af] border-[#6b7280]/30 shadow-sm overflow-hidden box-border"
+                                        className={`text-[8px] md:text-[9px] font-bold px-1.5 md:px-2 py-0.5 md:py-1 rounded-md md:rounded border whitespace-normal break-words leading-tight text-center shrink-0 bg-[#6b7280]/20 text-[#9ca3af] border-[#6b7280]/30 shadow-sm box-border ${chipExpandClass}`}
                                     >
-                                        {item.title}
+                                        <span className={isSurrounded ? 'line-clamp-2' : ''}>{item.title}</span>
                                     </div>
                                 )
                             } else if (item.type === 'appointment') {
@@ -546,18 +577,18 @@ export default function CalendarPage() {
                                     <div
                                         key={item.id}
                                         data-event-id={item.id}
-                                        className={`text-[8px] md:text-[9px] font-bold px-1 md:px-2 py-0.5 md:py-1 rounded-md md:rounded border break-all md:break-words [overflow-wrap:anywhere] leading-tight flex items-center justify-center gap-0.5 md:gap-1 shrink-0 w-full md:w-fit max-w-full text-center shadow-sm overflow-hidden box-border
+                                        className={`text-[8px] md:text-[9px] font-bold px-1.5 md:px-2 py-0.5 md:py-1 rounded-md md:rounded border whitespace-normal break-words leading-tight flex items-center justify-center gap-0.5 md:gap-1 shrink-0 text-center shadow-sm box-border ${chipExpandClass}
                                         ${item.status === 'completed' || item.status === 'attendance' ? 'bg-green-500/20 text-green-300 border-green-500/30' :
                                                 item.status === 'failed' || item.status === 'absence' ? 'bg-red-500/20 text-red-300 border-red-500/30' :
                                                     item.status === 'tardiness' ? 'bg-yellow-500/20 text-yellow-300 border-yellow-500/30' :
                                                         `${config.bg} ${config.text} ${config.border}`}
-                                        ${isAiEvent ? 'ring-2 ring-indigo-500 shadow-lg z-20' : ''}
+                                        ${isAiEvent ? 'ring-2 ring-indigo-500 shadow-lg z-30' : ''}
                                      `}
                                     >
                                         {(item.status === 'completed' || item.status === 'attendance') && <CheckCircle2 className="w-2 h-2 md:w-2.5 md:h-2.5 shrink-0" />}
                                         {(item.status === 'failed' || item.status === 'absence') && <XCircle className="w-2 h-2 md:w-2.5 md:h-2.5 shrink-0" />}
                                         {item.status === 'tardiness' && <Clock3 className="w-2 h-2 md:w-2.5 md:h-2.5 shrink-0" />}
-                                        <span className="break-all md:break-words [overflow-wrap:anywhere] leading-tight">{item.title}</span>
+                                        <span className={`leading-tight whitespace-normal break-words ${isSurrounded ? 'line-clamp-2' : ''}`}>{item.title}</span>
                                     </div>
                                 )
                             } else {
@@ -566,7 +597,7 @@ export default function CalendarPage() {
                                 return (
                                     <div
                                         key={item.id}
-                                        className={`text-[8px] md:text-[9px] font-bold px-1 md:px-2 py-0.5 md:py-1 rounded-md md:rounded border break-all md:break-words [overflow-wrap:anywhere] leading-tight flex items-center justify-center gap-0.5 md:gap-1 shrink-0 w-full md:w-fit max-w-full text-center shadow-sm overflow-hidden box-border
+                                        className={`text-[8px] md:text-[9px] font-bold px-1.5 md:px-2 py-0.5 md:py-1 rounded-md md:rounded border whitespace-normal break-words leading-tight flex items-center justify-center gap-0.5 md:gap-1 shrink-0 text-center shadow-sm box-border ${chipExpandClass}
                                         ${isComp
                                                 ? 'bg-green-500/20 text-green-300 border-green-500/30 line-through opacity-70'
                                                 : isHabit
@@ -576,7 +607,7 @@ export default function CalendarPage() {
                                     >
                                         {isComp && <CheckCircle2 className="w-2 h-2 md:w-2.5 md:h-2.5 shrink-0 text-green-400" />}
                                         {!isComp && isHabit && <Flame className="w-2 h-2 md:w-2.5 md:h-2.5 shrink-0 text-orange-400 fill-orange-400" />}
-                                        <span className="break-all md:break-words [overflow-wrap:anywhere] leading-tight">{item.title}</span>
+                                        <span className={`leading-tight whitespace-normal break-words ${isSurrounded ? 'line-clamp-2' : ''}`}>{item.title}</span>
                                     </div>
                                 )
                             }
@@ -617,10 +648,86 @@ export default function CalendarPage() {
                                 <PageDescription animate={false} size="lg" dancing="all">{t.description}</PageDescription>
                             </div>
                         </div>
-                        <div className="flex items-center gap-4 bg-white/10 dark:bg-zinc-900/90 md:backdrop-blur-md rounded-2xl p-1.5 border border-white/10 shadow-lg">
-                            <button onClick={prevMonth} className="p-2.5 hover:bg-white/10 rounded-xl transition-all hover:scale-105 active:scale-95"><ChevronLeft className="w-5 h-5" /></button>
-                            <span className="w-40 text-center font-bold text-sm tracking-tight">{monthNames[currentDate.getMonth()]} {currentDate.getFullYear()}</span>
-                            <button onClick={nextMonth} className="p-2.5 hover:bg-white/10 rounded-xl transition-all hover:scale-105 active:scale-95"><ChevronRight className="w-5 h-5" /></button>
+                        <div className="relative flex items-center gap-4 bg-white/10 dark:bg-zinc-900/90 md:backdrop-blur-md rounded-2xl p-1.5 border border-white/10 shadow-lg">
+                            <button onClick={prevMonth} className="p-2.5 hover:bg-white/10 rounded-xl transition-all hover:scale-105 active:scale-95 cursor-pointer"><ChevronLeft className="w-5 h-5" /></button>
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    setPickerYear(currentDate.getFullYear())
+                                    setShowMonthPicker((v) => !v)
+                                    if (showMonthHintGlow) {
+                                        setShowMonthHintGlow(false)
+                                        try { localStorage.setItem('mynotes:cal-month-hint-seen', '1') } catch { }
+                                    }
+                                }}
+                                className={`w-40 py-2 rounded-xl text-center font-bold text-sm tracking-tight transition-all cursor-pointer hover:bg-black/5 dark:hover:bg-white/10 ${
+                                    showMonthHintGlow
+                                        ? 'animate-pulse ring-2 ring-primary/60 bg-primary/10 shadow-[0_0_18px_rgba(var(--primary-rgb),0.45)]'
+                                        : ''
+                                }`}
+                            >
+                                {monthNames[currentDate.getMonth()]} {currentDate.getFullYear()}
+                            </button>
+                            <button onClick={nextMonth} className="p-2.5 hover:bg-white/10 rounded-xl transition-all hover:scale-105 active:scale-95 cursor-pointer"><ChevronRight className="w-5 h-5" /></button>
+
+                            {/* Bubble Month & Year Quick Picker */}
+                            <AnimatePresence>
+                                {showMonthPicker && (
+                                    <>
+                                        <div className="fixed inset-0 z-40" onClick={() => setShowMonthPicker(false)} />
+                                        <motion.div
+                                            initial={{ opacity: 0, scale: 0.78, y: -12 }}
+                                            animate={{ opacity: 1, scale: 1, y: 0 }}
+                                            exit={{ opacity: 0, scale: 0.85, y: -8 }}
+                                            transition={{ type: "spring", stiffness: 360, damping: 24 }}
+                                            style={{ transformOrigin: "top center" }}
+                                            className="absolute top-full left-1/2 -translate-x-1/2 mt-3 z-50 w-72 sm:w-80 rounded-[1.8rem] bg-white dark:bg-zinc-900 border border-black/10 dark:border-white/10 shadow-[0_20px_50px_rgba(0,0,0,0.22)] p-4"
+                                        >
+                                            {/* Year switcher */}
+                                            <div className="flex items-center justify-between mb-3 px-2">
+                                                <button
+                                                    type="button"
+                                                    onClick={() => setPickerYear((y) => y - 1)}
+                                                    className="p-2 rounded-xl hover:bg-black/5 dark:hover:bg-white/10 transition-colors cursor-pointer"
+                                                >
+                                                    <ChevronLeft className="w-4 h-4" />
+                                                </button>
+                                                <span className="text-base font-black tracking-tight">{pickerYear}</span>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => setPickerYear((y) => y + 1)}
+                                                    className="p-2 rounded-xl hover:bg-black/5 dark:hover:bg-white/10 transition-colors cursor-pointer"
+                                                >
+                                                    <ChevronRight className="w-4 h-4" />
+                                                </button>
+                                            </div>
+                                            {/* 12 Months grid */}
+                                            <div className="grid grid-cols-3 gap-1.5">
+                                                {monthNames.map((mName, idx) => {
+                                                    const isCurrent = currentDate.getFullYear() === pickerYear && currentDate.getMonth() === idx
+                                                    return (
+                                                        <button
+                                                            key={mName}
+                                                            type="button"
+                                                            onClick={() => {
+                                                                setCurrentDate(new Date(pickerYear, idx, 1))
+                                                                setShowMonthPicker(false)
+                                                            }}
+                                                            className={`py-2 px-1 rounded-xl text-xs font-bold transition-all cursor-pointer truncate ${
+                                                                isCurrent
+                                                                    ? 'bg-zinc-900 text-white dark:bg-white dark:text-zinc-900 shadow-sm'
+                                                                    : 'hover:bg-black/5 dark:hover:bg-white/10 text-foreground'
+                                                            }`}
+                                                        >
+                                                            {mName}
+                                                        </button>
+                                                    )
+                                                })}
+                                            </div>
+                                        </motion.div>
+                                    </>
+                                )}
+                            </AnimatePresence>
                         </div>
                     </header>
                 </Reveal>
