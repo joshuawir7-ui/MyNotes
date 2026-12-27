@@ -15,6 +15,7 @@ import android.graphics.RectF;
 import android.graphics.Shader;
 import android.os.Bundle;
 import android.util.Base64;
+import android.util.TypedValue;
 import android.widget.RemoteViews;
 
 import org.json.JSONArray;
@@ -238,6 +239,7 @@ public class CountdownWidgetProvider extends AppWidgetProvider {
             views = new RemoteViews(context.getPackageName(), R.layout.widget_countdown_narrow);
             views.setTextViewText(R.id.countdown_prefix, prefix);
             views.setTextViewText(R.id.countdown_big_number, bigNumber);
+            views.setTextViewTextSize(R.id.countdown_big_number, TypedValue.COMPLEX_UNIT_SP, (daysDiff == 1) ? 21f : (daysDiff == 0 ? 32f : 48f));
             views.setTextViewText(R.id.countdown_para_label, paraLabel);
         } else if (eventBitmap != null) {
             views = new RemoteViews(context.getPackageName(), R.layout.widget_countdown_image);
@@ -249,6 +251,7 @@ public class CountdownWidgetProvider extends AppWidgetProvider {
             views = new RemoteViews(context.getPackageName(), R.layout.widget_countdown_no_image);
             views.setTextViewText(R.id.countdown_prefix, prefix);
             views.setTextViewText(R.id.countdown_big_number, bigNumber);
+            views.setTextViewTextSize(R.id.countdown_big_number, TypedValue.COMPLEX_UNIT_SP, (daysDiff == 1) ? 19f : (daysDiff == 0 ? 28f : 40f));
             views.setTextViewText(R.id.countdown_para_label, paraLabel);
             views.setTextViewText(R.id.countdown_title, title);
             String desc = (notes != null && !notes.trim().isEmpty())

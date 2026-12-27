@@ -251,6 +251,16 @@
             </intent-filter>
         </activity>
 
+        <!-- Nearest Upcoming Event Countdown Widget -->
+        <receiver android:name=".NearestEventWidgetProvider" android:label="@string/widget_nearest_event_label" android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/nearest_event_widget_info" />
+        </receiver>
+
     </application>
 
     <queries>

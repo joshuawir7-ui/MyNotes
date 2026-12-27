@@ -11,6 +11,7 @@ import android.graphics.Color;
 import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
 import android.os.Bundle;
+import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.AdapterView;
@@ -479,6 +480,7 @@ public class CountdownWidgetConfigActivity extends Activity {
             previewNoImage.setVisibility(View.VISIBLE);
             previewNoImgPrefix.setText(prefix);
             previewNoImgNumber.setText(bigNumber);
+            previewNoImgNumber.setTextSize(TypedValue.COMPLEX_UNIT_SP, (daysDiff == 1) ? 18f : (daysDiff <= 0 ? 26f : 34f));
             previewNoImgPara.setText(paraLabel);
             previewNoImgTitle.setText(selectedEvent.title);
             String desc = (selectedEvent.notes != null && !selectedEvent.notes.trim().isEmpty())
