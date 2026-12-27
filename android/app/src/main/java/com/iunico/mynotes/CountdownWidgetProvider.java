@@ -118,6 +118,7 @@ public class CountdownWidgetProvider extends AppWidgetProvider {
 
         SharedPreferences dataPrefs = context.getSharedPreferences("WidgetData", Context.MODE_PRIVATE);
         String apptsJson = dataPrefs.getString("appointments", "[]");
+        String lang = dataPrefs.getString("language", "es");
 
         String title = "Evento";
         String dateStr = "";
@@ -183,7 +184,12 @@ public class CountdownWidgetProvider extends AppWidgetProvider {
                 long diffMs = targetCal.getTimeInMillis() - todayCal.getTimeInMillis();
                 daysDiff = TimeUnit.MILLISECONDS.toDays(diffMs);
 
-                SimpleDateFormat esFmt = new SimpleDateFormat("d 'de' MMMM 'de' yyyy", new Locale("es", "ES"));
+                Locale dateLoc = "zh".equals(lang) ? Locale.SIMPLIFIED_CHINESE : ("en".equals(lang) ? Locale.US : new Locale("es", "ES"));
+                SimpleDateFormat esFmt = "es".equals(lang)
+                        ? new SimpleDateFormat("d 'de' MMMM 'de' yyyy", dateLoc)
+                        : ("zh".equals(lang)
+                            ? new SimpleDateFormat("yyyy年M月d日", dateLoc)
+                            : new SimpleDateFormat("MMMM d, yyyy", dateLoc));
                 formattedDate = esFmt.format(target);
             } catch (Exception e) {
                 e.printStackTrace();
@@ -195,39 +201,81 @@ public class CountdownWidgetProvider extends AppWidgetProvider {
         String paraLabel;
         String fullCountdown;
 
-        if (daysDiff == 0) {
-            prefix = "¡Es";
-            bigNumber = "HOY";
-            paraLabel = title;
-            fullCountdown = "¡Es hoy!";
-        } else if (daysDiff == 1) {
-            prefix = "¡Es";
-            bigNumber = "Mañana";
-            paraLabel = title;
-            fullCountdown = "Mañana";
-        } else if (daysDiff < 0) {
-            long absDays = Math.abs(daysDiff);
-            prefix = "Hace";
-            bigNumber = String.valueOf(absDays);
-            paraLabel = (absDays == 1 ? "día" : "días") + "\n" + title;
-            fullCountdown = absDays == 1 ? "Fue ayer" : "Hace " + absDays + " días";
-        } else if (daysDiff < 60) {
-            prefix = "Faltan";
-            bigNumber = String.valueOf(daysDiff);
-            paraLabel = "Días para\n" + title;
-            fullCountdown = "Faltan " + daysDiff + " Días";
-        } else if (daysDiff < 365) {
-            long months = Math.max(2, Math.round(daysDiff / 30.0));
-            prefix = "Faltan";
-            bigNumber = String.valueOf(months);
-            paraLabel = "Meses para\n" + title;
-            fullCountdown = "Faltan " + months + " Meses";
+        if ("en".equals(lang)) {
+            if (daysDiff == 0) {
+                prefix = "It's"; bigNumber = "TODAY"; paraLabel = title; fullCountdown = "Today!";
+            } else if (daysDiff == 1) {
+                prefix = "It's"; bigNumber = "Tomorrow"; paraLabel = title; fullCountdown = "Tomorrow";
+            } else if (daysDiff < 0) {
+                long absDays = Math.abs(daysDiff);
+                prefix = "Passed"; bigNumber = String.valueOf(absDays);
+                paraLabel = (absDays == 1 ? "day ago\n" : "days ago\n") + title;
+                fullCountdown = absDays == 1 ? "Yesterday" : absDays + " days ago";
+            } else if (daysDiff < 60) {
+                prefix = "In"; bigNumber = String.valueOf(daysDiff);
+                paraLabel = "Days until\n" + title;
+                fullCountdown = daysDiff + " Days Left";
+            } else if (daysDiff < 365) {
+                long months = Math.max(2, Math.round(daysDiff / 30.0));
+                prefix = "In"; bigNumber = String.valueOf(months);
+                paraLabel = "Months until\n" + title;
+                fullCountdown = months + " Months Left";
+            } else {
+                long years = Math.max(1, Math.round(daysDiff / 365.0));
+                prefix = "In"; bigNumber = String.valueOf(years);
+                paraLabel = (years == 1 ? "Year until\n" : "Years until\n") + title;
+                fullCountdown = years + (years == 1 ? " Year Left" : " Years Left");
+            }
+        } else if ("zh".equals(lang)) {
+            if (daysDiff == 0) {
+                prefix = "就是"; bigNumber = "今天"; paraLabel = title; fullCountdown = "就是今天!";
+            } else if (daysDiff == 1) {
+                prefix = "就在"; bigNumber = "明天"; paraLabel = title; fullCountdown = "明天";
+            } else if (daysDiff < 0) {
+                long absDays = Math.abs(daysDiff);
+                prefix = "已过"; bigNumber = String.valueOf(absDays);
+                paraLabel = "天 · " + title;
+                fullCountdown = absDays + " 天前";
+            } else if (daysDiff < 60) {
+                prefix = "还剩"; bigNumber = String.valueOf(daysDiff);
+                paraLabel = "天 · " + title;
+                fullCountdown = "还剩 " + daysDiff + " 天";
+            } else if (daysDiff < 365) {
+                long months = Math.max(2, Math.round(daysDiff / 30.0));
+                prefix = "还剩"; bigNumber = String.valueOf(months);
+                paraLabel = "个月 · " + title;
+                fullCountdown = "还剩 " + months + " 个月";
+            } else {
+                long years = Math.max(1, Math.round(daysDiff / 365.0));
+                prefix = "还剩"; bigNumber = String.valueOf(years);
+                paraLabel = "年 · " + title;
+                fullCountdown = "还剩 " + years + " 年";
+            }
         } else {
-            long years = Math.max(1, Math.round(daysDiff / 365.0));
-            prefix = years == 1 ? "Falta" : "Faltan";
-            bigNumber = String.valueOf(years);
-            paraLabel = (years == 1 ? "Año para\n" : "Años para\n") + title;
-            fullCountdown = prefix + " " + years + (years == 1 ? " Año" : " Años");
+            if (daysDiff == 0) {
+                prefix = "¡Es"; bigNumber = "HOY"; paraLabel = title; fullCountdown = "¡Es hoy!";
+            } else if (daysDiff == 1) {
+                prefix = "¡Es"; bigNumber = "Mañana"; paraLabel = title; fullCountdown = "Mañana";
+            } else if (daysDiff < 0) {
+                long absDays = Math.abs(daysDiff);
+                prefix = "Hace"; bigNumber = String.valueOf(absDays);
+                paraLabel = (absDays == 1 ? "día" : "días") + "\n" + title;
+                fullCountdown = absDays == 1 ? "Fue ayer" : "Hace " + absDays + " días";
+            } else if (daysDiff < 60) {
+                prefix = "Faltan"; bigNumber = String.valueOf(daysDiff);
+                paraLabel = "Días para\n" + title;
+                fullCountdown = "Faltan " + daysDiff + " Días";
+            } else if (daysDiff < 365) {
+                long months = Math.max(2, Math.round(daysDiff / 30.0));
+                prefix = "Faltan"; bigNumber = String.valueOf(months);
+                paraLabel = "Meses para\n" + title;
+                fullCountdown = "Faltan " + months + " Meses";
+            } else {
+                long years = Math.max(1, Math.round(daysDiff / 365.0));
+                prefix = years == 1 ? "Falta" : "Faltan"; bigNumber = String.valueOf(years);
+                paraLabel = (years == 1 ? "Año para\n" : "Años para\n") + title;
+                fullCountdown = prefix + " " + years + (years == 1 ? " Año" : " Años");
+            }
         }
 
         Bundle options = appWidgetManager.getAppWidgetOptions(appWidgetId);

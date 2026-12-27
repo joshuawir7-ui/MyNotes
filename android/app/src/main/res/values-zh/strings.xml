@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="widget_countdown_label">事件倒计时</string>
+    <string name="widget_nearest_event_label">倒计时（最近事件）</string>
+</resources>

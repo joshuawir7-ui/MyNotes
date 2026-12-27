@@ -82,6 +82,7 @@ public class NearestEventWidgetProvider extends AppWidgetProvider {
     public static void updateAppWidget(Context context, AppWidgetManager appWidgetManager, int appWidgetId) {
         SharedPreferences dataPrefs = context.getSharedPreferences("WidgetData", Context.MODE_PRIVATE);
         String apptsJson = dataPrefs.getString("appointments", "[]");
+        String lang = dataPrefs.getString("language", "es");
 
         Calendar todayCal = Calendar.getInstance();
         todayCal.set(Calendar.HOUR_OF_DAY, 0);
@@ -143,9 +144,9 @@ public class NearestEventWidgetProvider extends AppWidgetProvider {
             views.setTextViewText(R.id.countdown_prefix, "");
             views.setTextViewText(R.id.countdown_big_number, "--");
             views.setTextViewTextSize(R.id.countdown_big_number, TypedValue.COMPLEX_UNIT_SP, 34f);
-            views.setTextViewText(R.id.countdown_para_label, "Calendario");
-            views.setTextViewText(R.id.countdown_title, "Sin eventos próximos");
-            views.setTextViewText(R.id.countdown_description, "Agrega un evento en MyNotes para verlo aquí.");
+            views.setTextViewText(R.id.countdown_para_label, "en".equals(lang) ? "Calendar" : ("zh".equals(lang) ? "日历" : "Calendario"));
+            views.setTextViewText(R.id.countdown_title, "en".equals(lang) ? "No upcoming events" : ("zh".equals(lang) ? "暂无即将到来的事件" : "Sin eventos próximos"));
+            views.setTextViewText(R.id.countdown_description, "en".equals(lang) ? "Add an event in MyNotes to see it here." : ("zh".equals(lang) ? "在 MyNotes 中添加事件即可在此显示。" : "Agrega un evento en MyNotes para verlo aquí."));
             attachTapIntent(context, appWidgetId, views, R.id.countdown_widget_root);
             appWidgetManager.updateAppWidget(appWidgetId, views);
             return;
@@ -158,7 +159,12 @@ public class NearestEventWidgetProvider extends AppWidgetProvider {
             Date target = fmt.parse(minDate);
             if (target != null) {
                 daysDiff = TimeUnit.MILLISECONDS.toDays(target.getTime() - todayMs);
-                SimpleDateFormat esFmt = new SimpleDateFormat("d 'de' MMMM 'de' yyyy", new Locale("es", "ES"));
+                Locale dateLoc = "zh".equals(lang) ? Locale.SIMPLIFIED_CHINESE : ("en".equals(lang) ? Locale.US : new Locale("es", "ES"));
+                SimpleDateFormat esFmt = "es".equals(lang)
+                        ? new SimpleDateFormat("d 'de' MMMM 'de' yyyy", dateLoc)
+                        : ("zh".equals(lang)
+                            ? new SimpleDateFormat("yyyy年M月d日", dateLoc)
+                            : new SimpleDateFormat("MMMM d, yyyy", dateLoc));
                 formattedDate = esFmt.format(target);
             }
         } catch (Exception ignored) { }
@@ -166,28 +172,48 @@ public class NearestEventWidgetProvider extends AppWidgetProvider {
         String prefix;
         String bigNumber;
         String fullCountdown;
-        if (daysDiff <= 0) {
-            prefix = "¡Es";
-            bigNumber = "HOY";
-            fullCountdown = "¡Es hoy!";
-        } else if (daysDiff == 1) {
-            prefix = "¡Es";
-            bigNumber = "Mañana";
-            fullCountdown = "Mañana";
-        } else if (daysDiff < 60) {
-            prefix = "Faltan";
-            bigNumber = String.valueOf(daysDiff);
-            fullCountdown = "Faltan " + daysDiff + " Días";
-        } else if (daysDiff < 365) {
-            long months = Math.max(2, Math.round(daysDiff / 30.0));
-            prefix = "Faltan";
-            bigNumber = String.valueOf(months);
-            fullCountdown = "Faltan " + months + " Meses";
+        if ("en".equals(lang)) {
+            if (daysDiff <= 0) {
+                prefix = "It's"; bigNumber = "TODAY"; fullCountdown = "Today!";
+            } else if (daysDiff == 1) {
+                prefix = "It's"; bigNumber = "Tomorrow"; fullCountdown = "Tomorrow";
+            } else if (daysDiff < 60) {
+                prefix = "In"; bigNumber = String.valueOf(daysDiff); fullCountdown = daysDiff + " Days Left";
+            } else if (daysDiff < 365) {
+                long months = Math.max(2, Math.round(daysDiff / 30.0));
+                prefix = "In"; bigNumber = String.valueOf(months); fullCountdown = months + " Months Left";
+            } else {
+                long years = Math.max(1, Math.round(daysDiff / 365.0));
+                prefix = "In"; bigNumber = String.valueOf(years); fullCountdown = years + (years == 1 ? " Year Left" : " Years Left");
+            }
+        } else if ("zh".equals(lang)) {
+            if (daysDiff <= 0) {
+                prefix = "就是"; bigNumber = "今天"; fullCountdown = "就是今天!";
+            } else if (daysDiff == 1) {
+                prefix = "就在"; bigNumber = "明天"; fullCountdown = "明天";
+            } else if (daysDiff < 60) {
+                prefix = "还剩"; bigNumber = String.valueOf(daysDiff); fullCountdown = "还剩 " + daysDiff + " 天";
+            } else if (daysDiff < 365) {
+                long months = Math.max(2, Math.round(daysDiff / 30.0));
+                prefix = "还剩"; bigNumber = String.valueOf(months); fullCountdown = "还剩 " + months + " 个月";
+            } else {
+                long years = Math.max(1, Math.round(daysDiff / 365.0));
+                prefix = "还剩"; bigNumber = String.valueOf(years); fullCountdown = "还剩 " + years + " 年";
+            }
         } else {
-            long years = Math.max(1, Math.round(daysDiff / 365.0));
-            prefix = years == 1 ? "Falta" : "Faltan";
-            bigNumber = String.valueOf(years);
-            fullCountdown = prefix + " " + years + (years == 1 ? " Año" : " Años");
+            if (daysDiff <= 0) {
+                prefix = "¡Es"; bigNumber = "HOY"; fullCountdown = "¡Es hoy!";
+            } else if (daysDiff == 1) {
+                prefix = "¡Es"; bigNumber = "Mañana"; fullCountdown = "Mañana";
+            } else if (daysDiff < 60) {
+                prefix = "Faltan"; bigNumber = String.valueOf(daysDiff); fullCountdown = "Faltan " + daysDiff + " Días";
+            } else if (daysDiff < 365) {
+                long months = Math.max(2, Math.round(daysDiff / 30.0));
+                prefix = "Faltan"; bigNumber = String.valueOf(months); fullCountdown = "Faltan " + months + " Meses";
+            } else {
+                long years = Math.max(1, Math.round(daysDiff / 365.0));
+                prefix = years == 1 ? "Falta" : "Faltan"; bigNumber = String.valueOf(years); fullCountdown = prefix + " " + years + (years == 1 ? " Año" : " Años");
+            }
         }
 
         Bundle options = appWidgetManager.getAppWidgetOptions(appWidgetId);
@@ -255,7 +281,10 @@ public class NearestEventWidgetProvider extends AppWidgetProvider {
         views.setTextViewText(R.id.nearest_multi_prefix, prefix);
         views.setTextViewText(R.id.nearest_multi_number, bigNumber);
         views.setTextViewTextSize(R.id.nearest_multi_number, TypedValue.COMPLEX_UNIT_SP, (daysDiff == 1) ? 18f : (daysDiff == 0 ? 26f : 38f));
-        views.setTextViewText(R.id.nearest_multi_sub, nearestList.size() + " Eventos sucederán");
+        views.setTextViewText(R.id.nearest_multi_sub,
+                "en".equals(lang) ? (nearestList.size() + " Events")
+                        : ("zh".equals(lang) ? (nearestList.size() + " 个事件")
+                        : (nearestList.size() + " Eventos sucederán")));
 
         views.setTextViewText(R.id.nearest_multi_item1, formatShortLine(nearestList.get(0)));
         views.setTextViewText(R.id.nearest_multi_item2, formatShortLine(nearestList.get(1)));

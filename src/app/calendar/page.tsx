@@ -38,18 +38,20 @@ export default function CalendarPage() {
     const [newApptWidgetColor, setNewApptWidgetColor] = useState<'pink' | 'red' | 'yellow' | 'green' | 'purple' | 'blue' | 'turquoise' | 'orange'>('pink')
     const [newApptRecurrence, setNewApptRecurrence] = useState<'none' | 'daily' | 'weekdays' | 'weekly' | 'monthly' | 'yearly'>('none')
     const [showRepeatSheet, setShowRepeatSheet] = useState(false)
+    const [showTimePicker, setShowTimePicker] = useState(false)
 
-    const recurrenceOptions: { id: 'none' | 'daily' | 'weekdays' | 'weekly' | 'monthly' | 'yearly'; labelEs: string; labelEn: string }[] = [
-        { id: 'none', labelEs: 'Nunca', labelEn: 'Never' },
-        { id: 'daily', labelEs: 'Diariamente', labelEn: 'Daily' },
-        { id: 'weekdays', labelEs: 'Lunes a viernes', labelEn: 'Weekdays' },
-        { id: 'weekly', labelEs: 'Semanalmente', labelEn: 'Weekly' },
-        { id: 'monthly', labelEs: 'Mensualmente', labelEn: 'Monthly' },
-        { id: 'yearly', labelEs: 'Anualmente', labelEn: 'Yearly' },
+    const recurrenceOptions: { id: 'none' | 'daily' | 'weekdays' | 'weekly' | 'monthly' | 'yearly'; labelEs: string; labelEn: string; labelZh: string }[] = [
+        { id: 'none', labelEs: 'Nunca', labelEn: 'Never', labelZh: '从不' },
+        { id: 'daily', labelEs: 'Diariamente', labelEn: 'Daily', labelZh: '每天' },
+        { id: 'weekdays', labelEs: 'Lunes a viernes', labelEn: 'Weekdays', labelZh: '周一至周五' },
+        { id: 'weekly', labelEs: 'Semanalmente', labelEn: 'Weekly', labelZh: '每周' },
+        { id: 'monthly', labelEs: 'Mensualmente', labelEn: 'Monthly', labelZh: '每月' },
+        { id: 'yearly', labelEs: 'Anualmente', labelEn: 'Yearly', labelZh: '每年' },
     ]
 
     const getRecurrenceLabel = (rec: string) => {
         const found = recurrenceOptions.find(o => o.id === rec) || recurrenceOptions[0]
+        if (language === 'zh') return found.labelZh
         return language === 'es' ? found.labelEs : found.labelEn
     }
 
@@ -214,11 +216,16 @@ export default function CalendarPage() {
     const eventColors = [
         { name: 'Purple', value: '#7f0df2', bg: 'bg-[#7f0df2]/20', text: 'text-[#7f0df2]', border: 'border-[#7f0df2]/30' },
         { name: 'Pink', value: '#ec4899', bg: 'bg-[#ec4899]/20', text: 'text-[#ec4899]', border: 'border-[#ec4899]/30' },
-        { name: 'Green', value: '#22c55e', bg: 'bg-[#22c55e]/20', text: 'text-[#22c55e]', border: 'border-[#22c55e]/30' },
+        { name: 'Rose', value: '#f43f5e', bg: 'bg-[#f43f5e]/20', text: 'text-[#f43f5e]', border: 'border-[#f43f5e]/30' },
         { name: 'Red', value: '#ef4444', bg: 'bg-[#ef4444]/20', text: 'text-[#ef4444]', border: 'border-[#ef4444]/30' },
-        { name: 'Yellow', value: '#eab308', bg: 'bg-[#eab308]/20', text: 'text-[#eab308]', border: 'border-[#eab308]/30' },
         { name: 'Orange', value: '#f97316', bg: 'bg-[#f97316]/20', text: 'text-[#f97316]', border: 'border-[#f97316]/30' },
+        { name: 'Yellow', value: '#eab308', bg: 'bg-[#eab308]/20', text: 'text-[#eab308]', border: 'border-[#eab308]/30' },
+        { name: 'Green', value: '#22c55e', bg: 'bg-[#22c55e]/20', text: 'text-[#22c55e]', border: 'border-[#22c55e]/30' },
+        { name: 'Emerald', value: '#10b981', bg: 'bg-[#10b981]/20', text: 'text-[#10b981]', border: 'border-[#10b981]/30' },
+        { name: 'Teal', value: '#14b8a6', bg: 'bg-[#14b8a6]/20', text: 'text-[#14b8a6]', border: 'border-[#14b8a6]/30' },
+        { name: 'Cyan', value: '#06b6d4', bg: 'bg-[#06b6d4]/20', text: 'text-[#06b6d4]', border: 'border-[#06b6d4]/30' },
         { name: 'Blue', value: '#3b82f6', bg: 'bg-[#3b82f6]/20', text: 'text-[#3b82f6]', border: 'border-[#3b82f6]/30' },
+        { name: 'Indigo', value: '#6366f1', bg: 'bg-[#6366f1]/20', text: 'text-[#6366f1]', border: 'border-[#6366f1]/30' },
     ]
 
     const daysInMonth = new Date(currentDate.getFullYear(), currentDate.getMonth() + 1, 0).getDate()
@@ -967,25 +974,20 @@ export default function CalendarPage() {
                                         </div>
                                     </div>
 
-                                    {/* Event Time Picker */}
+                                    {/* Event Time Picker (MyNotes styled) */}
                                     <div className="space-y-2 pt-2">
                                         <label className="text-[10px] font-black text-muted-foreground/60 uppercase tracking-widest ml-4 flex items-center gap-1.5">
                                             <Clock className="w-3.5 h-3.5" />
                                             <span>{language === 'es' ? 'Hora del evento' : language === 'zh' ? '事件时间' : 'Time'}</span>
                                         </label>
-                                        <div className="flex items-center gap-3">
-                                            <div className="relative flex-1">
-                                                <input
-                                                    type="time"
-                                                    value={newApptTime}
-                                                    onChange={(e) => setNewApptTime(e.target.value)}
-                                                    className="w-full h-12 bg-black/[0.03] dark:bg-white/5 border border-black/10 dark:border-white/10 rounded-2xl px-4 outline-none focus:ring-2 focus:ring-zinc-400 dark:focus:ring-white/20 transition-all text-sm font-bold text-foreground shadow-inner"
-                                                />
-                                            </div>
-                                            <div className="px-3.5 h-12 rounded-2xl bg-black/[0.04] dark:bg-white/[0.06] border border-black/5 dark:border-white/10 flex items-center justify-center text-xs font-black tracking-wide text-foreground shrink-0">
-                                                {formatTime12h(newApptTime)}
-                                            </div>
-                                        </div>
+                                        <button
+                                            type="button"
+                                            onClick={() => setShowTimePicker(true)}
+                                            className="w-full h-12 bg-black/[0.03] dark:bg-white/5 border border-black/10 dark:border-white/10 rounded-2xl px-4 flex items-center justify-between text-sm font-bold text-foreground hover:bg-black/[0.06] dark:hover:bg-white/10 transition-all cursor-pointer"
+                                        >
+                                            <span>{formatTime12h(newApptTime)}</span>
+                                            <span className="text-[11px] font-semibold text-muted-foreground">{newApptTime}</span>
+                                        </button>
                                     </div>
 
                                     {/* Repeat / Recurrence Picker */}
@@ -1073,9 +1075,127 @@ export default function CalendarPage() {
                 </div>
             )}
 
-            {/* Repeat Selection Sheet (matches reference design) */}
+            {/* MyNotes Custom Time Picker Modal */}
+            {showTimePicker && (() => {
+                const [hStr, mStr] = (newApptTime || '12:00').split(':')
+                const h24 = parseInt(hStr, 10) || 0
+                const min = parseInt(mStr, 10) || 0
+                const isPM = h24 >= 12
+                const h12 = h24 % 12 === 0 ? 12 : h24 % 12
+
+                const updateTime = (nextH12: number, nextMin: number, nextPM: boolean) => {
+                    let h = nextH12 % 12
+                    if (nextPM) h += 12
+                    const hh = String(h).padStart(2, '0')
+                    const mm = String(((nextMin % 60) + 60) % 60).padStart(2, '0')
+                    setNewApptTime(`${hh}:${mm}`)
+                }
+
+                return (
+                    <div className="fixed inset-0 z-[10050] flex items-center justify-center p-4 bg-black/55" onClick={() => setShowTimePicker(false)}>
+                        <div
+                            onClick={(e) => e.stopPropagation()}
+                            className="w-full max-w-xs rounded-[2rem] bg-white dark:bg-zinc-900 border border-black/5 dark:border-white/10 p-6 shadow-2xl space-y-5"
+                        >
+                            <div className="flex items-center justify-between">
+                                <h3 className="text-lg font-black tracking-tight flex items-center gap-2">
+                                    <Clock className="w-4 h-4" />
+                                    {language === 'es' ? 'Elegir hora' : language === 'zh' ? '选择时间' : 'Select time'}
+                                </h3>
+                                <div className="flex rounded-xl bg-black/[0.05] dark:bg-white/[0.08] p-0.5 text-xs font-bold">
+                                    <button
+                                        type="button"
+                                        onClick={() => updateTime(h12, min, false)}
+                                        className={`px-2.5 py-1 rounded-lg transition-colors cursor-pointer ${!isPM ? 'bg-zinc-900 text-white dark:bg-white dark:text-zinc-900' : 'text-muted-foreground'}`}
+                                    >
+                                        AM
+                                    </button>
+                                    <button
+                                        type="button"
+                                        onClick={() => updateTime(h12, min, true)}
+                                        className={`px-2.5 py-1 rounded-lg transition-colors cursor-pointer ${isPM ? 'bg-zinc-900 text-white dark:bg-white dark:text-zinc-900' : 'text-muted-foreground'}`}
+                                    >
+                                        PM
+                                    </button>
+                                </div>
+                            </div>
+
+                            <div className="flex items-center justify-center gap-3 py-2">
+                                <div className="flex flex-col items-center gap-1.5">
+                                    <button
+                                        type="button"
+                                        onClick={() => updateTime(h12 === 12 ? 1 : h12 + 1, min, isPM)}
+                                        className="w-14 h-8 rounded-xl bg-black/[0.04] dark:bg-white/[0.06] hover:bg-black/10 flex items-center justify-center font-bold cursor-pointer"
+                                    >
+                                        ▲
+                                    </button>
+                                    <div className="w-16 h-14 rounded-2xl bg-black/[0.05] dark:bg-white/[0.08] flex items-center justify-center text-2xl font-black tabular-nums">
+                                        {String(h12).padStart(2, '0')}
+                                    </div>
+                                    <button
+                                        type="button"
+                                        onClick={() => updateTime(h12 === 1 ? 12 : h12 - 1, min, isPM)}
+                                        className="w-14 h-8 rounded-xl bg-black/[0.04] dark:bg-white/[0.06] hover:bg-black/10 flex items-center justify-center font-bold cursor-pointer"
+                                    >
+                                        ▼
+                                    </button>
+                                </div>
+
+                                <span className="text-2xl font-black text-muted-foreground">:</span>
+
+                                <div className="flex flex-col items-center gap-1.5">
+                                    <button
+                                        type="button"
+                                        onClick={() => updateTime(h12, min + 5, isPM)}
+                                        className="w-14 h-8 rounded-xl bg-black/[0.04] dark:bg-white/[0.06] hover:bg-black/10 flex items-center justify-center font-bold cursor-pointer"
+                                    >
+                                        ▲
+                                    </button>
+                                    <div className="w-16 h-14 rounded-2xl bg-black/[0.05] dark:bg-white/[0.08] flex items-center justify-center text-2xl font-black tabular-nums">
+                                        {String(min).padStart(2, '0')}
+                                    </div>
+                                    <button
+                                        type="button"
+                                        onClick={() => updateTime(h12, min - 5, isPM)}
+                                        className="w-14 h-8 rounded-xl bg-black/[0.04] dark:bg-white/[0.06] hover:bg-black/10 flex items-center justify-center font-bold cursor-pointer"
+                                    >
+                                        ▼
+                                    </button>
+                                </div>
+                            </div>
+
+                            <div className="flex flex-wrap justify-center gap-1.5">
+                                {['08:00', '12:00', '15:00', '18:00', '20:00'].map((preset) => (
+                                    <button
+                                        key={preset}
+                                        type="button"
+                                        onClick={() => setNewApptTime(preset)}
+                                        className={`px-2.5 py-1 rounded-full text-[11px] font-bold border transition-colors cursor-pointer ${
+                                            newApptTime === preset
+                                                ? 'bg-zinc-900 text-white border-zinc-900 dark:bg-white dark:text-zinc-900 dark:border-white'
+                                                : 'border-black/10 dark:border-white/10 text-muted-foreground hover:text-foreground'
+                                        }`}
+                                    >
+                                        {formatTime12h(preset)}
+                                    </button>
+                                ))}
+                            </div>
+
+                            <button
+                                type="button"
+                                onClick={() => setShowTimePicker(false)}
+                                className="w-full h-11 rounded-2xl bg-zinc-950 dark:bg-white text-white dark:text-zinc-950 text-sm font-bold cursor-pointer"
+                            >
+                                {language === 'es' ? 'Listo' : language === 'zh' ? '完成' : 'Done'}
+                            </button>
+                        </div>
+                    </div>
+                )
+            })()}
+
+            {/* Repeat Selection Sheet (above New Event modal) */}
             {showRepeatSheet && (
-                <div className="fixed inset-0 z-[120] flex items-center justify-center p-4 bg-black/50" onClick={() => setShowRepeatSheet(false)}>
+                <div className="fixed inset-0 z-[10050] flex items-center justify-center p-4 bg-black/55" onClick={() => setShowRepeatSheet(false)}>
                     <div
                         onClick={(e) => e.stopPropagation()}
                         className="w-full max-w-sm rounded-3xl bg-[#F4F6FA] dark:bg-zinc-950 border border-black/5 dark:border-white/10 p-5 shadow-2xl space-y-4"
@@ -1089,7 +1209,7 @@ export default function CalendarPage() {
                             >
                                 <ArrowLeft className="w-5 h-5" />
                             </button>
-                            <h3 className="text-xl font-bold tracking-tight">{lt(language, 'Repetir', 'Repeat')}</h3>
+                            <h3 className="text-xl font-bold tracking-tight">{language === 'es' ? 'Repetir' : language === 'zh' ? '重复' : 'Repeat'}</h3>
                         </div>
                         <div className="rounded-2xl bg-white dark:bg-zinc-900 overflow-hidden divide-y divide-black/5 dark:divide-white/5 border border-black/5 dark:border-white/10">
                             {recurrenceOptions.map((opt) => {
@@ -1105,7 +1225,7 @@ export default function CalendarPage() {
                                         className="w-full px-5 py-3.5 flex items-center justify-between text-left hover:bg-black/[0.03] dark:hover:bg-white/5 transition-colors cursor-pointer"
                                     >
                                         <span className={`text-[15px] font-semibold ${active ? 'text-blue-500' : 'text-foreground'}`}>
-                                            {language === 'es' ? opt.labelEs : opt.labelEn}
+                                            {language === 'es' ? opt.labelEs : language === 'zh' ? opt.labelZh : opt.labelEn}
                                         </span>
                                         {active && <Check className="w-4 h-4 text-blue-500" />}
                                     </button>
