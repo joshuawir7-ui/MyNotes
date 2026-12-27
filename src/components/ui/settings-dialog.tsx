@@ -2883,6 +2883,34 @@ export function SettingsDialog() {
                                                 </div>
                                             </motion.div>
 
+                                            {/* Probar Brillo de Mes/Año en Calendario */}
+                                            <motion.div
+                                                onClick={() => {
+                                                    try {
+                                                        localStorage.removeItem('mynotes:cal-month-hint-seen');
+                                                        localStorage.setItem('mynotes:cal-first-event-ts', String(Date.now() - 4 * 24 * 60 * 60 * 1000));
+                                                    } catch { }
+                                                    setIsOpen(false);
+                                                    router.push('/calendar');
+                                                    setTimeout(() => {
+                                                        window.dispatchEvent(new Event('mynotes:trigger-cal-month-hint'));
+                                                    }, 250);
+                                                }}
+                                                whileHover="hover"
+                                                whileTap="tap"
+                                                className="flex items-center justify-between p-4 glass-card rounded-2xl cursor-pointer hover:bg-black/10 dark:hover:bg-white/10 transition-all duration-300"
+                                            >
+                                                <div className="flex items-center gap-3">
+                                                    <div className="shrink-0 text-amber-500 dark:text-amber-400">
+                                                        <Sparkles className="w-5 h-5" />
+                                                    </div>
+                                                    <div>
+                                                        <p className="font-bold text-sm">{lt(language, "Probar brillo de Mes/Año en Calendario", "Test Calendar Month/Year Glow")}</p>
+                                                        <p className="text-xs text-muted-foreground">{lt(language, "Simular aviso tras 3 días en el botón de mes y año", "Simulate 3-day highlight on month/year button")}</p>
+                                                    </div>
+                                                </div>
+                                            </motion.div>
+
                                             {/* Probar Modal de Conflicto de Sincronización */}
                                             <motion.div
                                                 onClick={() => {

@@ -202,8 +202,11 @@ export default function CalendarPage() {
             }))
         }
 
+        const hintHandler = () => setShowMonthHintGlow(true)
+        window.addEventListener('mynotes:trigger-cal-month-hint', hintHandler)
         return () => {
             unloadTasks()
+            window.removeEventListener('mynotes:trigger-cal-month-hint', hintHandler)
         }
     }, [loadAllTasks, unloadTasks])
 
@@ -681,7 +684,7 @@ export default function CalendarPage() {
                                             exit={{ opacity: 0, scale: 0.85, y: -8 }}
                                             transition={{ type: "spring", stiffness: 360, damping: 24 }}
                                             style={{ transformOrigin: "top center" }}
-                                            className="absolute top-full left-1/2 -translate-x-1/2 mt-3 z-[200] w-72 sm:w-80 rounded-[1.8rem] bg-white dark:bg-zinc-900 border border-black/10 dark:border-white/15 shadow-[0_24px_60px_rgba(0,0,0,0.35)] p-4"
+                                            className="absolute top-full left-1/2 -translate-x-1/2 mt-3 z-[200] w-[min(92vw,380px)] sm:w-[400px] rounded-[1.8rem] bg-white dark:bg-zinc-900 border border-black/10 dark:border-white/15 shadow-[0_24px_60px_rgba(0,0,0,0.35)] p-5"
                                         >
                                             {/* Year switcher */}
                                             <div className="flex items-center justify-between mb-3 px-2">
@@ -1199,7 +1202,7 @@ export default function CalendarPage() {
                 }
 
                 return (
-                    <div className="fixed inset-0 z-[10050] flex items-center justify-center p-4 bg-black/55" onClick={() => setShowTimePicker(false)}>
+                    <div className="fixed inset-0 z-[10050] flex items-center justify-center p-4 bg-black/45 backdrop-blur-md" onClick={() => setShowTimePicker(false)}>
                         <div
                             onClick={(e) => e.stopPropagation()}
                             className="w-full max-w-xs rounded-[2rem] bg-white dark:bg-zinc-900 border border-black/5 dark:border-white/10 p-6 shadow-2xl space-y-5"
