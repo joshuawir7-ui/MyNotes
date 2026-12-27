@@ -3,7 +3,7 @@
 import { useStore } from "@/lib/store"
 import { useState, useMemo, useCallback, useEffect } from "react"
 import { motion, LayoutGroup, AnimatePresence } from "framer-motion"
-import { ChevronLeft, ChevronRight, Plus, MapPin, Clock, CheckCircle2, XCircle, Trash2, AlertCircle, UserCheck, UserX, Clock3, Flame, Calendar, ImagePlus, X, Repeat, Check, ArrowLeft } from "lucide-react"
+import { ChevronLeft, ChevronRight, ChevronUp, ChevronDown, Plus, MapPin, Clock, CheckCircle2, XCircle, Trash2, AlertCircle, UserCheck, UserX, Clock3, Flame, Calendar, ImagePlus, X, Repeat, Check, ArrowLeft } from "lucide-react"
 import { Reveal } from "@/components/ui/reveal"
 import { PageDescription } from "@/components/ui/page-description"
 
@@ -640,7 +640,7 @@ export default function CalendarPage() {
             <div className="fixed top-0 left-0 w-full h-full overflow-hidden pointer-events-none z-0" />
 
             <div className="relative z-10 w-full max-w-5xl">
-                <Reveal margin="0px" duration={0.4}>
+                <Reveal margin="0px" duration={0.4} className="relative z-40">
                     <header className="flex flex-col md:flex-row items-center justify-between gap-4 md:gap-6 mb-6 md:mb-8 text-center md:text-left">
                         <div className="flex flex-col items-center md:items-start">
                             <h1 className="text-3xl font-black tracking-tighter sm:text-4xl font-dancing-mobile">{t.title}</h1>
@@ -681,7 +681,7 @@ export default function CalendarPage() {
                                             exit={{ opacity: 0, scale: 0.85, y: -8 }}
                                             transition={{ type: "spring", stiffness: 360, damping: 24 }}
                                             style={{ transformOrigin: "top center" }}
-                                            className="absolute top-full left-1/2 -translate-x-1/2 mt-3 z-50 w-72 sm:w-80 rounded-[1.8rem] bg-white dark:bg-zinc-900 border border-black/10 dark:border-white/10 shadow-[0_20px_50px_rgba(0,0,0,0.22)] p-4"
+                                            className="absolute top-full left-1/2 -translate-x-1/2 mt-3 z-[200] w-72 sm:w-80 rounded-[1.8rem] bg-white dark:bg-zinc-900 border border-black/10 dark:border-white/15 shadow-[0_24px_60px_rgba(0,0,0,0.35)] p-4"
                                         >
                                             {/* Year switcher */}
                                             <div className="flex items-center justify-between mb-3 px-2">
@@ -1232,9 +1232,10 @@ export default function CalendarPage() {
                                     <button
                                         type="button"
                                         onClick={() => updateTime(h12 === 12 ? 1 : h12 + 1, min, isPM)}
-                                        className="w-14 h-8 rounded-xl bg-black/[0.04] dark:bg-white/[0.06] hover:bg-black/10 flex items-center justify-center font-bold cursor-pointer"
+                                        className="w-14 h-8 bg-transparent text-zinc-900 dark:text-white hover:opacity-70 active:scale-90 flex items-center justify-center transition-all cursor-pointer"
+                                        aria-label="Increment hour"
                                     >
-                                        ▲
+                                        <ChevronUp className="w-6 h-6" />
                                     </button>
                                     <div className="w-16 h-14 rounded-2xl bg-black/[0.05] dark:bg-white/[0.08] flex items-center justify-center text-2xl font-black tabular-nums">
                                         {String(h12).padStart(2, '0')}
@@ -1242,9 +1243,10 @@ export default function CalendarPage() {
                                     <button
                                         type="button"
                                         onClick={() => updateTime(h12 === 1 ? 12 : h12 - 1, min, isPM)}
-                                        className="w-14 h-8 rounded-xl bg-black/[0.04] dark:bg-white/[0.06] hover:bg-black/10 flex items-center justify-center font-bold cursor-pointer"
+                                        className="w-14 h-8 bg-transparent text-zinc-900 dark:text-white hover:opacity-70 active:scale-90 flex items-center justify-center transition-all cursor-pointer"
+                                        aria-label="Decrement hour"
                                     >
-                                        ▼
+                                        <ChevronDown className="w-6 h-6" />
                                     </button>
                                 </div>
 
@@ -1254,9 +1256,10 @@ export default function CalendarPage() {
                                     <button
                                         type="button"
                                         onClick={() => updateTime(h12, min + 5, isPM)}
-                                        className="w-14 h-8 rounded-xl bg-black/[0.04] dark:bg-white/[0.06] hover:bg-black/10 flex items-center justify-center font-bold cursor-pointer"
+                                        className="w-14 h-8 bg-transparent text-zinc-900 dark:text-white hover:opacity-70 active:scale-90 flex items-center justify-center transition-all cursor-pointer"
+                                        aria-label="Increment minute"
                                     >
-                                        ▲
+                                        <ChevronUp className="w-6 h-6" />
                                     </button>
                                     <div className="w-16 h-14 rounded-2xl bg-black/[0.05] dark:bg-white/[0.08] flex items-center justify-center text-2xl font-black tabular-nums">
                                         {String(min).padStart(2, '0')}
@@ -1264,9 +1267,10 @@ export default function CalendarPage() {
                                     <button
                                         type="button"
                                         onClick={() => updateTime(h12, min - 5, isPM)}
-                                        className="w-14 h-8 rounded-xl bg-black/[0.04] dark:bg-white/[0.06] hover:bg-black/10 flex items-center justify-center font-bold cursor-pointer"
+                                        className="w-14 h-8 bg-transparent text-zinc-900 dark:text-white hover:opacity-70 active:scale-90 flex items-center justify-center transition-all cursor-pointer"
+                                        aria-label="Decrement minute"
                                     >
-                                        ▼
+                                        <ChevronDown className="w-6 h-6" />
                                     </button>
                                 </div>
                             </div>
