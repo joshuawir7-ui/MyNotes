@@ -6,6 +6,6 @@
     android:minResizeHeight="90dp"
     android:updatePeriodMillis="1800000"
     android:initialLayout="@layout/widget_countdown_no_image"
-    android:previewImage="@drawable/widget_countdown_preview"
+    android:previewImage="@drawable/widget_nearest_preview"
     android:resizeMode="horizontal|vertical"
     android:widgetCategory="home_screen" />

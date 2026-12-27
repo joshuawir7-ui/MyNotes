@@ -29,9 +29,10 @@ import java.util.concurrent.TimeUnit;
 
 public class NearestEventWidgetProvider extends AppWidgetProvider {
 
-    // Curated pastel + vibrant extra gradient pairs for automatic random styling
+    // Curated pastel + vibrant extra gradient pairs for automatic random styling (24 combinations)
     private static final int[][] CURATED_GRADIENTS = {
             {0xFFE4B5DE, 0xFFC44CB4}, // Pink orchid
+            {0xFF38BDF8, 0xFFA855F7}, // Sky to violet (Tu próximo evento)
             {0xFFB30000, 0xFFE60000}, // Crimson red
             {0xFFFF8A1F, 0xFFFFF000}, // Sunny amber
             {0xFFC7E8B5, 0xFF86CF6B}, // Mint green
@@ -39,10 +40,21 @@ public class NearestEventWidgetProvider extends AppWidgetProvider {
             {0xFFA8D8FF, 0xFF4A90E2}, // Sky blue
             {0xFF99F6E4, 0xFF26C6DA}, // Turquoise
             {0xFFFFD4A3, 0xFFFF7E5F}, // Peach coral
-            {0xFFFF9A9E, 0xFFFECFEF}, // Rose blush (extra)
-            {0xFFF093FB, 0xFFF5576C}, // Berry sunset (extra)
-            {0xFF5EE7DF, 0xFFB490CA}, // Aurora pastel (extra)
-            {0xFFFBC2EB, 0xFFA6C1EE}, // Cotton candy (extra)
+            {0xFFFF9A9E, 0xFFFECFEF}, // Rose blush
+            {0xFFF093FB, 0xFFF5576C}, // Berry sunset
+            {0xFF5EE7DF, 0xFFB490CA}, // Aurora pastel
+            {0xFFFBC2EB, 0xFFA6C1EE}, // Cotton candy
+            {0xFF84FAB0, 0xFF8FD3F4}, // Fresh aqua mint
+            {0xFFFDCBF1, 0xFFE6DEE9}, // Soft sakura
+            {0xFFA1C4FD, 0xFFC2E9FB}, // Ice blue pastel
+            {0xFFFFECD2, 0xFFFCB69F}, // Warm apricot
+            {0xFF667EEA, 0xFF764BA2}, // Deep indigo violet
+            {0xFFFF758C, 0xFFFF7EB3}, // Flamingo pink
+            {0xFF43E97B, 0xFF38F9D7}, // Emerald cyan
+            {0xFFFA709A, 0xFFFEE140}, // Mango berry
+            {0xFF30CFD0, 0xFF330867}, // Ocean twilight
+            {0xFFC471F5, 0xFFFA71CD}, // Neon orchid pastel
+            {0xFF48C6EF, 0xFF6F86D6}, // Periwinkle breeze
     };
 
     private static class EventItem {
