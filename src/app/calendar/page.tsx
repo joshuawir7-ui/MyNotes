@@ -636,7 +636,7 @@ export default function CalendarPage() {
                     {isSelected && (
                         <button
                             onClick={(e) => { e.stopPropagation(); setSelectedDate(dateString); setShowAddModal(true) }}
-                            className="absolute bottom-1 right-1 md:bottom-2 md:right-2 w-5 h-5 md:w-6 md:h-6 rounded-full bg-primary/20 text-primary hover:bg-primary hover:text-black flex items-center justify-center transition-all shadow-lg active:scale-95 z-30"
+                            className="absolute bottom-1 right-1 md:bottom-2 md:right-2 w-5 h-5 md:w-6 md:h-6 rounded-full bg-primary/20 text-primary hover:bg-primary hover:text-black flex items-center justify-center transition-all shadow-lg active:scale-95 z-10"
                         >
                             <Plus className="w-3 h-3 md:w-3.5 md:h-3.5" />
                         </button>
