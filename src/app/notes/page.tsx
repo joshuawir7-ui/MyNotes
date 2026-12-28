@@ -346,7 +346,7 @@ export default function NotesPage() {
             </Reveal>
 
             {/* Folders bar */}
-            <div className="flex items-center gap-2 overflow-x-auto py-1.5 px-0.5 mb-5 [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]">
+            <div className="flex items-center gap-2 overflow-x-auto -mx-6 px-6 py-1.5 mb-5 [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]">
                 <button
                     type="button"
                     onClick={() => setActiveFolder('all')}

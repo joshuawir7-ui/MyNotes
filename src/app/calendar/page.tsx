@@ -513,7 +513,7 @@ export default function CalendarPage() {
                     key={d}
                     data-calendar-date={dateString}
                     onClick={() => setSelectedDate(dateString)}
-                    className={`min-h-[90px] md:min-h-[100px] p-1 md:p-2 border-b border-r border-white/5 relative group cursor-pointer transition-all hover:bg-white/[0.03] flex flex-col items-center ${dayItems.length > 0 ? 'overflow-visible z-10 hover:z-30' : 'overflow-hidden md:overflow-visible'}
+                    className={`min-h-[90px] md:min-h-[100px] p-1 md:p-2 border-b border-r border-white/5 relative group cursor-pointer transition-all hover:bg-white/[0.03] flex flex-col items-center ${dayItems.length > 0 ? 'overflow-visible z-20 hover:z-30' : 'overflow-hidden md:overflow-visible z-0'}
                 ${isSelected ? 'bg-primary/[0.07] ring-1 ring-inset ring-primary/20' : ''}
                 ${isToday ? 'bg-white/[0.02]' : ''}
             `}
@@ -562,55 +562,66 @@ export default function CalendarPage() {
                         </div>
                     )}
 
-                    <div className="relative z-20 flex flex-col items-center space-y-1 w-full box-border overflow-visible">
+                    <div className="relative z-30 flex flex-col items-center space-y-1 w-full box-border overflow-visible">
                         {dayItems.slice(0, 3).map(item => {
                             if (item.type === 'note') {
                                 return (
                                     <div
                                         key={item.id}
-                                        className={`text-[8px] md:text-[9px] font-bold px-1.5 md:px-2 py-0.5 md:py-1 rounded-md md:rounded border whitespace-normal break-words leading-tight text-center shrink-0 bg-[#6b7280]/20 text-[#9ca3af] border-[#6b7280]/30 shadow-sm box-border ${chipExpandClass}`}
+                                        className={`relative overflow-hidden bg-white dark:bg-[#141416] text-[8px] md:text-[9px] font-bold px-1.5 md:px-2 py-0.5 md:py-1 rounded-md md:rounded border whitespace-normal break-words leading-tight text-center shrink-0 text-[#9ca3af] border-[#6b7280]/30 shadow-sm box-border ${chipExpandClass}`}
                                     >
-                                        <span className={isSurrounded ? 'line-clamp-2' : ''}>{item.title}</span>
+                                        <span className="absolute inset-0 bg-[#6b7280]/20 pointer-events-none" aria-hidden="true" />
+                                        <span className={`relative z-10 ${isSurrounded ? 'line-clamp-2' : ''}`}>{item.title}</span>
                                     </div>
                                 )
                             } else if (item.type === 'appointment') {
                                 const config = eventColors.find(c => c.value === item.color) || eventColors[0]
                                 const isAiEvent = aiAffectedEventIds.has(item.id)
+                                const tintBg = (item.status === 'completed' || item.status === 'attendance')
+                                    ? 'bg-green-500/20'
+                                    : (item.status === 'failed' || item.status === 'absence')
+                                        ? 'bg-red-500/20'
+                                        : item.status === 'tardiness'
+                                            ? 'bg-yellow-500/20'
+                                            : config.bg
                                 return (
                                     <div
                                         key={item.id}
                                         data-event-id={item.id}
-                                        className={`text-[8px] md:text-[9px] font-bold px-1.5 md:px-2 py-0.5 md:py-1 rounded-md md:rounded border whitespace-normal break-words leading-tight flex items-center justify-center gap-0.5 md:gap-1 shrink-0 text-center shadow-sm box-border ${chipExpandClass}
-                                        ${item.status === 'completed' || item.status === 'attendance' ? 'bg-green-500/20 text-green-300 border-green-500/30' :
-                                                item.status === 'failed' || item.status === 'absence' ? 'bg-red-500/20 text-red-300 border-red-500/30' :
-                                                    item.status === 'tardiness' ? 'bg-yellow-500/20 text-yellow-300 border-yellow-500/30' :
-                                                        `${config.bg} ${config.text} ${config.border}`}
+                                        className={`relative overflow-hidden bg-white dark:bg-[#141416] text-[8px] md:text-[9px] font-bold px-1.5 md:px-2 py-0.5 md:py-1 rounded-md md:rounded border whitespace-normal break-words leading-tight flex items-center justify-center gap-0.5 md:gap-1 shrink-0 text-center shadow-sm box-border ${chipExpandClass}
+                                        ${item.status === 'completed' || item.status === 'attendance' ? 'text-green-300 border-green-500/30' :
+                                                item.status === 'failed' || item.status === 'absence' ? 'text-red-300 border-red-500/30' :
+                                                    item.status === 'tardiness' ? 'text-yellow-300 border-yellow-500/30' :
+                                                        `${config.text} ${config.border}`}
                                         ${isAiEvent ? 'ring-2 ring-indigo-500 shadow-lg z-30' : ''}
                                      `}
                                     >
-                                        {(item.status === 'completed' || item.status === 'attendance') && <CheckCircle2 className="w-2 h-2 md:w-2.5 md:h-2.5 shrink-0" />}
-                                        {(item.status === 'failed' || item.status === 'absence') && <XCircle className="w-2 h-2 md:w-2.5 md:h-2.5 shrink-0" />}
-                                        {item.status === 'tardiness' && <Clock3 className="w-2 h-2 md:w-2.5 md:h-2.5 shrink-0" />}
-                                        <span className={`leading-tight whitespace-normal break-words ${isSurrounded ? 'line-clamp-2' : ''}`}>{item.title}</span>
+                                        <span className={`absolute inset-0 pointer-events-none ${tintBg}`} aria-hidden="true" />
+                                        {(item.status === 'completed' || item.status === 'attendance') && <CheckCircle2 className="relative z-10 w-2 h-2 md:w-2.5 md:h-2.5 shrink-0" />}
+                                        {(item.status === 'failed' || item.status === 'absence') && <XCircle className="relative z-10 w-2 h-2 md:w-2.5 md:h-2.5 shrink-0" />}
+                                        {item.status === 'tardiness' && <Clock3 className="relative z-10 w-2 h-2 md:w-2.5 md:h-2.5 shrink-0" />}
+                                        <span className={`relative z-10 leading-tight whitespace-normal break-words ${isSurrounded ? 'line-clamp-2' : ''}`}>{item.title}</span>
                                     </div>
                                 )
                             } else {
                                 const isComp = item.status === 'completed'
                                 const isHabit = item.type === 'habit'
+                                const tintBg = isComp ? 'bg-green-500/20' : isHabit ? 'bg-[#7f0df2]/20' : 'bg-[#3b82f6]/20'
                                 return (
                                     <div
                                         key={item.id}
-                                        className={`text-[8px] md:text-[9px] font-bold px-1.5 md:px-2 py-0.5 md:py-1 rounded-md md:rounded border whitespace-normal break-words leading-tight flex items-center justify-center gap-0.5 md:gap-1 shrink-0 text-center shadow-sm box-border ${chipExpandClass}
+                                        className={`relative overflow-hidden bg-white dark:bg-[#141416] text-[8px] md:text-[9px] font-bold px-1.5 md:px-2 py-0.5 md:py-1 rounded-md md:rounded border whitespace-normal break-words leading-tight flex items-center justify-center gap-0.5 md:gap-1 shrink-0 text-center shadow-sm box-border ${chipExpandClass}
                                         ${isComp
-                                                ? 'bg-green-500/20 text-green-300 border-green-500/30 line-through opacity-70'
+                                                ? 'text-green-300 border-green-500/30 line-through opacity-70'
                                                 : isHabit
-                                                    ? 'bg-[#7f0df2]/20 text-[#c084fc] border-[#7f0df2]/30'
-                                                    : 'bg-[#3b82f6]/20 text-[#60a5fa] border-[#3b82f6]/30'
+                                                    ? 'text-[#c084fc] border-[#7f0df2]/30'
+                                                    : 'text-[#60a5fa] border-[#3b82f6]/30'
                                             }`}
                                     >
-                                        {isComp && <CheckCircle2 className="w-2 h-2 md:w-2.5 md:h-2.5 shrink-0 text-green-400" />}
-                                        {!isComp && isHabit && <Flame className="w-2 h-2 md:w-2.5 md:h-2.5 shrink-0 text-orange-400 fill-orange-400" />}
-                                        <span className={`leading-tight whitespace-normal break-words ${isSurrounded ? 'line-clamp-2' : ''}`}>{item.title}</span>
+                                        <span className={`absolute inset-0 pointer-events-none ${tintBg}`} aria-hidden="true" />
+                                        {isComp && <CheckCircle2 className="relative z-10 w-2 h-2 md:w-2.5 md:h-2.5 shrink-0 text-green-400" />}
+                                        {!isComp && isHabit && <Flame className="relative z-10 w-2 h-2 md:w-2.5 md:h-2.5 shrink-0 text-orange-400 fill-orange-400" />}
+                                        <span className={`relative z-10 leading-tight whitespace-normal break-words ${isSurrounded ? 'line-clamp-2' : ''}`}>{item.title}</span>
                                     </div>
                                 )
                             }
