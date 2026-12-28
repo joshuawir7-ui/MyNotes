@@ -15,7 +15,7 @@ import { translations } from "@/lib/translations"
 import { motion, AnimatePresence } from "framer-motion"
 import { App as CapacitorApp } from "@capacitor/app"
 import { Capacitor } from "@capacitor/core"
-import { X, Type, CheckSquare, Table as TableIcon, Image as ImageIcon, PenTool, Share2, Trash2, StickyNote, Bold, Italic, Underline, AlignLeft, AlignCenter, AlignRight, List, ListOrdered, Eraser, ChevronUp, ChevronDown, Check, Plus, Minus, SeparatorHorizontal, Cloud, CheckCircle2, AlertCircle, Paperclip, FileIcon, FileText, FileSpreadsheet, FileAudio, Presentation, Film, PictureInPicture, Download, Loader2, Move, Maximize2, Undo2, Redo2, Lock, Unlock, Mic, Square, Pilcrow } from "lucide-react"
+import { X, Type, CheckSquare, Table as TableIcon, Image as ImageIcon, ImagePlus, PenTool, Share2, Trash2, StickyNote, Bold, Italic, Underline, AlignLeft, AlignCenter, AlignRight, List, ListOrdered, Eraser, ChevronUp, ChevronDown, Check, Plus, Minus, SeparatorHorizontal, Cloud, CheckCircle2, AlertCircle, Paperclip, FileIcon, FileText, FileSpreadsheet, FileAudio, Presentation, Film, PictureInPicture, Download, Loader2, Move, Maximize2, Undo2, Redo2, Lock, Unlock, Mic, Square, Pilcrow } from "lucide-react"
 import { VoiceNotePlayer, VoiceRecorderBlockCard, FloatingLiveDictationButton, formatAudioDuration, getSpeechRecognitionLang, pickSupportedAudioMimeType, saveRecordedAudioBlob } from "./voice-note"
 import { ConfirmationDialog } from "@/components/ui/confirmation-dialog"
 import { GlassSurface } from "@/components/ui/glass-surface"
@@ -1563,7 +1563,7 @@ export async function persistAndBuildMediaHtml(file: File, isVideo: boolean): Pr
     if (isVideo) {
         return `<video src="${displaySrc}" data-local-uri="${persistentUri}" data-inline-video="1" controls playsinline preload="metadata" contenteditable="false" draggable="false" style="max-width:100%;border-radius:12px;margin:4px 0;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;touch-action:none;"></video>`;
     }
-    return `<img src="${displaySrc}" data-local-uri="${persistentUri}"${driveAttr} data-inline-img="1" contenteditable="false" draggable="false" style="display:inline-block;vertical-align:top;width:48%;max-width:100%;margin:4px;border-radius:12px;cursor:pointer;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-user-drag:none;touch-action:none;" alt="imagen" />`;
+    return `<img src="${displaySrc}" data-local-uri="${persistentUri}"${driveAttr} data-inline-img="1" contenteditable="false" draggable="false" style="display:inline-block;vertical-align:top;width:clamp(110px, 45%, 180px);max-width:100%;margin:4px;border-radius:12px;cursor:pointer;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-user-drag:none;touch-action:none;" alt="imagen" />`;
 }
 
 /**
@@ -2770,6 +2770,35 @@ function InlineMediaOverlay({ mediaEl, onClose, editorRef, onImageClick, onTrigg
     const [isLocked, setIsLocked] = useState<boolean>(() => mediaEl.getAttribute('data-locked') === 'true');
     const [isLightEdge, setIsLightEdge] = useState<boolean>(false);
     const lastLockTapRef = useRef<number>(0);
+    const besideFileInputRef = useRef<HTMLInputElement>(null);
+
+    const handleAddBesideImages = async (e: React.ChangeEvent<HTMLInputElement>) => {
+        const files = Array.from(e.target.files || []);
+        if (e.target) e.target.value = '';
+        if (files.length === 0) return;
+
+        // Ensure anchor image can share the horizontal row with sibling images
+        mediaEl.style.transform = '';
+        mediaEl.style.position = '';
+        mediaEl.style.left = '';
+        mediaEl.style.top = '';
+        mediaEl.style.zIndex = '';
+        mediaEl.style.display = 'inline-block';
+        mediaEl.style.float = 'none';
+        mediaEl.style.verticalAlign = 'top';
+        mediaEl.style.margin = '4px';
+
+        let anchor: HTMLElement = mediaEl;
+        for (const file of files) {
+            const imgHtml = await persistAndBuildMediaHtml(file, false);
+            anchor.insertAdjacentHTML('afterend', imgHtml);
+            if (anchor.nextElementSibling instanceof HTMLElement) {
+                anchor = anchor.nextElementSibling;
+            }
+        }
+        setRect(mediaEl.getBoundingClientRect());
+        triggerSave();
+    };
 
     useEffect(() => {
         setIsLocked(mediaEl.getAttribute('data-locked') === 'true');
@@ -3023,6 +3052,27 @@ function InlineMediaOverlay({ mediaEl, onClose, editorRef, onImageClick, onTrigg
                             >
                                 ⇄
                             </button>
+
+                            {mediaEl instanceof HTMLImageElement && (
+                                <>
+                                    <button
+                                        type="button"
+                                        onClick={() => besideFileInputRef.current?.click()}
+                                        style={{ padding: 4, borderRadius: 6, color: isDark ? '#e4e4e7' : '#27272a' }}
+                                        title="Agregar imagen al lado"
+                                    >
+                                        <ImagePlus className="w-4 h-4" />
+                                    </button>
+                                    <input
+                                        ref={besideFileInputRef}
+                                        type="file"
+                                        accept="image/*"
+                                        multiple
+                                        className="hidden"
+                                        onChange={handleAddBesideImages}
+                                    />
+                                </>
+                            )}
 
                             <button
                                 type="button"
