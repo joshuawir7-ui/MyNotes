@@ -878,10 +878,16 @@ const combineSingleNote = (localNote: any, remoteNote: any): any => {
         return newerNote.title;
     })();
 
+    const combinedPinnedFolders = Array.from(new Set([
+        ...(Array.isArray(localNote?.pinnedInFolders) ? localNote.pinnedInFolders : []),
+        ...(Array.isArray(remoteNote?.pinnedInFolders) ? remoteNote.pinnedInFolders : [])
+    ]));
+
     return {
         ...newerNote,
         title: combinedTitle,
         isPinned: Boolean(localNote?.isPinned || remoteNote?.isPinned),
+        ...(combinedPinnedFolders.length > 0 ? { pinnedInFolders: combinedPinnedFolders } : {}),
         blocks: mergedBlocks,
         lastUpdated: Math.max(Date.now(), localTime, remoteTime)
     };

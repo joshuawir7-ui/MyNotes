@@ -1105,6 +1105,7 @@ export interface Note {
     folder?: string
     lastUpdated?: number
     isPinned?: boolean
+    pinnedInFolders?: string[]
     isAiMemory?: boolean
 }
 
@@ -1516,7 +1517,7 @@ interface AppState {
     updateNoteBlockContent: (noteId: string, blockId: string, content: string) => void
     downloadingBlocks?: Record<string, boolean>
     setBlockDownloading: (noteId: string, blockId: string, isDownloading: boolean) => void
-    toggleNotePin: (id: string) => void
+    toggleNotePin: (id: string, folderScope?: string) => void
     deleteNote: (id: string) => void
     addAppointment: (apt: Omit<Appointment, 'id'>) => void
     updateAppointment: (id: string, updates: Partial<Appointment>) => void
@@ -3536,13 +3537,24 @@ export const useStore = create<AppState>()(
                     queueNotesSave(get().notes);
                 },
 
-                toggleNotePin: async (id) => {
+                toggleNotePin: async (id, folderScope) => {
                     const now = Date.now();
                     lastLocalNotesUpdate = now;
+                    const scope = folderScope && folderScope !== 'all' ? folderScope : 'all';
                     
                     // 1. UI inmediata
                     set((state) => {
-                        const newNotes = state.notes.map(n => n.id === id ? { ...n, isPinned: !n.isPinned, lastUpdated: now } : n)
+                        const newNotes = state.notes.map(n => {
+                            if (n.id !== id) return n;
+                            if (scope === 'all') {
+                                return { ...n, isPinned: !n.isPinned, lastUpdated: now };
+                            }
+                            const prev = Array.isArray(n.pinnedInFolders) ? n.pinnedInFolders : [];
+                            const nextFolders = prev.includes(scope)
+                                ? prev.filter(f => f !== scope)
+                                : [...prev, scope];
+                            return { ...n, pinnedInFolders: nextFolders, lastUpdated: now };
+                        })
                         syncWidgetData(state.goals, state.appointments, newNotes)
                         return { notes: newNotes }
                     });

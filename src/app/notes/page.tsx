@@ -147,11 +147,16 @@ export default function NotesPage() {
         )
     }
 
+    const isNotePinnedInScope = React.useCallback((note: Note, scope: string) => {
+        if (scope === 'all') return !!note.isPinned
+        return Array.isArray(note.pinnedInFolders) && note.pinnedInFolders.includes(scope)
+    }, [])
+
     const sortedNotes = useMemo(() => {
         if (!notes) return []
         return [...notes.filter(n => n && typeof n === 'object' && n.id && (activeFolder === 'all' || n.folder === activeFolder))].sort((a, b) => {
-            const aPinned = !!a.isPinned;
-            const bPinned = !!b.isPinned;
+            const aPinned = isNotePinnedInScope(a, activeFolder);
+            const bPinned = isNotePinnedInScope(b, activeFolder);
             if (aPinned !== bPinned) {
                 return aPinned ? -1 : 1;
             }
@@ -177,7 +182,7 @@ export default function NotesPage() {
             }
             return 0
         })
-    }, [notes, sortBy, t.untitled, activeFolder])
+    }, [notes, sortBy, t.untitled, activeFolder, isNotePinnedInScope])
 
 
     useEffect(() => {
@@ -276,8 +281,8 @@ export default function NotesPage() {
     }, [])
 
     const handleTogglePin = React.useCallback((id: string) => {
-        toggleNotePin(id)
-    }, [toggleNotePin])
+        toggleNotePin(id, activeFolder)
+    }, [toggleNotePin, activeFolder])
 
     return (
         <div className="p-6 h-full container mx-auto max-w-5xl">
@@ -469,6 +474,7 @@ export default function NotesPage() {
                             >
                                 <NoteCard
                                     note={note}
+                                    isPinnedInScope={isNotePinnedInScope(note, activeFolder)}
                                     onEdit={handleEditNote}
                                     onDelete={handleDeleteNote}
                                     onTogglePin={handleTogglePin}
@@ -807,7 +813,7 @@ const NoteThumbnail = memo(({ media, noteId }: { media: NotePreviewMedia | null;
 });
 NoteThumbnail.displayName = "NoteThumbnail";
 
-const NoteCard = memo(({ note, onEdit, onDelete, onTogglePin, onMoveFolder, isAiCreated, t }: { note: Note; onEdit: (note: Note) => void; onDelete: (id: string) => void; onTogglePin: (id: string) => void; onMoveFolder: (note: Note) => void; isAiCreated?: boolean; t: any }) => {
+const NoteCard = memo(({ note, isPinnedInScope, onEdit, onDelete, onTogglePin, onMoveFolder, isAiCreated, t }: { note: Note; isPinnedInScope: boolean; onEdit: (note: Note) => void; onDelete: (id: string) => void; onTogglePin: (id: string) => void; onMoveFolder: (note: Note) => void; isAiCreated?: boolean; t: any }) => {
     const rawThumb = useMemo(() => getRawNoteThumbnail(note.blocks), [note.blocks]);
 
     const previewText = useMemo(() => {
@@ -852,7 +858,7 @@ const NoteCard = memo(({ note, onEdit, onDelete, onTogglePin, onMoveFolder, isAi
             onDelete={() => onDelete(note.id)}
             onTogglePin={() => onTogglePin(note.id)}
             onCategorize={() => onMoveFolder(note)}
-            isPinned={note.isPinned}
+            isPinned={isPinnedInScope}
         >
             <div
                 data-note-id={note.id}
@@ -862,10 +868,10 @@ const NoteCard = memo(({ note, onEdit, onDelete, onTogglePin, onMoveFolder, isAi
                 {/* Pin button */}
                 <button
                     onClick={handlePinClick}
-                    className={`absolute top-3 right-3 p-1.5 rounded-full transition-all z-10 bg-white dark:bg-zinc-900 shadow-md border border-black/5 dark:border-white/10 ${note.isPinned ? 'text-zinc-700 dark:text-zinc-200 hover:text-zinc-900 dark:hover:text-white' : 'text-zinc-400 dark:text-zinc-500 hover:text-zinc-700 dark:hover:text-zinc-200 opacity-0 group-hover:opacity-100'}`}
-                    title={note.isPinned ? "Desfijar nota" : "Fijar nota"}
+                    className={`absolute top-3 right-3 p-1.5 rounded-full transition-all z-10 bg-white dark:bg-zinc-900 shadow-md border border-black/5 dark:border-white/10 ${isPinnedInScope ? 'text-zinc-700 dark:text-zinc-200 hover:text-zinc-900 dark:hover:text-white' : 'text-zinc-400 dark:text-zinc-500 hover:text-zinc-700 dark:hover:text-zinc-200 opacity-0 group-hover:opacity-100'}`}
+                    title={isPinnedInScope ? "Desfijar nota" : "Fijar nota"}
                 >
-                    <Pin className={`w-4 h-4 ${note.isPinned ? 'fill-current' : ''}`} />
+                    <Pin className={`w-4 h-4 ${isPinnedInScope ? 'fill-current' : ''}`} />
                 </button>
                 <div className="flex flex-col justify-between flex-1 min-w-0 pr-8">
                     <div>
@@ -940,7 +946,7 @@ const NoteCard = memo(({ note, onEdit, onDelete, onTogglePin, onMoveFolder, isAi
 }, (prev, next) => {
     return prev.note.id === next.note.id &&
         prev.note.title === next.note.title &&
-        prev.note.isPinned === next.note.isPinned &&
+        prev.isPinnedInScope === next.isPinnedInScope &&
         prev.note.folder === next.note.folder &&
         prev.note.isAiMemory === next.note.isAiMemory &&
         prev.note.lastUpdated === next.note.lastUpdated &&
