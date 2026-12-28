@@ -15,7 +15,7 @@ import { translations } from "@/lib/translations"
 import { motion, AnimatePresence } from "framer-motion"
 import { App as CapacitorApp } from "@capacitor/app"
 import { Capacitor } from "@capacitor/core"
-import { X, Type, CheckSquare, Table as TableIcon, Image as ImageIcon, ImagePlus, PenTool, Share2, Trash2, StickyNote, Bold, Italic, Underline, AlignLeft, AlignCenter, AlignRight, List, ListOrdered, Eraser, ChevronUp, ChevronDown, Check, Plus, Minus, SeparatorHorizontal, Cloud, CheckCircle2, AlertCircle, Paperclip, FileIcon, FileText, FileSpreadsheet, FileAudio, Presentation, Film, PictureInPicture, Download, Loader2, Move, Maximize2, Undo2, Redo2, Lock, Unlock, Mic, Square, Pilcrow } from "lucide-react"
+import { X, Type, CheckSquare, Table as TableIcon, Image as ImageIcon, PenTool, Share2, Trash2, StickyNote, Bold, Italic, Underline, AlignLeft, AlignCenter, AlignRight, List, ListOrdered, Eraser, ChevronUp, ChevronDown, Check, Plus, Minus, SeparatorHorizontal, Cloud, CheckCircle2, AlertCircle, Paperclip, FileIcon, FileText, FileSpreadsheet, FileAudio, Presentation, Film, PictureInPicture, Download, Loader2, Move, Maximize2, Undo2, Redo2, Lock, Unlock, Mic, Square, Pilcrow } from "lucide-react"
 import { VoiceNotePlayer, VoiceRecorderBlockCard, FloatingLiveDictationButton, formatAudioDuration, getSpeechRecognitionLang, pickSupportedAudioMimeType, saveRecordedAudioBlob } from "./voice-note"
 import { ConfirmationDialog } from "@/components/ui/confirmation-dialog"
 import { GlassSurface } from "@/components/ui/glass-surface"
@@ -2483,6 +2483,47 @@ function InlineMediaOverlay({ mediaEl, onClose, editorRef, onImageClick, onTrigg
         let lastClientX = 0;
         let lastClientY = 0;
 
+        const findBesideDropSlot = (clientX: number, clientY: number) => {
+            const editor = editorRef.current;
+            if (!editor || !(mediaEl instanceof HTMLImageElement)) return null;
+            const editorRect = editor.getBoundingClientRect();
+            const imgs = Array.from(editor.querySelectorAll<HTMLElement>('img[data-inline-img="1"]'));
+            let best: { targetEl: HTMLElement; side: 'left' | 'right'; dist: number; rect: { left: number; top: number; width: number; height: number } } | null = null;
+            const mediaW = mediaEl.getBoundingClientRect().width || 110;
+            const slotW = Math.min(130, Math.max(72, Math.round(mediaW)));
+
+            for (const other of imgs) {
+                if (other === mediaEl || !other.isConnected) continue;
+                const r = other.getBoundingClientRect();
+                if (clientY < r.top - 28 || clientY > r.bottom + 28) continue;
+
+                let side: 'left' | 'right' | null = null;
+                let dist = Infinity;
+                if (clientX >= r.left - 140 && clientX <= r.left + r.width * 0.45) {
+                    side = 'left';
+                    dist = Math.abs(clientX - (r.left - 24));
+                } else if (clientX >= r.right - r.width * 0.45 && clientX <= r.right + 140) {
+                    side = 'right';
+                    dist = Math.abs(clientX - (r.right + 24));
+                }
+                if (!side) continue;
+
+                if (!best || dist < best.dist) {
+                    const slotH = Math.min(120, Math.max(64, Math.round(r.height || 84)));
+                    const slotLeft = side === 'right'
+                        ? Math.min(editorRect.right - slotW - 4, r.right + 8)
+                        : Math.max(editorRect.left + 4, r.left - slotW - 8);
+                    best = {
+                        targetEl: other,
+                        side,
+                        dist,
+                        rect: { left: slotLeft, top: r.top, width: slotW, height: slotH },
+                    };
+                }
+            }
+            return best ? { targetEl: best.targetEl, side: best.side, rect: best.rect } : null;
+        };
+
         const applyMoveOrResize = (clientX: number, clientY: number) => {
             const activeDrag = dragRef.current;
             if (!activeDrag || !mediaEl.isConnected) return;
@@ -2518,6 +2559,9 @@ function InlineMediaOverlay({ mediaEl, onClose, editorRef, onImageClick, onTrigg
                 mediaEl.style.opacity = '0.78';
                 mediaEl.style.transform = `translate3d(${Math.round(dx)}px, ${Math.round(dy)}px, 0)`;
                 setRect(mediaEl.getBoundingClientRect());
+                const slot = findBesideDropSlot(clientX, clientY);
+                besideDropTargetRef.current = slot;
+                setBesideDropTarget(slot);
             }
         };
 
@@ -2667,11 +2711,33 @@ function InlineMediaOverlay({ mediaEl, onClose, editorRef, onImageClick, onTrigg
             if (!activeDrag) return;
             const didMove = activeDrag.hasMoved;
             const mode = activeDrag.mode;
+            const dropSlot = besideDropTargetRef.current;
+            besideDropTargetRef.current = null;
+            setBesideDropTarget(null);
             dragRef.current = null;
             mediaEl.style.opacity = '1';
             if (didMove) {
                 if (mode === 'move') {
-                    snapImageIntoFlow(lastClientX, lastClientY);
+                    if (dropSlot && dropSlot.targetEl.isConnected) {
+                        mediaEl.style.transform = '';
+                        mediaEl.style.position = '';
+                        mediaEl.style.left = '';
+                        mediaEl.style.top = '';
+                        mediaEl.style.zIndex = '';
+                        for (const img of [dropSlot.targetEl, mediaEl]) {
+                            img.style.display = 'inline-block';
+                            img.style.float = 'none';
+                            img.style.verticalAlign = 'top';
+                            img.style.margin = '4px';
+                        }
+                        if (dropSlot.side === 'left') {
+                            dropSlot.targetEl.insertAdjacentElement('beforebegin', mediaEl);
+                        } else {
+                            dropSlot.targetEl.insertAdjacentElement('afterend', mediaEl);
+                        }
+                    } else {
+                        snapImageIntoFlow(lastClientX, lastClientY);
+                    }
                 }
                 if (mediaEl.isConnected) {
                     setRect(mediaEl.getBoundingClientRect());
@@ -2770,35 +2836,8 @@ function InlineMediaOverlay({ mediaEl, onClose, editorRef, onImageClick, onTrigg
     const [isLocked, setIsLocked] = useState<boolean>(() => mediaEl.getAttribute('data-locked') === 'true');
     const [isLightEdge, setIsLightEdge] = useState<boolean>(false);
     const lastLockTapRef = useRef<number>(0);
-    const besideFileInputRef = useRef<HTMLInputElement>(null);
-
-    const handleAddBesideImages = async (e: React.ChangeEvent<HTMLInputElement>) => {
-        const files = Array.from(e.target.files || []);
-        if (e.target) e.target.value = '';
-        if (files.length === 0) return;
-
-        // Ensure anchor image can share the horizontal row with sibling images
-        mediaEl.style.transform = '';
-        mediaEl.style.position = '';
-        mediaEl.style.left = '';
-        mediaEl.style.top = '';
-        mediaEl.style.zIndex = '';
-        mediaEl.style.display = 'inline-block';
-        mediaEl.style.float = 'none';
-        mediaEl.style.verticalAlign = 'top';
-        mediaEl.style.margin = '4px';
-
-        let anchor: HTMLElement = mediaEl;
-        for (const file of files) {
-            const imgHtml = await persistAndBuildMediaHtml(file, false);
-            anchor.insertAdjacentHTML('afterend', imgHtml);
-            if (anchor.nextElementSibling instanceof HTMLElement) {
-                anchor = anchor.nextElementSibling;
-            }
-        }
-        setRect(mediaEl.getBoundingClientRect());
-        triggerSave();
-    };
+    const [besideDropTarget, setBesideDropTarget] = useState<{ targetEl: HTMLElement; side: 'left' | 'right'; rect: { left: number; top: number; width: number; height: number } } | null>(null);
+    const besideDropTargetRef = useRef<{ targetEl: HTMLElement; side: 'left' | 'right'; rect: { left: number; top: number; width: number; height: number } } | null>(null);
 
     useEffect(() => {
         setIsLocked(mediaEl.getAttribute('data-locked') === 'true');
@@ -2913,6 +2952,29 @@ function InlineMediaOverlay({ mediaEl, onClose, editorRef, onImageClick, onTrigg
         <div
             style={{ position: 'fixed', inset: 0, zIndex: 100050, pointerEvents: 'none' }}
         >
+            {besideDropTarget && (
+                <div
+                    style={{
+                        position: 'fixed',
+                        left: besideDropTarget.rect.left,
+                        top: besideDropTarget.rect.top,
+                        width: besideDropTarget.rect.width,
+                        height: besideDropTarget.rect.height,
+                        borderRadius: 14,
+                        background: isDark ? 'rgba(63, 63, 70, 0.78)' : 'rgba(228, 228, 231, 0.88)',
+                        border: `2px dashed ${isDark ? 'rgba(161, 161, 170, 0.75)' : 'rgba(161, 161, 170, 0.9)'}`,
+                        color: isDark ? '#f4f4f5' : '#52525b',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        pointerEvents: 'none',
+                        zIndex: 100040,
+                        boxShadow: '0 4px 14px rgba(0,0,0,0.12)',
+                    }}
+                >
+                    <Plus className="w-7 h-7" />
+                </div>
+            )}
             <div
                 className="note-image-overlay-box"
                 style={{
@@ -3052,27 +3114,6 @@ function InlineMediaOverlay({ mediaEl, onClose, editorRef, onImageClick, onTrigg
                             >
                                 ⇄
                             </button>
-
-                            {mediaEl instanceof HTMLImageElement && (
-                                <>
-                                    <button
-                                        type="button"
-                                        onClick={() => besideFileInputRef.current?.click()}
-                                        style={{ padding: 4, borderRadius: 6, color: isDark ? '#e4e4e7' : '#27272a' }}
-                                        title="Agregar imagen al lado"
-                                    >
-                                        <ImagePlus className="w-4 h-4" />
-                                    </button>
-                                    <input
-                                        ref={besideFileInputRef}
-                                        type="file"
-                                        accept="image/*"
-                                        multiple
-                                        className="hidden"
-                                        onChange={handleAddBesideImages}
-                                    />
-                                </>
-                            )}
 
                             <button
                                 type="button"
