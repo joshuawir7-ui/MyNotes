@@ -1045,6 +1045,7 @@ export interface Task {
     isHabit?: boolean
     frequency?: number // Times per recurrence period (default 1)
     missed?: number
+    missedUpdatedAt?: number
     streak?: number
     enabled?: boolean // New: enable/disable habit
     countLostDays?: boolean // Whether lost days should be tracked and counted
@@ -3876,20 +3877,22 @@ export const useStore = create<AppState>()(
                                 }
                             }
 
-                            const changed =
+                            const missedOrStreakChanged =
                                 newMissed !== (task.missed || 0) ||
-                                newStreak !== (task.streak || 0) ||
-                                task.lastMissedCheckDate !== today;
+                                newStreak !== (task.streak || 0);
+                            const checkDateChanged = task.lastMissedCheckDate !== today;
 
-                            if (!changed) return task;
-                            didMutateTasks = true;
+                            if (!missedOrStreakChanged && !checkDateChanged) return task;
+                            if (missedOrStreakChanged) {
+                                didMutateTasks = true;
+                            }
                             return {
                                 ...task,
                                 completedDates,
                                 missed: newMissed,
                                 streak: newStreak,
                                 lastMissedCheckDate: today,
-                                lastUpdated: nowTs
+                                ...(missedOrStreakChanged ? { lastUpdated: nowTs } : {})
                             };
                         });
 
@@ -3912,10 +3915,11 @@ export const useStore = create<AppState>()(
                 },
 
                 resetHabitStats: (taskId) => {
-                    lastLocalTasksUpdate = Date.now();
+                    const now = Date.now();
+                    lastLocalTasksUpdate = now;
                     const today = getLocalDateString();
                     set((state) => {
-                        const newTasks = state.tasks.map(t => t.id === taskId ? { ...t, missed: 0, streak: 0, lostDaysResetDate: today, lastMissedCheckDate: today, lastUpdated: Date.now() } : t);
+                        const newTasks = state.tasks.map(t => t.id === taskId ? { ...t, missed: 0, missedUpdatedAt: now, streak: 0, lostDaysResetDate: today, lastMissedCheckDate: today, lastUpdated: now } : t);
                         syncWidgetData(state.goals, state.appointments, state.notes, newTasks);
                         return { tasks: newTasks };
                     });
@@ -3956,14 +3960,16 @@ export const useStore = create<AppState>()(
 
                             xpGain = t.energyLevel === 'High' ? 50 : t.energyLevel === 'Medium' ? 30 : 10;
 
+                            const now = Date.now();
                             return {
                                 ...t,
                                 missed: Math.max(0, currentMissed - 1),
+                                missedUpdatedAt: now,
                                 completedDates,
                                 completionTimes,
                                 streak: (t.streak || 0) + 1,
                                 lastMissedCheckDate: today,
-                                lastUpdated: Date.now()
+                                lastUpdated: now
                             };
                         });
                         syncWidgetData(state.goals, state.appointments, state.notes, newTasks);
@@ -3976,15 +3982,17 @@ export const useStore = create<AppState>()(
                 },
 
                 resetLostDays: (taskId) => {
-                    lastLocalTasksUpdate = Date.now();
+                    const now = Date.now();
+                    lastLocalTasksUpdate = now;
                     const today = getLocalDateString();
                     set((state) => {
                         const newTasks = state.tasks.map(t => t.id === taskId ? {
                             ...t,
                             missed: 0,
+                            missedUpdatedAt: now,
                             lostDaysResetDate: today,
                             lastMissedCheckDate: today,
-                            lastUpdated: Date.now()
+                            lastUpdated: now
                         } : t);
                         syncWidgetData(state.goals, state.appointments, state.notes, newTasks);
                         return { tasks: newTasks };

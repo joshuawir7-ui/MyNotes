@@ -71,6 +71,63 @@ export const getItemModifiedTime = (item: any): number => {
     return 0;
 };
 
+const resolveHabitMissedProgress = (lt: any, rt: any, baseTask: any) => {
+    if (!lt || !rt) {
+        return {
+            missed: baseTask?.missed ?? 0,
+            ...(baseTask?.missedUpdatedAt ? { missedUpdatedAt: baseTask.missedUpdatedAt } : {}),
+            ...(baseTask?.lostDaysResetDate ? { lostDaysResetDate: baseTask.lostDaysResetDate } : {}),
+            ...(baseTask?.lastMissedCheckDate ? { lastMissedCheckDate: baseTask.lastMissedCheckDate } : {}),
+        };
+    }
+
+    const ltDates: string[] = Array.isArray(lt.completedDates) ? lt.completedDates : [];
+    const rtDates: string[] = Array.isArray(rt.completedDates) ? rt.completedDates : [];
+    const ltSet = new Set(ltDates);
+    const rtSet = new Set(rtDates);
+    const extraInRt = rtDates.filter(d => !ltSet.has(d)).length;
+    const extraInLt = ltDates.filter(d => !rtSet.has(d)).length;
+
+    const lMissedTs = typeof lt.missedUpdatedAt === 'number' ? lt.missedUpdatedAt : 0;
+    const rMissedTs = typeof rt.missedUpdatedAt === 'number' ? rt.missedUpdatedAt : 0;
+    const lReset = typeof lt.lostDaysResetDate === 'string' ? lt.lostDaysResetDate : '';
+    const rReset = typeof rt.lostDaysResetDate === 'string' ? rt.lostDaysResetDate : '';
+    const lCheck = typeof lt.lastMissedCheckDate === 'string' ? lt.lastMissedCheckDate : '';
+    const rCheck = typeof rt.lastMissedCheckDate === 'string' ? rt.lastMissedCheckDate : '';
+
+    let resolvedMissed = baseTask?.missed ?? 0;
+    let resolvedReset = lReset >= rReset ? lReset : rReset;
+    const resolvedCheck = lCheck >= rCheck ? lCheck : rCheck;
+    const resolvedMissedTs = Math.max(lMissedTs, rMissedTs);
+
+    if (lMissedTs !== rMissedTs) {
+        // Explicit user action (recovering or resetting lost days) always wins over stale automatic checks
+        const winner = lMissedTs > rMissedTs ? lt : rt;
+        const extraFromLoser = winner === lt ? extraInRt : extraInLt;
+        const wMissed = winner.missed ?? 0;
+        resolvedMissed = wMissed > 0 ? Math.max(0, wMissed - extraFromLoser) : 0;
+        resolvedReset = typeof winner.lostDaysResetDate === 'string' ? winner.lostDaysResetDate : resolvedReset;
+    } else if (lReset !== rReset) {
+        const winner = lReset > rReset ? lt : rt;
+        resolvedMissed = winner.missed ?? 0;
+    } else if (lCheck === rCheck) {
+        const ltAdjusted = Math.max(0, (lt.missed ?? 0) - extraInRt);
+        const rtAdjusted = Math.max(0, (rt.missed ?? 0) - extraInLt);
+        resolvedMissed = Math.min(ltAdjusted, rtAdjusted);
+    } else {
+        const newerCheckSide = lCheck > rCheck ? lt : rt;
+        const extraFromOlder = newerCheckSide === lt ? extraInRt : extraInLt;
+        resolvedMissed = Math.max(0, (newerCheckSide.missed ?? 0) - extraFromOlder);
+    }
+
+    return {
+        missed: resolvedMissed,
+        ...(resolvedMissedTs > 0 ? { missedUpdatedAt: resolvedMissedTs } : {}),
+        ...(resolvedReset ? { lostDaysResetDate: resolvedReset } : {}),
+        ...(resolvedCheck ? { lastMissedCheckDate: resolvedCheck } : {}),
+    };
+};
+
 /**
  * Fusiona dos listas de elementos (tasks, goals, etc.) calculando si hubo cambios
  * locales (remoto aportó algo más nuevo) o remotos (local tiene algo más nuevo que subir).
@@ -450,9 +507,13 @@ export const mergeBackupData = (
     const tasksRes = {
         ...tasksResRaw,
         merged: tasksResRaw.merged.map((task: any) => {
-            if (!task || !Array.isArray(task.photos)) return task;
+            if (!task) return task;
             const lt = localTaskMap.get(task.id);
             const rt = remoteTaskMap.get(task.id);
+            const missedFields = (lt && rt) ? resolveHabitMissedProgress(lt, rt, task) : {};
+            if (!Array.isArray(task.photos)) {
+                return (lt && rt) ? { ...task, ...missedFields } : task;
+            }
             const photos = task.photos.map((p: string, idx: number) => {
                 if (typeof p === 'string' && p.startsWith('drive://')) return p;
                 const lp = lt?.photos?.[idx];
@@ -461,7 +522,7 @@ export const mergeBackupData = (
                 if (typeof rp === 'string' && rp.startsWith('drive://')) return rp;
                 return p;
             });
-            return { ...task, photos };
+            return { ...task, ...missedFields, photos };
         })
     };
 
@@ -622,6 +683,9 @@ const stripVolatileForCompare = (item: any, kind: 'note' | 'task' | 'goal' | 'ex
             completedDates,
             partialCompletedDates,
             streak,
+            missed,
+            missedUpdatedAt,
+            lostDaysResetDate,
             missedDaysCount,
             timerProgressByDate,
             ...taskCore
@@ -957,8 +1021,10 @@ export const combineBackupData = (local: SyncBackupData, remote: SyncBackupData)
                     subMap.set(sh.id, { ...sh });
                 }
             }
+            const missedFields = resolveHabitMissedProgress(lt, rt, t);
             return {
                 ...t,
+                ...missedFields,
                 completed: Boolean(lt.completed || rt.completed),
                 completedDates: dates,
                 ...(partialDates.length > 0 ? { partialCompletedDates: partialDates } : {}),
