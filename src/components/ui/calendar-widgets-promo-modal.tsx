@@ -123,13 +123,13 @@ export function CalendarWidgetsPromoModal() {
                         exit={{ opacity: 0, scale: 0.96, filter: "blur(8px)", y: 8 }}
                         transition={{ duration: 0.5, ease: easeSoft }}
                         onClick={(e) => e.stopPropagation()}
-                        className="no-scrollbar relative w-full max-w-[440px] md:max-w-[580px] max-h-[92vh] overflow-y-auto rounded-[2rem] bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100 border border-black/10 dark:border-white/10 shadow-2xl px-5 py-6 sm:px-8 sm:py-7"
+                        className="no-scrollbar relative w-full max-w-[430px] md:max-w-[820px] max-h-[92vh] overflow-y-auto rounded-[2rem] bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100 border border-black/10 dark:border-white/10 shadow-2xl px-5 py-6 sm:px-8 sm:py-7"
                     >
                         <button
                             type="button"
                             onClick={handleClose}
                             aria-label={pick(language, { es: "Cerrar", en: "Close", zh: "关闭" })}
-                            className="absolute top-4 right-4 p-1.5 rounded-full text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 hover:bg-black/5 dark:hover:bg-white/10 transition-colors cursor-pointer"
+                            className="absolute top-4 right-4 p-1.5 rounded-full text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 hover:bg-black/5 dark:hover:bg-white/10 transition-colors cursor-pointer z-40"
                         >
                             <X className="w-4 h-4" />
                         </button>
@@ -139,9 +139,9 @@ export function CalendarWidgetsPromoModal() {
                             initial={{ opacity: 0, y: 8, filter: "blur(4px)" }}
                             animate={{ opacity: 1, y: 0, filter: "blur(0px)" }}
                             transition={{ duration: 0.45, delay: 0.08, ease: easeSoft }}
-                            className="text-center mb-5"
+                            className="text-center mb-5 md:mb-6"
                         >
-                            <h2 className="font-[family-name:var(--font-dancing-script)] text-3xl sm:text-[36px] font-bold leading-tight">
+                            <h2 className="font-[family-name:var(--font-dancing-script)] text-3xl sm:text-[38px] font-bold leading-tight">
                                 {pick(language, {
                                     es: "No lo pierdas de vista",
                                     en: "Don't lose sight of it",
@@ -157,125 +157,131 @@ export function CalendarWidgetsPromoModal() {
                             </p>
                         </motion.div>
 
-                        {/* Section 1: Fija un evento importante + 3 staggered cards */}
-                        <motion.div
-                            initial={{ opacity: 0, y: 8 }}
-                            animate={{ opacity: 1, y: 0 }}
-                            transition={{ duration: 0.4, delay: 0.2, ease: easeSoft }}
-                            className="mb-3"
-                        >
-                            <h3 className="font-[family-name:var(--font-dancing-script)] text-xl sm:text-2xl font-bold leading-snug">
-                                {pick(language, {
-                                    es: "Fija un evento importante",
-                                    en: "Pin an important event",
-                                    zh: "置顶重要日程"
-                                })}
-                            </h3>
-                            <p className="text-xs text-zinc-600 dark:text-zinc-400 leading-snug max-w-[200px]">
-                                {pick(language, {
-                                    es: "Y se mostrará en la pantalla de inicio",
-                                    en: "And it will appear on your home screen",
-                                    zh: "它将会显示在你的主屏幕上"
-                                })}
-                            </p>
-                        </motion.div>
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-6 md:gap-8 items-center mb-5 md:mb-6">
+                            {/* Left column: Fija un evento importante + 3 staggered cards */}
+                            <div>
+                                <motion.div
+                                    initial={{ opacity: 0, y: 8 }}
+                                    animate={{ opacity: 1, y: 0 }}
+                                    transition={{ duration: 0.45, delay: 0.22, ease: easeSoft }}
+                                    className="mb-3"
+                                >
+                                    <h3 className="font-[family-name:var(--font-dancing-script)] text-xl sm:text-2xl font-bold leading-snug">
+                                        {pick(language, {
+                                            es: "Fija un evento importante",
+                                            en: "Pin an important event",
+                                            zh: "置顶重要日程"
+                                        })}
+                                    </h3>
+                                    <p className="text-xs text-zinc-600 dark:text-zinc-400 leading-snug max-w-[230px]">
+                                        {pick(language, {
+                                            es: "Y se mostrará en la pantalla de inicio",
+                                            en: "And it will appear on your home screen",
+                                            zh: "它将会显示在你的主屏幕上"
+                                        })}
+                                    </p>
+                                </motion.div>
 
-                        {/* Stacked staggered widget cards: 1. Verano, 2. Navidad, 3. Graduación */}
-                        <div className="relative h-[185px] sm:h-[215px] md:h-[235px] w-full mb-5 select-none">
-                            {/* 1. Verano (bottom-left) */}
-                            <motion.div
-                                initial={{ opacity: 0, y: 18, scale: 0.9, filter: "blur(6px)" }}
-                                animate={{ opacity: 1, y: 0, scale: 1, filter: "blur(0px)" }}
-                                transition={{ duration: 0.5, delay: 0.38, ease: easeSoft }}
-                                className="absolute left-0 bottom-0 w-[64%] z-10"
-                            >
-                                <img
-                                    src="/images/calendar-promo/verano.png"
-                                    alt="Verano widget"
-                                    className="w-full h-auto rounded-2xl shadow-lg"
-                                    draggable={false}
-                                />
-                            </motion.div>
+                                {/* Stacked staggered widget cards: 1. Verano, 2. Navidad, 3. Graduación */}
+                                <div className="relative h-[180px] sm:h-[195px] md:h-[190px] w-full select-none">
+                                    {/* 1. Verano (bottom-left) */}
+                                    <motion.div
+                                        initial={{ opacity: 0, y: 20, scale: 0.9, filter: "blur(6px)" }}
+                                        animate={{ opacity: 1, y: 0, scale: 1, filter: "blur(0px)" }}
+                                        transition={{ duration: 0.62, delay: 0.45, ease: easeSoft }}
+                                        className="absolute left-0 bottom-0 w-[60%] z-10"
+                                    >
+                                        <img
+                                            src="/images/calendar-promo/verano.png"
+                                            alt="Verano widget"
+                                            className="w-full h-auto rounded-2xl shadow-lg"
+                                            draggable={false}
+                                        />
+                                    </motion.div>
 
-                            {/* 2. Navidad (middle overlap) */}
-                            <motion.div
-                                initial={{ opacity: 0, y: 18, scale: 0.9, filter: "blur(6px)" }}
-                                animate={{ opacity: 1, y: 0, scale: 1, filter: "blur(0px)" }}
-                                transition={{ duration: 0.5, delay: 0.72, ease: easeSoft }}
-                                className="absolute left-[18%] bottom-[22%] w-[64%] z-20"
-                            >
-                                <img
-                                    src="/images/calendar-promo/navidad.png"
-                                    alt="Navidad widget"
-                                    className="w-full h-auto rounded-2xl shadow-xl"
-                                    draggable={false}
-                                />
-                            </motion.div>
+                                    {/* 2. Navidad (middle overlap) */}
+                                    <motion.div
+                                        initial={{ opacity: 0, y: 20, scale: 0.9, filter: "blur(6px)" }}
+                                        animate={{ opacity: 1, y: 0, scale: 1, filter: "blur(0px)" }}
+                                        transition={{ duration: 0.62, delay: 1.0, ease: easeSoft }}
+                                        className="absolute left-[20%] bottom-[24%] w-[60%] z-20"
+                                    >
+                                        <img
+                                            src="/images/calendar-promo/navidad.png"
+                                            alt="Navidad widget"
+                                            className="w-full h-auto rounded-2xl shadow-xl"
+                                            draggable={false}
+                                        />
+                                    </motion.div>
 
-                            {/* 3. Graduación (top-right overlap) */}
-                            <motion.div
-                                initial={{ opacity: 0, y: 18, scale: 0.9, filter: "blur(6px)" }}
-                                animate={{ opacity: 1, y: 0, scale: 1, filter: "blur(0px)" }}
-                                transition={{ duration: 0.5, delay: 1.06, ease: easeSoft }}
-                                className="absolute right-0 top-0 w-[64%] z-30"
-                            >
-                                <img
-                                    src="/images/calendar-promo/graduacion.png"
-                                    alt="Graduación widget"
-                                    className="w-full h-auto rounded-2xl shadow-2xl"
-                                    draggable={false}
-                                />
-                            </motion.div>
+                                    {/* 3. Graduación (top-right overlap) */}
+                                    <motion.div
+                                        initial={{ opacity: 0, y: 20, scale: 0.9, filter: "blur(6px)" }}
+                                        animate={{ opacity: 1, y: 0, scale: 1, filter: "blur(0px)" }}
+                                        transition={{ duration: 0.62, delay: 1.55, ease: easeSoft }}
+                                        className="absolute right-0 top-0 w-[60%] z-30"
+                                    >
+                                        <img
+                                            src="/images/calendar-promo/graduacion.png"
+                                            alt="Graduación widget"
+                                            className="w-full h-auto rounded-2xl shadow-2xl"
+                                            draggable={false}
+                                        />
+                                    </motion.div>
+                                </div>
+                            </div>
+
+                            {/* Right column: Widget Automatizado de Eventos */}
+                            <div className="flex flex-col items-center">
+                                <motion.div
+                                    initial={{ opacity: 0, y: 10, filter: "blur(4px)" }}
+                                    animate={{ opacity: 1, y: 0, filter: "blur(0px)" }}
+                                    transition={{ duration: 0.5, delay: 2.05, ease: easeSoft }}
+                                    className="text-center mb-3"
+                                >
+                                    <h3 className="font-[family-name:var(--font-dancing-script)] text-2xl sm:text-[26px] font-bold">
+                                        {pick(language, {
+                                            es: "¡Widget Automatizado de Eventos!",
+                                            en: "Automated Events Widget!",
+                                            zh: "智能自动日程小组件！"
+                                        })}
+                                    </h3>
+                                </motion.div>
+
+                                <motion.div
+                                    initial={{ opacity: 0, y: 14, scale: 0.94, filter: "blur(6px)" }}
+                                    animate={{ opacity: 1, y: 0, scale: 1, filter: "blur(0px)" }}
+                                    transition={{ duration: 0.55, delay: 2.35, ease: easeSoft }}
+                                    className="w-[84%] max-w-[300px] mx-auto mb-3 select-none"
+                                >
+                                    <img
+                                        src="/images/calendar-promo/proximo-evento.png"
+                                        alt="Tu próximo evento widget"
+                                        className="w-full h-auto rounded-2xl shadow-lg"
+                                        draggable={false}
+                                    />
+                                </motion.div>
+
+                                <motion.p
+                                    initial={{ opacity: 0, y: 8 }}
+                                    animate={{ opacity: 1, y: 0 }}
+                                    transition={{ duration: 0.45, delay: 2.6, ease: easeSoft }}
+                                    className="text-xs sm:text-[13px] text-center text-zinc-700 dark:text-zinc-300 leading-relaxed px-1"
+                                >
+                                    {pick(language, {
+                                        es: "De forma automática te dice cuántos días faltan para tu próximo evento, el cumple de tu novia/o, el Examen de Química, una cita médica, ¡vamos que nada se te va a perder de vista!",
+                                        en: "Automatically shows how many days are left until your next event — your partner's birthday, Chemistry Exam, or a doctor's appointment. Nothing will slip out of sight!",
+                                        zh: "它会自动告诉你距离下一个日程还有多少天——无论是伴侣生日、化学考试还是就医预约，重要安排都不会错过！"
+                                    })}
+                                </motion.p>
+                            </div>
                         </div>
-
-                        {/* Section 2: Widget Automatizado de Eventos! */}
-                        <motion.div
-                            initial={{ opacity: 0, y: 10, filter: "blur(4px)" }}
-                            animate={{ opacity: 1, y: 0, filter: "blur(0px)" }}
-                            transition={{ duration: 0.45, delay: 1.38, ease: easeSoft }}
-                            className="text-center mb-3"
-                        >
-                            <h3 className="font-[family-name:var(--font-dancing-script)] text-2xl sm:text-[28px] font-bold">
-                                {pick(language, {
-                                    es: "¡Widget Automatizado de Eventos!",
-                                    en: "Automated Events Widget!",
-                                    zh: "智能自动日程小组件！"
-                                })}
-                            </h3>
-                        </motion.div>
-
-                        <motion.div
-                            initial={{ opacity: 0, y: 14, scale: 0.94, filter: "blur(6px)" }}
-                            animate={{ opacity: 1, y: 0, scale: 1, filter: "blur(0px)" }}
-                            transition={{ duration: 0.5, delay: 1.62, ease: easeSoft }}
-                            className="w-[82%] mx-auto mb-3 select-none"
-                        >
-                            <img
-                                src="/images/calendar-promo/proximo-evento.png"
-                                alt="Tu próximo evento widget"
-                                className="w-full h-auto rounded-2xl shadow-lg"
-                                draggable={false}
-                            />
-                        </motion.div>
-
-                        <motion.p
-                            initial={{ opacity: 0, y: 8 }}
-                            animate={{ opacity: 1, y: 0 }}
-                            transition={{ duration: 0.45, delay: 1.84, ease: easeSoft }}
-                            className="text-xs sm:text-[13px] text-center text-zinc-700 dark:text-zinc-300 leading-relaxed mb-5 px-1"
-                        >
-                            {pick(language, {
-                                es: "De forma automática te dice cuántos días faltan para tu próximo evento, el cumple de tu novia/o, el Examen de Química, una cita médica, ¡vamos que nada se te va a perder de vista!",
-                                en: "Automatically shows how many days are left until your next event — your partner's birthday, Chemistry Exam, or a doctor's appointment. Nothing will slip out of sight!",
-                                zh: "它会自动告诉你距离下一个日程还有多少天——无论是伴侣生日、化学考试还是就医预约，重要安排都不会错过！"
-                            })}
-                        </motion.p>
 
                         {/* Action buttons */}
                         <motion.div
                             initial={{ opacity: 0, y: 8 }}
                             animate={{ opacity: 1, y: 0 }}
-                            transition={{ duration: 0.4, delay: 2.02, ease: easeSoft }}
+                            transition={{ duration: 0.45, delay: 2.8, ease: easeSoft }}
                             className="flex items-center justify-center gap-3"
                         >
                             <button
