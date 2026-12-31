@@ -123,7 +123,7 @@ export function CalendarWidgetsPromoModal() {
                         exit={{ opacity: 0, scale: 0.96, filter: "blur(8px)", y: 8 }}
                         transition={{ duration: 0.5, ease: easeSoft }}
                         onClick={(e) => e.stopPropagation()}
-                        className="relative w-full max-w-[440px] max-h-[90vh] overflow-y-auto rounded-[2rem] bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100 border border-black/10 dark:border-white/10 shadow-2xl px-5 py-6 sm:px-7 sm:py-7 [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]"
+                        className="no-scrollbar relative w-full max-w-[440px] md:max-w-[580px] max-h-[92vh] overflow-y-auto rounded-[2rem] bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100 border border-black/10 dark:border-white/10 shadow-2xl px-5 py-6 sm:px-8 sm:py-7"
                     >
                         <button
                             type="button"
@@ -181,7 +181,7 @@ export function CalendarWidgetsPromoModal() {
                         </motion.div>
 
                         {/* Stacked staggered widget cards: 1. Verano, 2. Navidad, 3. Graduación */}
-                        <div className="relative h-[185px] sm:h-[205px] w-full mb-5 select-none">
+                        <div className="relative h-[185px] sm:h-[215px] md:h-[235px] w-full mb-5 select-none">
                             {/* 1. Verano (bottom-left) */}
                             <motion.div
                                 initial={{ opacity: 0, y: 18, scale: 0.9, filter: "blur(6px)" }}
