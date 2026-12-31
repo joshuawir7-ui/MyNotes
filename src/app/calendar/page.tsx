@@ -1166,8 +1166,8 @@ export default function CalendarPage() {
                                 {pick(language, { es: 'Fecha', en: 'Selected', zh: '日期' })}: {selectedDate}
                             </p>
 
-                            {/* Preconfigured Event Type Selector Bar */}
-                            <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
+                            {/* Preconfigured Event Type Selector Bar (single row, icon-only) */}
+                            <div className="mt-4 flex flex-nowrap items-center justify-center gap-2">
                                 {([
                                     { id: 'general' as EventPresetType, label: pick(language, { es: 'Normal', en: 'General', zh: '常规' }), icon: <Calendar className="w-4 h-4" /> },
                                     { id: 'birthday' as EventPresetType, label: pick(language, { es: 'Cumpleaños', en: 'Birthday', zh: '生日' }), icon: <Cake className="w-4 h-4" /> },
@@ -1191,14 +1191,14 @@ export default function CalendarPage() {
                                             type="button"
                                             onClick={() => selectEventPreset(p.id)}
                                             title={p.label}
-                                            className={`h-9 px-3 rounded-full flex items-center gap-1.5 text-xs font-bold transition-all cursor-pointer border ${
+                                            aria-label={p.label}
+                                            className={`w-10 h-10 rounded-full shrink-0 flex items-center justify-center transition-all cursor-pointer border ${
                                                 active
-                                                    ? 'bg-zinc-900 text-white border-zinc-900 dark:bg-white dark:text-zinc-900 dark:border-white shadow-md scale-[1.03]'
+                                                    ? 'bg-zinc-900 text-white border-zinc-900 dark:bg-white dark:text-zinc-900 dark:border-white shadow-md scale-105'
                                                     : 'bg-black/[0.04] dark:bg-white/[0.06] text-zinc-600 dark:text-zinc-300 border-black/5 dark:border-white/10 hover:bg-black/[0.08] dark:hover:bg-white/10'
                                             }`}
                                         >
                                             {p.icon}
-                                            <span>{p.label}</span>
                                         </button>
                                     )
                                 })}
