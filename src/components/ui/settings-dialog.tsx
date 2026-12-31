@@ -3,7 +3,7 @@
 import { useState, useEffect, useRef } from "react"
 import { createPortal } from "react-dom"
 import { motion, AnimatePresence, Variants } from "framer-motion"
-import { Settings, Bell, X, Download, Upload, Zap, Cloud, LogOut, RefreshCw, Loader2, Sparkles, Type, Plus, Trash2, FolderPlus, Gauge, Code, ExternalLink, Smartphone, ShieldCheck, ShieldAlert, ChevronDown, ChevronUp, CircleHelp, Layers, Crosshair, Eye, EyeOff } from "lucide-react"
+import { Settings, Bell, X, Download, Upload, Zap, Cloud, LogOut, RefreshCw, Loader2, Sparkles, Type, Plus, Trash2, FolderPlus, Gauge, Code, ExternalLink, Smartphone, ShieldCheck, ShieldAlert, ChevronDown, ChevronUp, CircleHelp, Layers, Crosshair, Eye, EyeOff, Calendar } from "lucide-react"
 import { useStore, readAllNotesFromDisk, readAllTasksFromDisk, markCloudSyncDirty, readAutoBackup2DaysFromDisk, applyBackupDataToStore, AUTO_BACKUP_2DAYS_FILENAME } from "@/lib/store"
 import { translations } from "@/lib/translations"
 import { ModeToggle } from "@/components/ui/mode-toggle"
@@ -2746,6 +2746,29 @@ export function SettingsDialog() {
                                                     <div>
                                                         <p className="font-bold text-sm">Test Aviso Widgets</p>
                                                         <p className="text-xs text-muted-foreground">Probar avisos de Widgets (5 aperturas)</p>
+                                                    </div>
+                                                </div>
+                                            </motion.div>
+
+                                            {/* Test Aviso Widgets Calendario */}
+                                            <motion.div
+                                                onClick={() => {
+                                                    try { sessionStorage.setItem('mynotes:test-open-calendar-widgets-promo', '1'); } catch { }
+                                                    setIsOpen(false);
+                                                    window.dispatchEvent(new Event('openCalendarWidgetsPromoModal'));
+                                                    router.push('/calendar');
+                                                }}
+                                                whileHover="hover"
+                                                whileTap="tap"
+                                                className="flex items-center justify-between p-4 glass-card rounded-2xl cursor-pointer hover:bg-black/10 dark:hover:bg-white/10 transition-all duration-300"
+                                            >
+                                                <div className="flex items-center gap-3">
+                                                    <div className="shrink-0 text-emerald-500 dark:text-emerald-400">
+                                                        <Calendar className="w-5 h-5" />
+                                                    </div>
+                                                    <div>
+                                                        <p className="font-bold text-sm">Test Aviso Widgets Calendario</p>
+                                                        <p className="text-xs text-muted-foreground">{lt(language, "Probar modal de cuenta regresiva (9 días + >3 visitas)", "Test countdown widgets modal (9 days + >3 visits)")}</p>
                                                     </div>
                                                 </div>
                                             </motion.div>

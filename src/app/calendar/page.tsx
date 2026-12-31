@@ -11,6 +11,7 @@ import { translations } from "@/lib/translations"
 import { useDeferredBlur } from "@/hooks/use-deferred-blur"
 import { lt } from "@/lib/i18n-inline"
 import { getYearlyHolidayImage } from "@/lib/holiday-images"
+import { CalendarWidgetsPromoModal } from "@/components/ui/calendar-widgets-promo-modal"
 
 export default function CalendarPage() {
     const appointments = useStore(state => state.appointments)
@@ -654,6 +655,7 @@ export default function CalendarPage() {
 
     return (
         <div className="min-h-screen bg-background text-foreground p-2 sm:p-4 md:p-6 transition-colors duration-300 relative selection:bg-primary/30 flex flex-col items-center">
+            <CalendarWidgetsPromoModal />
             {/* Ambient Background Gradients */}
             <div className="fixed top-0 left-0 w-full h-full overflow-hidden pointer-events-none z-0" />
 

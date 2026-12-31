@@ -493,6 +493,25 @@ public class WidgetSyncPlugin extends Plugin {
     }
 
     @PluginMethod
+    public void requestPinCountdownWidget(PluginCall call) {
+        JSObject ret = new JSObject();
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            AppWidgetManager appWidgetManager = AppWidgetManager.getInstance(getContext());
+            if (appWidgetManager != null && appWidgetManager.isRequestPinAppWidgetSupported()) {
+                ComponentName myProvider = new ComponentName(getContext(), CountdownWidgetProvider.class);
+                boolean requested = appWidgetManager.requestPinAppWidget(myProvider, null, null);
+                ret.put("supported", true);
+                ret.put("requested", requested);
+                call.resolve(ret);
+                return;
+            }
+        }
+        ret.put("supported", false);
+        ret.put("requested", false);
+        call.resolve(ret);
+    }
+
+    @PluginMethod
     public void getAppointments(PluginCall call) {
         SharedPreferences prefs = getContext().getSharedPreferences("WidgetData", Context.MODE_PRIVATE);
         String appointmentsJson = prefs.getString("appointments", "[]");

@@ -33,6 +33,7 @@ export const WidgetSync = registerPlugin<{
     getPendingOpenHabitTimer: () => Promise<{ taskId: string | null }>;
     clearPendingOpenHabitTimer: () => Promise<void>;
     requestPinNotesWidget: () => Promise<{ supported: boolean, requested: boolean }>;
+    requestPinCountdownWidget?: () => Promise<{ supported: boolean, requested: boolean }>;
     enqueueCloudSync: (data: { token: string, payload: string }) => Promise<void>;
     openMiuiAutostart: () => Promise<void>;
     openBatteryOptimizationSettings: () => Promise<void>;
