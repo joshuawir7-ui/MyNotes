@@ -60,3 +60,29 @@ export function getYearlyHolidayImage(eventId: string, year: number): string | u
     const idx = Math.abs(year + seed) % pool.length
     return pool[idx]
 }
+
+export const PRESET_IMAGE_POOLS: Record<'birthday' | 'medical' | 'academic', string[]> = {
+    birthday: [
+        "/images/presets/birthday-cake.webp",
+        "/images/presets/birthday-hat.webp",
+        "/images/holidays/birthday-1.webp",
+        "/images/holidays/birthday-2.webp",
+        "/images/holidays/birthday-3.webp",
+    ],
+    medical: [
+        "/images/presets/medic-doctor.webp",
+        "/images/presets/medic-pills.webp",
+        "/images/presets/medic-hospital.webp",
+    ],
+    academic: [
+        "/images/presets/study-book-open.webp",
+        "/images/presets/study-books-stack.webp",
+    ],
+}
+
+export function pickRandomPresetImage(preset: 'birthday' | 'medical' | 'academic', excludeUrl?: string | null): string {
+    const pool = PRESET_IMAGE_POOLS[preset]
+    if (!pool || pool.length === 0) return ""
+    const candidates = excludeUrl && pool.length > 1 ? pool.filter(u => u !== excludeUrl) : pool
+    return candidates[Math.floor(Math.random() * candidates.length)]
+}

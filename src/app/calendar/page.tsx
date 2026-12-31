@@ -1,16 +1,16 @@
 "use client"
 
-import { useStore } from "@/lib/store"
+import { useStore, EventPresetType } from "@/lib/store"
 import { useState, useMemo, useCallback, useEffect } from "react"
 import { motion, LayoutGroup, AnimatePresence } from "framer-motion"
-import { ChevronLeft, ChevronRight, ChevronUp, ChevronDown, Plus, MapPin, Clock, CheckCircle2, XCircle, Trash2, AlertCircle, UserCheck, UserX, Clock3, Flame, Calendar, ImagePlus, X, Repeat, Check, ArrowLeft } from "lucide-react"
+import { ChevronLeft, ChevronRight, ChevronUp, ChevronDown, Plus, MapPin, Clock, CheckCircle2, XCircle, Trash2, AlertCircle, UserCheck, UserX, Clock3, Flame, Calendar, ImagePlus, X, Repeat, Check, ArrowLeft, Cake, BookOpen, CreditCard, Users, Shuffle } from "lucide-react"
 import { Reveal } from "@/components/ui/reveal"
 import { PageDescription } from "@/components/ui/page-description"
 
 import { translations } from "@/lib/translations"
 import { useDeferredBlur } from "@/hooks/use-deferred-blur"
-import { lt } from "@/lib/i18n-inline"
-import { getYearlyHolidayImage } from "@/lib/holiday-images"
+import { lt, pick } from "@/lib/i18n-inline"
+import { getYearlyHolidayImage, pickRandomPresetImage } from "@/lib/holiday-images"
 import { CalendarWidgetsPromoModal } from "@/components/ui/calendar-widgets-promo-modal"
 
 export default function CalendarPage() {
@@ -38,6 +38,54 @@ export default function CalendarPage() {
     const [newApptImage, setNewApptImage] = useState<string | null>(null)
     const [newApptWidgetColor, setNewApptWidgetColor] = useState<'pink' | 'red' | 'yellow' | 'green' | 'purple' | 'blue' | 'turquoise' | 'orange'>('pink')
     const [newApptRecurrence, setNewApptRecurrence] = useState<'none' | 'daily' | 'weekdays' | 'weekly' | 'monthly' | 'yearly'>('none')
+    const [eventPreset, setEventPreset] = useState<EventPresetType>('general')
+    const [presetPersonName, setPresetPersonName] = useState("")
+    const [presetMedicalPlace, setPresetMedicalPlace] = useState("")
+    const [presetAcademicKind, setPresetAcademicKind] = useState<'Prueba' | 'Ejercicios' | 'Práctica' | 'Examen' | 'Tarea'>('Prueba')
+    const [presetAcademicTopic, setPresetAcademicTopic] = useState("")
+    const [presetAcademicSubject, setPresetAcademicSubject] = useState("")
+    const [showAcademicKindMenu, setShowAcademicKindMenu] = useState(false)
+
+    const selectEventPreset = (nextPreset: EventPresetType) => {
+        setEventPreset(nextPreset)
+        setShowAcademicKindMenu(false)
+        if (nextPreset === 'birthday') {
+            setNewApptRecurrence('yearly')
+            setSelectedColor('#ec4899')
+            setNewApptWidgetColor('pink')
+            setNewApptImage(pickRandomPresetImage('birthday'))
+        } else if (nextPreset === 'medical') {
+            setNewApptRecurrence('none')
+            setSelectedColor('#14b8a6')
+            setNewApptWidgetColor('turquoise')
+            setNewApptTitle(pick(language, { es: 'Cita Médica', en: 'Medical Appointment', zh: '医疗预约' }))
+            setNewApptImage(pickRandomPresetImage('medical'))
+        } else if (nextPreset === 'academic') {
+            setNewApptRecurrence('none')
+            setSelectedColor('#3b82f6')
+            setNewApptWidgetColor('blue')
+            setPresetAcademicKind('Prueba')
+            setNewApptImage(pickRandomPresetImage('academic'))
+        } else if (nextPreset === 'payment') {
+            setNewApptRecurrence('monthly')
+            setSelectedColor('#f59e0b')
+            setNewApptWidgetColor('yellow')
+            setNewApptTitle('')
+            setNewApptImage(null)
+        } else if (nextPreset === 'meeting') {
+            setNewApptRecurrence('none')
+            setSelectedColor('#8b5cf6')
+            setNewApptWidgetColor('purple')
+            setNewApptTitle('')
+            setNewApptImage(null)
+        } else {
+            setNewApptRecurrence('none')
+            setSelectedColor('#7f0df2')
+            setNewApptWidgetColor('pink')
+            setNewApptTitle('')
+            setNewApptImage(null)
+        }
+    }
     const [showRepeatSheet, setShowRepeatSheet] = useState(false)
     const [showTimePicker, setShowTimePicker] = useState(false)
     const [showMonthPicker, setShowMonthPicker] = useState(false)
@@ -450,18 +498,69 @@ export default function CalendarPage() {
 
     const handleAddAppointment = (e: React.FormEvent) => {
         e.preventDefault()
-        if (!selectedDate || !newApptTitle) return
+        if (!selectedDate) return
+
+        let finalTitle = newApptTitle.trim()
+        let finalNotes = newApptNotes.trim()
+        let personNameMeta: string | undefined
+        let academicKindMeta: string | undefined
+        let academicTopicMeta: string | undefined
+        let academicSubjectMeta: string | undefined
+
+        if (eventPreset === 'birthday') {
+            const pName = presetPersonName.trim()
+            if (!pName) return
+            personNameMeta = pName
+            finalTitle = pick(language, {
+                es: `Cumpleaños de ${pName}`,
+                en: `${pName}'s Birthday`,
+                zh: `${pName}的生日`,
+            })
+        } else if (eventPreset === 'medical') {
+            finalTitle = finalTitle || pick(language, { es: 'Cita Médica', en: 'Medical Appointment', zh: '医疗预约' })
+            const place = presetMedicalPlace.trim()
+            const tip = pick(language, {
+                es: 'Procura estar una hora antes.',
+                en: 'Try to arrive one hour early.',
+                zh: '请尽量提前一小时到达。',
+            })
+            const parts = [
+                place ? `${pick(language, { es: 'Lugar', en: 'Location', zh: '地点' })}: ${place}` : '',
+                finalNotes,
+                tip,
+            ].filter(Boolean)
+            finalNotes = parts.join(' · ')
+        } else if (eventPreset === 'academic') {
+            const topic = presetAcademicTopic.trim()
+            if (!topic) return
+            const subj = presetAcademicSubject.trim()
+            academicKindMeta = presetAcademicKind
+            academicTopicMeta = topic
+            academicSubjectMeta = subj || undefined
+            finalTitle = `${presetAcademicKind}: ${topic}`
+            finalNotes = [
+                subj ? `${pick(language, { es: 'Materia', en: 'Subject', zh: '科目' })}: ${subj}` : '',
+                finalNotes,
+            ].filter(Boolean).join(' · ')
+        } else {
+            if (!finalTitle) return
+        }
 
         addAppointment({
-            title: newApptTitle,
+            title: finalTitle,
             date: selectedDate,
             time: newApptTime || "12:00",
-            notes: newApptNotes,
+            notes: finalNotes,
             status: 'pending',
             color: selectedColor,
             image: newApptImage || undefined,
             widgetColor: newApptWidgetColor,
-            recurrence: newApptRecurrence
+            recurrence: newApptRecurrence,
+            presetType: eventPreset,
+            personName: personNameMeta,
+            academicKind: academicKindMeta,
+            academicTopic: academicTopicMeta,
+            academicSubject: academicSubjectMeta,
         })
         try {
             if (!localStorage.getItem('mynotes:cal-first-event-ts')) {
@@ -475,6 +574,13 @@ export default function CalendarPage() {
         setNewApptImage(null)
         setNewApptWidgetColor('pink')
         setNewApptRecurrence('none')
+        setEventPreset('general')
+        setPresetPersonName("")
+        setPresetMedicalPlace("")
+        setPresetAcademicKind('Prueba')
+        setPresetAcademicTopic("")
+        setPresetAcademicSubject("")
+        setShowAcademicKindMenu(false)
         setShowAddModal(false)
     }
 
@@ -1044,40 +1150,269 @@ export default function CalendarPage() {
                         className="absolute inset-0 bg-black/45 dark:bg-black/75 backdrop-blur-md animate-in fade-in duration-300"
                         onClick={() => setShowAddModal(false)}
                     />
-                    <div className="w-full max-w-md md:max-w-2xl max-h-[86vh] overflow-y-auto relative bg-white dark:bg-zinc-900 rounded-[2.2rem] border border-zinc-200 dark:border-white/10 p-6 sm:p-8 shadow-[0_20px_50px_rgba(0,0,0,0.22)] animate-in zoom-in-95 duration-300">
-                        <div className="flex flex-col items-center text-center mb-6">
-                            <div className="w-14 h-14 rounded-[1.5rem] bg-zinc-500/10 flex items-center justify-center mb-3">
-                                <AlertCircle className="w-7 h-7 text-zinc-500 dark:text-zinc-400" />
+                    <div className="no-scrollbar w-full max-w-md md:max-w-2xl max-h-[88vh] overflow-y-auto relative bg-white dark:bg-zinc-900 rounded-[2.2rem] border border-zinc-200 dark:border-white/10 p-6 sm:p-8 shadow-[0_20px_50px_rgba(0,0,0,0.22)] animate-in zoom-in-95 duration-300">
+                        <div className="flex flex-col items-center text-center mb-5">
+                            <div className="w-14 h-14 rounded-[1.5rem] bg-zinc-500/10 flex items-center justify-center mb-3 overflow-hidden">
+                                {newApptImage && (eventPreset === 'birthday' || eventPreset === 'medical' || eventPreset === 'academic') ? (
+                                    <img src={newApptImage} alt="" className="w-11 h-11 object-contain" />
+                                ) : (
+                                    <AlertCircle className="w-7 h-7 text-zinc-500 dark:text-zinc-400" />
+                                )}
                             </div>
-                            <h3 className="text-2xl font-black tracking-tighter">New Event</h3>
-                            <p className="text-xs font-bold text-zinc-500 dark:text-zinc-400 uppercase tracking-[0.2em] mt-1.5">Selected: {selectedDate}</p>
+                            <h3 className="text-2xl font-black tracking-tighter">
+                                {pick(language, { es: 'Nuevo Evento', en: 'New Event', zh: '新建日程' })}
+                            </h3>
+                            <p className="text-xs font-bold text-zinc-500 dark:text-zinc-400 uppercase tracking-[0.2em] mt-1.5">
+                                {pick(language, { es: 'Fecha', en: 'Selected', zh: '日期' })}: {selectedDate}
+                            </p>
+
+                            {/* Preconfigured Event Type Selector Bar */}
+                            <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
+                                {([
+                                    { id: 'general' as EventPresetType, label: pick(language, { es: 'Normal', en: 'General', zh: '常规' }), icon: <Calendar className="w-4 h-4" /> },
+                                    { id: 'birthday' as EventPresetType, label: pick(language, { es: 'Cumpleaños', en: 'Birthday', zh: '生日' }), icon: <Cake className="w-4 h-4" /> },
+                                    {
+                                        id: 'medical' as EventPresetType,
+                                        label: pick(language, { es: 'Cita Médica', en: 'Medical', zh: '医疗预约' }),
+                                        icon: (
+                                            <svg viewBox="0 0 24 24" className="w-4 h-4 fill-current" aria-hidden="true">
+                                                <path d="M9 3h6a1 1 0 0 1 1 1v4h4a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1h-4v4a1 1 0 0 1-1 1H9a1 1 0 0 1-1-1v-4H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1h4V4a1 1 0 0 1 1-1z" />
+                                            </svg>
+                                        ),
+                                    },
+                                    { id: 'academic' as EventPresetType, label: pick(language, { es: 'Académico', en: 'Academic', zh: '学业' }), icon: <BookOpen className="w-4 h-4" /> },
+                                    { id: 'payment' as EventPresetType, label: pick(language, { es: 'Pago', en: 'Payment', zh: '账单' }), icon: <CreditCard className="w-4 h-4" /> },
+                                    { id: 'meeting' as EventPresetType, label: pick(language, { es: 'Reunión', en: 'Meeting', zh: '会议' }), icon: <Users className="w-4 h-4" /> },
+                                ]).map((p) => {
+                                    const active = eventPreset === p.id
+                                    return (
+                                        <button
+                                            key={p.id}
+                                            type="button"
+                                            onClick={() => selectEventPreset(p.id)}
+                                            title={p.label}
+                                            className={`h-9 px-3 rounded-full flex items-center gap-1.5 text-xs font-bold transition-all cursor-pointer border ${
+                                                active
+                                                    ? 'bg-zinc-900 text-white border-zinc-900 dark:bg-white dark:text-zinc-900 dark:border-white shadow-md scale-[1.03]'
+                                                    : 'bg-black/[0.04] dark:bg-white/[0.06] text-zinc-600 dark:text-zinc-300 border-black/5 dark:border-white/10 hover:bg-black/[0.08] dark:hover:bg-white/10'
+                                            }`}
+                                        >
+                                            {p.icon}
+                                            <span>{p.label}</span>
+                                        </button>
+                                    )
+                                })}
+                            </div>
                         </div>
 
                         <form onSubmit={handleAddAppointment} className="space-y-6">
                             <div className="grid grid-cols-1 md:grid-cols-2 gap-6 items-start">
-                                {/* Columna Izquierda */}
+                                {/* Columna Izquierda — Campos dinámicos según preset */}
                                 <div className="space-y-4">
-                                    <div className="space-y-2">
-                                        <label className="text-[10px] font-black text-muted-foreground/60 uppercase tracking-widest ml-4">Event Title</label>
-                                        <input
-                                            autoFocus
-                                            type="text"
-                                            placeholder="What's happening?"
-                                            value={newApptTitle}
-                                            onChange={(e) => setNewApptTitle(e.target.value)}
-                                            className="w-full h-14 bg-black/[0.03] dark:bg-white/5 border border-black/5 dark:border-white/5 rounded-2xl px-6 outline-none focus:ring-2 focus:ring-zinc-400 dark:focus:ring-white/20 transition-all text-sm font-bold placeholder:text-zinc-400 dark:placeholder:text-muted-foreground/30 shadow-inner"
-                                        />
-                                    </div>
+                                    {eventPreset === 'birthday' && (
+                                        <>
+                                            <div className="space-y-2">
+                                                <label className="text-[10px] font-black text-muted-foreground/60 uppercase tracking-widest ml-4">
+                                                    {pick(language, { es: 'Nombre del cumpleañero/a', en: "Person's Name", zh: '寿星姓名' })}
+                                                </label>
+                                                <input
+                                                    autoFocus
+                                                    type="text"
+                                                    placeholder={pick(language, { es: 'Ej: Sofía', en: 'e.g. Sofia', zh: '例如：Sofia' })}
+                                                    value={presetPersonName}
+                                                    onChange={(e) => setPresetPersonName(e.target.value)}
+                                                    className="w-full h-14 bg-black/[0.03] dark:bg-white/5 border border-black/5 dark:border-white/5 rounded-2xl px-6 outline-none focus:ring-2 focus:ring-pink-400/50 transition-all text-sm font-bold placeholder:text-zinc-400 dark:placeholder:text-muted-foreground/30 shadow-inner"
+                                                />
+                                                {presetPersonName.trim() && (
+                                                    <p className="text-[11px] font-semibold text-pink-500 ml-4">
+                                                        {pick(language, {
+                                                            es: `Se guardará como: Cumpleaños de ${presetPersonName.trim()}`,
+                                                            en: `Will save as: ${presetPersonName.trim()}'s Birthday`,
+                                                            zh: `将保存为：${presetPersonName.trim()}的生日`,
+                                                        })}
+                                                    </p>
+                                                )}
+                                            </div>
 
-                                    <div className="space-y-2">
-                                        <label className="text-[10px] font-black text-muted-foreground/60 uppercase tracking-widest ml-4">Description (Optional)</label>
-                                        <textarea
-                                            placeholder="Add a small description or note..."
-                                            value={newApptNotes}
-                                            onChange={(e) => setNewApptNotes(e.target.value)}
-                                            className="w-full h-24 bg-black/[0.03] dark:bg-white/5 border border-black/5 dark:border-white/5 rounded-2xl px-6 py-4 outline-none focus:ring-2 focus:ring-zinc-400 dark:focus:ring-white/20 transition-all text-sm font-medium placeholder:text-zinc-400 dark:placeholder:text-muted-foreground/30 shadow-inner resize-none leading-relaxed"
-                                        />
-                                    </div>
+                                            <button
+                                                type="button"
+                                                onClick={() => setNewApptRecurrence(newApptRecurrence === 'yearly' ? 'none' : 'yearly')}
+                                                className={`w-full h-12 rounded-2xl px-4 flex items-center justify-between text-xs font-bold border transition-all cursor-pointer ${
+                                                    newApptRecurrence === 'yearly'
+                                                        ? 'bg-pink-500/12 border-pink-500/40 text-pink-600 dark:text-pink-300'
+                                                        : 'bg-black/[0.03] dark:bg-white/5 border-black/10 dark:border-white/10 text-muted-foreground'
+                                                }`}
+                                            >
+                                                <span className="flex items-center gap-2">
+                                                    <Repeat className="w-4 h-4" />
+                                                    {pick(language, { es: 'Repetir anualmente', en: 'Repeat yearly', zh: '每年重复' })}
+                                                </span>
+                                                <span className={`w-5 h-5 rounded-full flex items-center justify-center ${newApptRecurrence === 'yearly' ? 'bg-pink-500 text-white' : 'bg-black/10 dark:bg-white/10'}`}>
+                                                    {newApptRecurrence === 'yearly' && <Check className="w-3 h-3" />}
+                                                </span>
+                                            </button>
+                                        </>
+                                    )}
+
+                                    {eventPreset === 'medical' && (
+                                        <>
+                                            <div className="space-y-2">
+                                                <label className="text-[10px] font-black text-muted-foreground/60 uppercase tracking-widest ml-4">
+                                                    {pick(language, { es: 'Cita o especialidad', en: 'Appointment / Specialty', zh: '预约 / 科室' })}
+                                                </label>
+                                                <input
+                                                    autoFocus
+                                                    type="text"
+                                                    placeholder={pick(language, { es: 'Cita Médica', en: 'Medical Appointment', zh: '医疗预约' })}
+                                                    value={newApptTitle}
+                                                    onChange={(e) => setNewApptTitle(e.target.value)}
+                                                    className="w-full h-14 bg-black/[0.03] dark:bg-white/5 border border-black/5 dark:border-white/5 rounded-2xl px-6 outline-none focus:ring-2 focus:ring-teal-400/50 transition-all text-sm font-bold placeholder:text-zinc-400 dark:placeholder:text-muted-foreground/30 shadow-inner"
+                                                />
+                                            </div>
+
+                                            <div className="space-y-2">
+                                                <label className="text-[10px] font-black text-muted-foreground/60 uppercase tracking-widest ml-4">
+                                                    {pick(language, { es: 'Lugar / Clínica u Hospital', en: 'Clinic / Hospital Location', zh: '医院 / 诊所地点' })}
+                                                </label>
+                                                <textarea
+                                                    placeholder={pick(language, {
+                                                        es: 'Ingresa el nombre del lugar, consultorio o indicaciones...',
+                                                        en: 'Enter clinic/hospital name, doctor or instructions...',
+                                                        zh: '输入医院或诊所名称及注意事项...',
+                                                    })}
+                                                    value={presetMedicalPlace}
+                                                    onChange={(e) => setPresetMedicalPlace(e.target.value)}
+                                                    className="w-full h-24 bg-black/[0.03] dark:bg-white/5 border border-black/5 dark:border-white/5 rounded-2xl px-5 py-3.5 outline-none focus:ring-2 focus:ring-teal-400/50 transition-all text-sm font-medium placeholder:text-zinc-400 dark:placeholder:text-muted-foreground/30 shadow-inner resize-none leading-relaxed"
+                                                />
+                                                <div className="flex items-center gap-2 px-3.5 py-2 rounded-xl bg-teal-500/10 border border-teal-500/25 text-teal-700 dark:text-teal-300 text-xs font-bold">
+                                                    <Clock className="w-3.5 h-3.5 shrink-0" />
+                                                    <span>{pick(language, { es: 'Procura estar una hora antes', en: 'Try to arrive one hour early', zh: '请尽量提前一小时到达' })}</span>
+                                                </div>
+                                            </div>
+                                        </>
+                                    )}
+
+                                    {eventPreset === 'academic' && (
+                                        <>
+                                            <div className="space-y-2">
+                                                <label className="text-[10px] font-black text-muted-foreground/60 uppercase tracking-widest ml-4">
+                                                    {pick(language, { es: 'Tipo y nombre del tema', en: 'Type & Topic Name', zh: '类型与主题名称' })}
+                                                </label>
+                                                <div className="flex items-stretch gap-2 relative">
+                                                    <div className="relative shrink-0">
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => setShowAcademicKindMenu(v => !v)}
+                                                            className="h-14 px-3.5 rounded-2xl bg-zinc-900 text-white dark:bg-white dark:text-zinc-900 text-xs font-black flex items-center gap-1.5 cursor-pointer shadow-sm"
+                                                        >
+                                                            <span>
+                                                                {presetAcademicKind === 'Prueba'
+                                                                    ? pick(language, { es: 'Prueba', en: 'Quiz', zh: '测验' })
+                                                                    : presetAcademicKind === 'Ejercicios'
+                                                                        ? pick(language, { es: 'Ejercicios', en: 'Exercises', zh: '练习' })
+                                                                        : presetAcademicKind === 'Práctica'
+                                                                            ? pick(language, { es: 'Práctica', en: 'Practice', zh: '实践' })
+                                                                            : presetAcademicKind === 'Examen'
+                                                                                ? pick(language, { es: 'Examen', en: 'Exam', zh: '考试' })
+                                                                                : pick(language, { es: 'Tarea', en: 'Homework', zh: '作业' })}
+                                                            </span>
+                                                            <ChevronDown className="w-3.5 h-3.5" />
+                                                        </button>
+                                                        {showAcademicKindMenu && (
+                                                            <div className="absolute left-0 top-16 z-50 w-36 rounded-2xl bg-white dark:bg-zinc-800 border border-black/10 dark:border-white/15 shadow-xl p-1.5 space-y-0.5">
+                                                                {([
+                                                                    { id: 'Prueba', label: pick(language, { es: 'Prueba', en: 'Quiz', zh: '测验' }) },
+                                                                    { id: 'Ejercicios', label: pick(language, { es: 'Ejercicios', en: 'Exercises', zh: '练习' }) },
+                                                                    { id: 'Práctica', label: pick(language, { es: 'Práctica', en: 'Practice', zh: '实践' }) },
+                                                                    { id: 'Examen', label: pick(language, { es: 'Examen', en: 'Exam', zh: '考试' }) },
+                                                                    { id: 'Tarea', label: pick(language, { es: 'Tarea', en: 'Homework', zh: '作业' }) },
+                                                                ] as const).map((opt) => (
+                                                                    <button
+                                                                        key={opt.id}
+                                                                        type="button"
+                                                                        onClick={() => { setPresetAcademicKind(opt.id); setShowAcademicKindMenu(false) }}
+                                                                        className={`w-full px-3 py-2 rounded-xl text-left text-xs font-bold flex items-center justify-between cursor-pointer transition-colors ${
+                                                                            presetAcademicKind === opt.id
+                                                                                ? 'bg-zinc-900 text-white dark:bg-white dark:text-zinc-900'
+                                                                                : 'hover:bg-black/5 dark:hover:bg-white/10 text-foreground'
+                                                                        }`}
+                                                                    >
+                                                                        <span>{opt.label}</span>
+                                                                        {presetAcademicKind === opt.id && <Check className="w-3.5 h-3.5" />}
+                                                                    </button>
+                                                                ))}
+                                                            </div>
+                                                        )}
+                                                    </div>
+                                                    <input
+                                                        autoFocus
+                                                        type="text"
+                                                        placeholder={pick(language, { es: 'Nombre o tema...', en: 'Topic name...', zh: '主题名称...' })}
+                                                        value={presetAcademicTopic}
+                                                        onChange={(e) => setPresetAcademicTopic(e.target.value)}
+                                                        className="flex-1 min-w-0 h-14 bg-black/[0.03] dark:bg-white/5 border border-black/5 dark:border-white/5 rounded-2xl px-4 outline-none focus:ring-2 focus:ring-blue-400/50 transition-all text-sm font-bold placeholder:text-zinc-400 dark:placeholder:text-muted-foreground/30 shadow-inner"
+                                                    />
+                                                </div>
+                                            </div>
+
+                                            <div className="space-y-2">
+                                                <label className="text-[10px] font-black text-muted-foreground/60 uppercase tracking-widest ml-4">
+                                                    {pick(language, { es: 'Materia', en: 'Subject', zh: '科目' })}
+                                                </label>
+                                                <input
+                                                    type="text"
+                                                    placeholder={pick(language, { es: 'Ej: Química, Matemáticas...', en: 'e.g. Chemistry, Math...', zh: '例如：化学、数学...' })}
+                                                    value={presetAcademicSubject}
+                                                    onChange={(e) => setPresetAcademicSubject(e.target.value)}
+                                                    className="w-full h-13 bg-black/[0.03] dark:bg-white/5 border border-black/5 dark:border-white/5 rounded-2xl px-5 outline-none focus:ring-2 focus:ring-blue-400/50 transition-all text-sm font-semibold placeholder:text-zinc-400 dark:placeholder:text-muted-foreground/30 shadow-inner"
+                                                />
+                                            </div>
+                                        </>
+                                    )}
+
+                                    {(eventPreset === 'general' || eventPreset === 'payment' || eventPreset === 'meeting') && (
+                                        <>
+                                            <div className="space-y-2">
+                                                <label className="text-[10px] font-black text-muted-foreground/60 uppercase tracking-widest ml-4">
+                                                    {eventPreset === 'payment'
+                                                        ? pick(language, { es: 'Concepto del pago', en: 'Payment Title', zh: '付款项目' })
+                                                        : eventPreset === 'meeting'
+                                                            ? pick(language, { es: 'Tema de la reunión', en: 'Meeting Topic', zh: '会议主题' })
+                                                            : pick(language, { es: 'Título del evento', en: 'Event Title', zh: '日程标题' })}
+                                                </label>
+                                                <input
+                                                    autoFocus
+                                                    type="text"
+                                                    placeholder={
+                                                        eventPreset === 'payment'
+                                                            ? pick(language, { es: 'Ej: Internet, Alquiler...', en: 'e.g. Internet, Rent...', zh: '例如：宽带、房租...' })
+                                                            : eventPreset === 'meeting'
+                                                                ? pick(language, { es: 'Ej: Reunión de equipo', en: 'e.g. Team sync', zh: '例如：团队会议' })
+                                                                : pick(language, { es: '¿Qué tienes planeado?', en: "What's happening?", zh: '有什么安排？' })
+                                                    }
+                                                    value={newApptTitle}
+                                                    onChange={(e) => setNewApptTitle(e.target.value)}
+                                                    className="w-full h-14 bg-black/[0.03] dark:bg-white/5 border border-black/5 dark:border-white/5 rounded-2xl px-6 outline-none focus:ring-2 focus:ring-zinc-400 dark:focus:ring-white/20 transition-all text-sm font-bold placeholder:text-zinc-400 dark:placeholder:text-muted-foreground/30 shadow-inner"
+                                                />
+                                            </div>
+
+                                            <div className="space-y-2">
+                                                <label className="text-[10px] font-black text-muted-foreground/60 uppercase tracking-widest ml-4">
+                                                    {eventPreset === 'payment'
+                                                        ? pick(language, { es: 'Monto o detalle (opcional)', en: 'Amount or note (optional)', zh: '金额或备注（可选）' })
+                                                        : eventPreset === 'meeting'
+                                                            ? pick(language, { es: 'Lugar o enlace (opcional)', en: 'Location or link (optional)', zh: '地点或链接（可选）' })
+                                                            : pick(language, { es: 'Descripción (opcional)', en: 'Description (Optional)', zh: '描述（可选）' })}
+                                                </label>
+                                                <textarea
+                                                    placeholder={pick(language, { es: 'Agrega una nota o descripción...', en: 'Add a small description or note...', zh: '添加简短描述或备注...' })}
+                                                    value={newApptNotes}
+                                                    onChange={(e) => setNewApptNotes(e.target.value)}
+                                                    className="w-full h-24 bg-black/[0.03] dark:bg-white/5 border border-black/5 dark:border-white/5 rounded-2xl px-6 py-4 outline-none focus:ring-2 focus:ring-zinc-400 dark:focus:ring-white/20 transition-all text-sm font-medium placeholder:text-zinc-400 dark:placeholder:text-muted-foreground/30 shadow-inner resize-none leading-relaxed"
+                                                />
+                                            </div>
+                                        </>
+                                    )}
                                 </div>
 
                                 {/* Columna Derecha */}
@@ -1146,16 +1481,28 @@ export default function CalendarPage() {
                                                 <input type="file" accept="image/*" onChange={handleEventImageSelect} className="hidden" />
                                             </label>
                                             {newApptImage && (
-                                                <div className="relative w-12 h-12 rounded-xl bg-black/[0.04] dark:bg-white/10 border border-black/10 dark:border-white/10 flex items-center justify-center shrink-0 overflow-hidden">
-                                                    <img src={newApptImage} alt="" className="w-10 h-10 object-contain" />
-                                                    <button
-                                                        type="button"
-                                                        onClick={() => setNewApptImage(null)}
-                                                        className="absolute -top-0.5 -right-0.5 w-4 h-4 rounded-full bg-zinc-900 text-white flex items-center justify-center hover:bg-red-500 transition-colors"
-                                                        aria-label="Remove image"
-                                                    >
-                                                        <X className="w-2.5 h-2.5" />
-                                                    </button>
+                                                <div className="flex items-center gap-1.5 shrink-0">
+                                                    {(eventPreset === 'birthday' || eventPreset === 'medical' || eventPreset === 'academic') && (
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => setNewApptImage(pickRandomPresetImage(eventPreset, newApptImage))}
+                                                            title={pick(language, { es: 'Variar imagen 3D', en: 'Shuffle 3D image', zh: '随机切换3D图标' })}
+                                                            className="w-9 h-12 rounded-xl bg-black/[0.04] dark:bg-white/10 border border-black/10 dark:border-white/10 flex items-center justify-center text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
+                                                        >
+                                                            <Shuffle className="w-3.5 h-3.5" />
+                                                        </button>
+                                                    )}
+                                                    <div className="relative w-12 h-12 rounded-xl bg-black/[0.04] dark:bg-white/10 border border-black/10 dark:border-white/10 flex items-center justify-center shrink-0 overflow-hidden">
+                                                        <img src={newApptImage} alt="" className="w-10 h-10 object-contain" />
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => setNewApptImage(null)}
+                                                            className="absolute -top-0.5 -right-0.5 w-4 h-4 rounded-full bg-zinc-900 text-white flex items-center justify-center hover:bg-red-500 transition-colors"
+                                                            aria-label="Remove image"
+                                                        >
+                                                            <X className="w-2.5 h-2.5" />
+                                                        </button>
+                                                    </div>
                                                 </div>
                                             )}
                                         </div>

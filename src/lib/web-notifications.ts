@@ -199,6 +199,114 @@ function markWebEventNotified(key: string, todayStr: string) {
     }
 }
 
+function formatNotifTime12h(timeStr?: string): string {
+    if (!timeStr || !timeStr.includes(':')) return timeStr || '12:00 PM';
+    const [hS, mS] = timeStr.split(':');
+    const h = parseInt(hS, 10);
+    const m = parseInt(mS, 10);
+    if (isNaN(h) || isNaN(m)) return timeStr;
+    const period = h >= 12 ? 'PM' : 'AM';
+    const h12 = h % 12 === 0 ? 12 : h % 12;
+    return `${h12}:${String(m).padStart(2, '0')} ${period}`;
+}
+
+function buildAppointmentNotifBody(apt: Appointment, isTomorrow: boolean, language: string): string {
+    const preset = apt.presetType || 'general';
+    const time12 = formatNotifTime12h(apt.time);
+
+    if (preset === 'birthday') {
+        const name = (apt.personName || apt.title.replace(/^Cumpleaños de\s+/i, '').replace(/'s Birthday$/i, '')).trim() || apt.title;
+        if (isTomorrow) {
+            return pick(language, {
+                es: `Mañana es el cumpleaños de ${name}`,
+                en: `Tomorrow is ${name}'s birthday`,
+                zh: `明天是${name}的生日`
+            });
+        }
+        return pick(language, {
+            es: `Hoy es el Cumpleaños de ${name} ¿Ya lo felicitaste?`,
+            en: `Today is ${name}'s birthday. Have you wished them happy birthday yet?`,
+            zh: `今天是${name}的生日，你送上祝福了吗？`
+        });
+    }
+
+    if (preset === 'medical') {
+        if (isTomorrow) {
+            return pick(language, {
+                es: `Mañana tienes ${apt.title} a las ${time12}`,
+                en: `Tomorrow you have ${apt.title} at ${time12}`,
+                zh: `明天 ${time12} 您有 ${apt.title}`
+            });
+        }
+        return pick(language, {
+            es: `Recuerde que hoy usted tiene una cita médica pendiente (${apt.title} · ${time12})`,
+            en: `Remember that today you have a pending medical appointment (${apt.title} · ${time12})`,
+            zh: `提醒：您今天有一项待办医疗预约（${apt.title} · ${time12}）`
+        });
+    }
+
+    if (preset === 'academic') {
+        const kind = (apt.academicKind || 'Prueba').trim();
+        const topic = (apt.academicTopic || apt.title).trim();
+        const subject = (apt.academicSubject || '').trim();
+        if (isTomorrow) {
+            return pick(language, {
+                es: `Mañana tienes ${kind.toLowerCase()} ${topic}${subject ? ` sobre la materia de ${subject}` : ''} a las ${time12}, procura estar preparado.`,
+                en: `Tomorrow you have ${kind} ${topic}${subject ? ` for ${subject}` : ''} at ${time12}, make sure to be prepared.`,
+                zh: `明天 ${time12} 有${subject ? `${subject}科目的` : ''}${kind}“${topic}”，请做好准备。`
+            });
+        }
+        return pick(language, {
+            es: `Hoy tienes ${kind.toLowerCase()} ${topic}, ¡da lo mejor de ti!`,
+            en: `Today you have ${kind} ${topic}, give it your best!`,
+            zh: `今天有${kind}“${topic}”，全力以赴吧！`
+        });
+    }
+
+    if (preset === 'payment') {
+        if (isTomorrow) {
+            return pick(language, {
+                es: `Mañana vence el pago de "${apt.title}", tenlo presente.`,
+                en: `Tomorrow payment for "${apt.title}" is due, keep it in mind.`,
+                zh: `明天“${apt.title}”付款到期，请留意。`
+            });
+        }
+        return pick(language, {
+            es: `Hoy toca realizar el pago de "${apt.title}" ¿ya lo realizaste?`,
+            en: `Today payment for "${apt.title}" is due. Have you completed it?`,
+            zh: `今天需要支付“${apt.title}”，您完成了吗？`
+        });
+    }
+
+    if (preset === 'meeting') {
+        if (isTomorrow) {
+            return pick(language, {
+                es: `Mañana tienes "${apt.title}" a las ${time12}.`,
+                en: `Tomorrow you have "${apt.title}" at ${time12}.`,
+                zh: `明天 ${time12} 有“${apt.title}”。`
+            });
+        }
+        return pick(language, {
+            es: `Hoy tienes "${apt.title}" a las ${time12}, ¡prepárate con tiempo!`,
+            en: `Today you have "${apt.title}" at ${time12}, get ready on time!`,
+            zh: `今天 ${time12} 有“${apt.title}”，请提前做好准备！`
+        });
+    }
+
+    if (isTomorrow) {
+        return pick(language, {
+            es: `Mañana tienes "${apt.title}", no te olvides`,
+            en: `Tomorrow you have "${apt.title}", don't forget`,
+            zh: `明天有“${apt.title}”，别忘了`
+        });
+    }
+    return pick(language, {
+        es: `Hoy tienes "${apt.title}" ¿ya lo has completado?`,
+        en: `Today you have "${apt.title}". Have you completed it?`,
+        zh: `今天有“${apt.title}”，您完成了吗？`
+    });
+}
+
 export function checkAppointmentReminders(appointments: Appointment[], language: string) {
     if (typeof window === 'undefined' || !('Notification' in window)) return;
     if (Notification.permission !== 'granted') return;
@@ -214,27 +322,23 @@ export function checkAppointmentReminders(appointments: Appointment[], language:
         // Only notify for pending events
         if (apt.status && apt.status !== 'pending') continue;
 
-        if (apt.date === todayStr) {
+        const isYearly = apt.recurrence === 'yearly' && apt.date.length >= 10;
+        const matchesToday = isYearly ? apt.date.slice(5) === todayStr.slice(5) : apt.date === todayStr;
+        const matchesTomorrow = isYearly ? apt.date.slice(5) === tomorrowStr.slice(5) : apt.date === tomorrowStr;
+
+        if (matchesToday) {
             const key = `apt-today-${apt.id}-${todayStr}`;
             if (!hasWebEventBeenNotified(key)) {
                 const title = pick(language, { es: '📅 Recordatorio de Evento', en: '📅 Event Reminder', zh: '📅 事件提醒' });
-                const body = pick(language, {
-                    es: `Hoy tienes "${apt.title}" ¿ya lo has completado?`,
-                    en: `Today you have "${apt.title}". Have you completed it?`,
-                    zh: `今天有“${apt.title}”，您完成了吗？`
-                });
+                const body = buildAppointmentNotifBody(apt, false, language);
                 sendNotification(title, body, key);
                 markWebEventNotified(key, todayStr);
             }
-        } else if (apt.date === tomorrowStr) {
+        } else if (matchesTomorrow) {
             const key = `apt-tomorrow-${apt.id}-${todayStr}`;
             if (!hasWebEventBeenNotified(key)) {
                 const title = pick(language, { es: '🗓️ Recordatorio de Evento', en: '🗓️ Event Reminder', zh: '🗓️ 事件提醒' });
-                const body = pick(language, {
-                    es: `Mañana tienes "${apt.title}", no te olvides`,
-                    en: `Tomorrow you have "${apt.title}", don't forget`,
-                    zh: `明天有“${apt.title}”，别忘了`
-                });
+                const body = buildAppointmentNotifBody(apt, true, language);
                 sendNotification(title, body, key);
                 markWebEventNotified(key, todayStr);
             }

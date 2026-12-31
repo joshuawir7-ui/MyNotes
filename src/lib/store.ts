@@ -1322,6 +1322,8 @@ export interface Transaction {
     lastUpdated?: number
 }
 
+export type EventPresetType = 'general' | 'birthday' | 'medical' | 'academic' | 'payment' | 'meeting'
+
 export interface Appointment {
     id: string
     title: string
@@ -1335,6 +1337,11 @@ export interface Appointment {
     widgetColor?: 'pink' | 'red' | 'yellow' | 'green' | 'purple' | 'blue' | 'turquoise' | 'orange'
     recurrence?: 'none' | 'daily' | 'weekdays' | 'weekly' | 'monthly' | 'yearly'
     isSystemHoliday?: boolean
+    presetType?: EventPresetType
+    personName?: string
+    academicKind?: string
+    academicTopic?: string
+    academicSubject?: string
     lastUpdated?: number
 }
 

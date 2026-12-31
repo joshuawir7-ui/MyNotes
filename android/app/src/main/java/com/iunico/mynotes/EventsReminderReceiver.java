@@ -54,8 +54,10 @@ public class EventsReminderReceiver extends BroadcastReceiver {
 
                 String todayStr = getTodayString();
                 String tomorrowStr = getTomorrowString();
-                boolean isToday = todayStr.equals(date);
-                boolean isTomorrow = tomorrowStr.equals(date);
+                JSONObject aptObj = findAppointmentById(context, appointmentId);
+                String effectiveDate = resolveEffectiveDate(aptObj, date, todayStr, tomorrowStr);
+                boolean isToday = todayStr.equals(effectiveDate);
+                boolean isTomorrow = tomorrowStr.equals(effectiveDate);
                 if (!isToday && !isTomorrow) {
                     // Fallback to full scan if date shifted
                     checkAndShowEventNotifications(context);
@@ -69,9 +71,9 @@ public class EventsReminderReceiver extends BroadcastReceiver {
                 if (sentValue.equals(alreadySent)) return;
 
                 if (isTomorrow) {
-                    showTomorrowNotification(context, title != null ? title : "Evento", color != null ? color : "#7f0df2", notificationId);
+                    showTomorrowNotification(context, aptObj, title != null ? title : "Evento", color != null ? color : "#7f0df2", notificationId);
                 } else {
-                    showTodayNotification(context, appointmentId, title != null ? title : "Evento", color != null ? color : "#7f0df2", notificationId);
+                    showTodayNotification(context, appointmentId, aptObj, title != null ? title : "Evento", color != null ? color : "#7f0df2", notificationId);
                 }
                 notifPrefs.edit().putString(appointmentId, sentValue).apply();
             }
@@ -148,8 +150,9 @@ public class EventsReminderReceiver extends BroadcastReceiver {
                 if (id.isEmpty() || date.isEmpty()) continue;
                 if (!"pending".equals(status)) continue;
 
-                boolean isToday = todayStr.equals(date);
-                boolean isTomorrow = tomorrowStr.equals(date);
+                String effectiveDate = resolveEffectiveDate(apt, date, todayStr, tomorrowStr);
+                boolean isToday = todayStr.equals(effectiveDate);
+                boolean isTomorrow = tomorrowStr.equals(effectiveDate);
                 if (!isToday && !isTomorrow) continue;
 
                 String sentValue = todayStr + "_" + (isTomorrow ? "tomorrow" : "today");
@@ -158,9 +161,9 @@ public class EventsReminderReceiver extends BroadcastReceiver {
 
                 int notificationId = id.hashCode();
                 if (isTomorrow) {
-                    showTomorrowNotification(context, title, color, notificationId);
+                    showTomorrowNotification(context, apt, title, color, notificationId);
                 } else {
-                    showTodayNotification(context, id, title, color, notificationId);
+                    showTodayNotification(context, id, apt, title, color, notificationId);
                 }
 
                 notifEditor.putString(id, sentValue);
@@ -223,11 +226,25 @@ public class EventsReminderReceiver extends BroadcastReceiver {
                 String status = apt.optString("status", "pending");
                 String color  = apt.optString("color", "#7f0df2");
 
+                String recurrence = apt.optString("recurrence", "none");
+                String presetType = apt.optString("presetType", "general");
                 if (id.isEmpty() || date.isEmpty()) continue;
                 if (!"pending".equals(status)) continue;
-                if (date.compareTo(todayStr) < 0) continue; // Past event
 
-                Date parsedDate = sdf.parse(date);
+                String targetDateStr = date;
+                if ("yearly".equals(recurrence) && date.length() >= 10) {
+                    String mmDd = date.substring(5);
+                    String thisYearDate = todayStr.substring(0, 4) + "-" + mmDd;
+                    if (thisYearDate.compareTo(todayStr) >= 0) {
+                        targetDateStr = thisYearDate;
+                    } else {
+                        int nextY = Integer.parseInt(todayStr.substring(0, 4)) + 1;
+                        targetDateStr = nextY + "-" + mmDd;
+                    }
+                }
+                if (targetDateStr.compareTo(todayStr) < 0) continue; // Past event
+
+                Date parsedDate = sdf.parse(targetDateStr);
                 if (parsedDate == null) continue;
 
                 int slotHour = NotificationSlots.assignSlotHour(id);
@@ -249,11 +266,16 @@ public class EventsReminderReceiver extends BroadcastReceiver {
                     } catch (Exception ignored) {}
                 }
 
-                // Alarm 1: Day of event at event time (or assigned slot hour if no time set)
+                // Alarm 1: Day of event (Medical preset fires at 12:00 AM midnight regardless of time setting)
                 Calendar dayOfCal = Calendar.getInstance();
                 dayOfCal.setTime(parsedDate);
-                dayOfCal.set(Calendar.HOUR_OF_DAY, eventHour);
-                dayOfCal.set(Calendar.MINUTE, eventMinute);
+                if ("medical".equals(presetType)) {
+                    dayOfCal.set(Calendar.HOUR_OF_DAY, 0);
+                    dayOfCal.set(Calendar.MINUTE, 0);
+                } else {
+                    dayOfCal.set(Calendar.HOUR_OF_DAY, eventHour);
+                    dayOfCal.set(Calendar.MINUTE, eventMinute);
+                }
                 dayOfCal.set(Calendar.SECOND, 0);
                 dayOfCal.set(Calendar.MILLISECOND, 0);
 
@@ -263,7 +285,7 @@ public class EventsReminderReceiver extends BroadcastReceiver {
                     alarmIntent.setAction(ACTION_SHOW_SINGLE_EVENT);
                     alarmIntent.putExtra("appointment_id",    id);
                     alarmIntent.putExtra("appointment_title", title);
-                    alarmIntent.putExtra("appointment_date",  date);
+                    alarmIntent.putExtra("appointment_date",  targetDateStr);
                     alarmIntent.putExtra("appointment_color", color);
                     alarmIntent.putExtra("is_tomorrow",       false);
                     alarmIntent.putExtra("notification_id",   notificationId);
@@ -273,9 +295,14 @@ public class EventsReminderReceiver extends BroadcastReceiver {
                     scheduleExactAlarm(alarmManager, dayOfCal.getTimeInMillis(), pendingIntent);
                 }
 
-                // Alarm 2: Day before event at assigned slot hour ("Mañana tienes...")
-                Calendar dayBeforeCal = (Calendar) dayOfCal.clone();
+                // Alarm 2: Day before event at eventHour/slotHour ("Mañana tienes...")
+                Calendar dayBeforeCal = Calendar.getInstance();
+                dayBeforeCal.setTime(parsedDate);
                 dayBeforeCal.add(Calendar.DAY_OF_YEAR, -1);
+                dayBeforeCal.set(Calendar.HOUR_OF_DAY, eventHour);
+                dayBeforeCal.set(Calendar.MINUTE, eventMinute);
+                dayBeforeCal.set(Calendar.SECOND, 0);
+                dayBeforeCal.set(Calendar.MILLISECOND, 0);
                 if (dayBeforeCal.getTimeInMillis() > System.currentTimeMillis()) {
                     int notificationId = id.hashCode();
                     int reqCode = notificationId ^ 0x5A5A5A5A;
@@ -283,7 +310,7 @@ public class EventsReminderReceiver extends BroadcastReceiver {
                     alarmIntent.setAction(ACTION_SHOW_SINGLE_EVENT);
                     alarmIntent.putExtra("appointment_id",    id);
                     alarmIntent.putExtra("appointment_title", title);
-                    alarmIntent.putExtra("appointment_date",  date);
+                    alarmIntent.putExtra("appointment_date",  targetDateStr);
                     alarmIntent.putExtra("appointment_color", color);
                     alarmIntent.putExtra("is_tomorrow",       true);
                     alarmIntent.putExtra("notification_id",   notificationId);
@@ -329,10 +356,139 @@ public class EventsReminderReceiver extends BroadcastReceiver {
     // Notification builders
     // ─────────────────────────────────────────────────────────────────────────
 
-    private static void showTodayNotification(Context context, String appointmentId, String title, String color, int notificationId) {
+    private static JSONObject findAppointmentById(Context context, String appointmentId) {
+        if (appointmentId == null) return null;
+        try {
+            SharedPreferences prefs = context.getSharedPreferences("WidgetData", Context.MODE_PRIVATE);
+            JSONArray arr = new JSONArray(prefs.getString("appointments", "[]"));
+            for (int i = 0; i < arr.length(); i++) {
+                JSONObject apt = arr.getJSONObject(i);
+                if (appointmentId.equals(apt.optString("id", ""))) return apt;
+            }
+        } catch (Exception ignored) {}
+        return null;
+    }
+
+    private static String resolveEffectiveDate(JSONObject apt, String fallbackDate, String todayStr, String tomorrowStr) {
+        String d = fallbackDate != null ? fallbackDate : (apt != null ? apt.optString("date", "") : "");
+        if (apt != null && "yearly".equals(apt.optString("recurrence", "none")) && d.length() >= 10) {
+            String mmDd = d.substring(5);
+            if (todayStr.substring(5).equals(mmDd)) return todayStr;
+            if (tomorrowStr.substring(5).equals(mmDd)) return tomorrowStr;
+        }
+        return d;
+    }
+
+    private static String formatTime12h(String timeStr) {
+        if (timeStr == null || !timeStr.contains(":")) return "12:00 PM";
+        try {
+            String[] parts = timeStr.trim().split(":");
+            int h = Integer.parseInt(parts[0].replaceAll("[^0-9]", ""));
+            int m = Integer.parseInt(parts[1].replaceAll("[^0-9]", ""));
+            String period = h >= 12 ? "PM" : "AM";
+            int h12 = (h % 12 == 0) ? 12 : (h % 12);
+            return String.format(Locale.US, "%d:%02d %s", h12, m, period);
+        } catch (Exception e) {
+            return timeStr;
+        }
+    }
+
+    private static String buildPresetHtml(JSONObject apt, String title, String color, boolean isTomorrow, String lang) {
+        String preset = apt != null ? apt.optString("presetType", "general") : "general";
+        String time12 = formatTime12h(apt != null ? apt.optString("time", "12:00") : "12:00");
+        String boldTitle = "<font color=\"" + color + "\"><b>" + title + "</b></font>";
+
+        if ("birthday".equals(preset)) {
+            String name = apt != null ? apt.optString("personName", "").trim() : "";
+            if (name.isEmpty()) {
+                name = title.replaceFirst("(?i)^Cumpleaños de\\s+", "").replaceFirst("(?i)'s Birthday$", "").trim();
+                if (name.isEmpty()) name = title;
+            }
+            String boldName = "<font color=\"" + color + "\"><b>" + name + "</b></font>";
+            if (isTomorrow) {
+                if ("en".equals(lang)) return "Tomorrow is " + boldName + "'s birthday";
+                if ("zh".equals(lang)) return "明天是 " + boldName + " 的生日";
+                return "Mañana es el cumpleaños de " + boldName;
+            } else {
+                if ("en".equals(lang)) return "Today is " + boldName + "'s birthday. Have you wished them happy birthday yet?";
+                if ("zh".equals(lang)) return "今天是 " + boldName + " 的生日，你送上祝福了吗？";
+                return "Hoy es el Cumpleaños de " + boldName + " ¿Ya lo felicitaste?";
+            }
+        }
+
+        if ("medical".equals(preset)) {
+            if (isTomorrow) {
+                if ("en".equals(lang)) return "Tomorrow you have " + boldTitle + " at " + time12;
+                if ("zh".equals(lang)) return "明天 " + time12 + " 您有 " + boldTitle;
+                return "Mañana tienes " + boldTitle + " a las " + time12;
+            } else {
+                if ("en".equals(lang)) return "Remember that today you have a pending medical appointment (" + boldTitle + " · " + time12 + ")";
+                if ("zh".equals(lang)) return "提醒：您今天有一项待办医疗预约（" + boldTitle + " · " + time12 + "）";
+                return "Recuerde que hoy usted tiene una cita médica pendiente (" + boldTitle + " · " + time12 + ")";
+            }
+        }
+
+        if ("academic".equals(preset)) {
+            String kind = apt != null ? apt.optString("academicKind", "Prueba").trim() : "Prueba";
+            String topic = apt != null ? apt.optString("academicTopic", title).trim() : title;
+            String subject = apt != null ? apt.optString("academicSubject", "").trim() : "";
+            String boldTopic = "<font color=\"" + color + "\"><b>" + topic + "</b></font>";
+            if (isTomorrow) {
+                if ("en".equals(lang)) {
+                    return "Tomorrow you have " + kind + " " + boldTopic + (!subject.isEmpty() ? " for <b>" + subject + "</b>" : "") + " at " + time12 + ", make sure to be prepared.";
+                }
+                if ("zh".equals(lang)) {
+                    return "明天 " + time12 + " 有" + (!subject.isEmpty() ? "<b>" + subject + "</b>科目的" : "") + kind + "“" + boldTopic + "”，请做好准备。";
+                }
+                return "Mañana tienes " + kind.toLowerCase(Locale.ROOT) + " " + boldTopic + (!subject.isEmpty() ? " sobre la materia de <b>" + subject + "</b>" : "") + " a las " + time12 + ", procura estar preparado.";
+            } else {
+                if ("en".equals(lang)) return "Today you have " + kind + " " + boldTopic + ", give it your best!";
+                if ("zh".equals(lang)) return "今天有" + kind + "“" + boldTopic + "”，全力以赴吧！";
+                return "Hoy tienes " + kind.toLowerCase(Locale.ROOT) + " " + boldTopic + ", ¡da lo mejor de ti!";
+            }
+        }
+
+        if ("payment".equals(preset)) {
+            if (isTomorrow) {
+                if ("en".equals(lang)) return "Tomorrow payment for " + boldTitle + " is due, keep it in mind.";
+                if ("zh".equals(lang)) return "明天 " + boldTitle + " 付款到期，请留意。";
+                return "Mañana vence el pago de " + boldTitle + ", tenlo presente.";
+            } else {
+                if ("en".equals(lang)) return "Today payment for " + boldTitle + " is due. Have you completed it?";
+                if ("zh".equals(lang)) return "今天需要支付 " + boldTitle + "，您完成了吗？";
+                return "Hoy toca realizar el pago de " + boldTitle + " ¿ya lo realizaste?";
+            }
+        }
+
+        if ("meeting".equals(preset)) {
+            if (isTomorrow) {
+                if ("en".equals(lang)) return "Tomorrow you have " + boldTitle + " at " + time12 + ".";
+                if ("zh".equals(lang)) return "明天 " + time12 + " 有 " + boldTitle + "。";
+                return "Mañana tienes " + boldTitle + " a las " + time12 + ".";
+            } else {
+                if ("en".equals(lang)) return "Today you have " + boldTitle + " at " + time12 + ", get ready on time!";
+                if ("zh".equals(lang)) return "今天 " + time12 + " 有 " + boldTitle + "，请提前做好准备！";
+                return "Hoy tienes " + boldTitle + " a las " + time12 + ", ¡prepárate con tiempo!";
+            }
+        }
+
+        if (isTomorrow) {
+            if ("en".equals(lang)) return "Tomorrow you have " + boldTitle + ", don't forget";
+            if ("zh".equals(lang)) return "明天有 " + boldTitle + "，别忘了";
+            return "Mañana tienes " + boldTitle + " no te olvides";
+        } else {
+            if ("en".equals(lang)) return "Today you have " + boldTitle + ". Have you completed it?";
+            if ("zh".equals(lang)) return "今天有 " + boldTitle + "，您完成了吗？";
+            return "Hoy tienes " + boldTitle + " ¿ya lo has completado?";
+        }
+    }
+
+    private static void showTodayNotification(Context context, String appointmentId, JSONObject apt, String title, String color, int notificationId) {
         createNotificationChannel(context);
 
-        String textHtml = "Hoy tienes <font color=\"" + color + "\"><b>" + title + "</b></font> ¿ya lo has completado?";
+        SharedPreferences langPrefs = context.getSharedPreferences("WidgetData", Context.MODE_PRIVATE);
+        String lang = langPrefs.getString("language", "es");
+        String textHtml = buildPresetHtml(apt, title, color, false, lang);
         CharSequence contentText;
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
             contentText = Html.fromHtml(textHtml, Html.FROM_HTML_MODE_LEGACY);
@@ -352,8 +508,6 @@ public class EventsReminderReceiver extends BroadcastReceiver {
         PendingIntent completePendingIntent = PendingIntent.getBroadcast(
                 context, notificationId * 2, completeIntent, completeFlags);
 
-        SharedPreferences langPrefs = context.getSharedPreferences("WidgetData", Context.MODE_PRIVATE);
-        String lang = langPrefs.getString("language", "es");
         String completeLabel = "es".equals(lang) ? "Completado" : "zh".equals(lang) ? "已完成" : "Completed";
         String dismissLabel = "es".equals(lang) ? "Aún no" : "zh".equals(lang) ? "稍后" : "Not yet";
         String eventNotifTitle = "es".equals(lang) ? "Recordatorio de Evento" : "zh".equals(lang) ? "事件提醒" : "Event Reminder";
@@ -400,17 +554,13 @@ public class EventsReminderReceiver extends BroadcastReceiver {
         NotificationManagerCompat.from(context).notify(notificationId, builder.build());
     }
 
-    private static void showTomorrowNotification(Context context, String title, String color, int notificationId) {
+    private static void showTomorrowNotification(Context context, JSONObject apt, String title, String color, int notificationId) {
         createNotificationChannel(context);
 
         SharedPreferences langPrefs = context.getSharedPreferences("WidgetData", Context.MODE_PRIVATE);
         String lang = langPrefs.getString("language", "es");
         String eventNotifTitle = "es".equals(lang) ? "Recordatorio de Evento" : "zh".equals(lang) ? "事件提醒" : "Event Reminder";
-        String textHtml = "es".equals(lang)
-            ? "Mañana tienes <font color=\"" + color + "\"><b>" + title + "</b></font> no te olvides"
-            : "zh".equals(lang)
-                ? "明天有 <font color=\"" + color + "\"><b>" + title + "</b></font>，别忘了"
-                : "Tomorrow you have <font color=\"" + color + "\"><b>" + title + "</b></font>, don't forget";
+        String textHtml = buildPresetHtml(apt, title, color, true, lang);
         CharSequence contentText;
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
             contentText = Html.fromHtml(textHtml, Html.FROM_HTML_MODE_LEGACY);
