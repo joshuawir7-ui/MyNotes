@@ -61,7 +61,7 @@ export function getYearlyHolidayImage(eventId: string, year: number): string | u
     return pool[idx]
 }
 
-export const PRESET_IMAGE_POOLS: Record<'birthday' | 'medical' | 'academic', string[]> = {
+export const PRESET_IMAGE_POOLS: Record<'birthday' | 'medical' | 'academic' | 'payment' | 'meeting', string[]> = {
     birthday: [
         "/images/presets/birthday-cake.webp",
         "/images/presets/birthday-hat.webp",
@@ -78,9 +78,19 @@ export const PRESET_IMAGE_POOLS: Record<'birthday' | 'medical' | 'academic', str
         "/images/presets/study-book-open.webp",
         "/images/presets/study-books-stack.webp",
     ],
+    payment: [
+        "/images/presets/payment-1.webp",
+    ],
+    meeting: [
+        "/images/presets/meeting-1.webp",
+        "/images/presets/meeting-2.webp",
+        "/images/presets/meeting-3.webp",
+        "/images/presets/meeting-4.webp",
+        "/images/presets/meeting-5.webp",
+    ],
 }
 
-export function pickRandomPresetImage(preset: 'birthday' | 'medical' | 'academic', excludeUrl?: string | null): string {
+export function pickRandomPresetImage(preset: 'birthday' | 'medical' | 'academic' | 'payment' | 'meeting', excludeUrl?: string | null): string {
     const pool = PRESET_IMAGE_POOLS[preset]
     if (!pool || pool.length === 0) return ""
     const candidates = excludeUrl && pool.length > 1 ? pool.filter(u => u !== excludeUrl) : pool

@@ -6,7 +6,7 @@ import { useTheme } from "next-themes"
 import { motion, AnimatePresence } from "framer-motion"
 import { useStore } from "@/lib/store"
 import { lt } from "@/lib/i18n-inline"
-import { Sparkles, X, Settings2, Send, Trash2, CheckCircle2, Eye, EyeOff, Loader2, FileText, Images, RefreshCw, Mic, Database, Wallet, Target, CalendarDays, Clock, Check, ArrowLeft } from "lucide-react"
+import { Sparkles, X, Settings2, Send, Trash2, Plus, CheckCircle2, Eye, EyeOff, Loader2, FileText, Images, RefreshCw, Mic, Database, Wallet, Target, CalendarDays, Clock, Check, ArrowLeft } from "lucide-react"
 import { getFileIcon } from "@/lib/file-icons"
 import { FloatingLiveDictationButton } from "@/components/notes/voice-note"
 import { captureChoreoSnapshot, playChoreographyFLIP } from "@/lib/ai-choreography"
@@ -840,7 +840,7 @@ export function AiAssistantPanel() {
                                     className="p-2 rounded-full hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
                                     title="Nueva conversación"
                                 >
-                                    <Trash2 className="w-4 h-4" />
+                                    <Plus className="w-4 h-4" />
                                 </button>
                                 <button
                                     type="button"

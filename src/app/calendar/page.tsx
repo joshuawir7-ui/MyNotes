@@ -71,13 +71,13 @@ export default function CalendarPage() {
             setSelectedColor('#f59e0b')
             setNewApptWidgetColor('yellow')
             setNewApptTitle('')
-            setNewApptImage(null)
+            setNewApptImage(pickRandomPresetImage('payment'))
         } else if (nextPreset === 'meeting') {
             setNewApptRecurrence('none')
             setSelectedColor('#8b5cf6')
             setNewApptWidgetColor('purple')
             setNewApptTitle('')
-            setNewApptImage(null)
+            setNewApptImage(pickRandomPresetImage('meeting'))
         } else {
             setNewApptRecurrence('none')
             setSelectedColor('#7f0df2')
@@ -1003,13 +1003,45 @@ export default function CalendarPage() {
                                                                     {apt.notes}
                                                                 </div>
                                                             )}
-                                                            <div className="text-[10px] font-bold text-muted-foreground flex items-center gap-1.5 mt-2 tracking-wide uppercase opacity-50">
-                                                                <Clock className="w-3 h-3 text-primary" /> {formatTime12h(apt.time)}
+                                                            <div className="text-[10px] font-bold text-muted-foreground flex items-center gap-2.5 mt-2 tracking-wide uppercase opacity-70 flex-wrap">
+                                                                <span className="flex items-center gap-1.5">
+                                                                    <Clock className="w-3 h-3 text-primary" /> {formatTime12h(apt.time)}
+                                                                </span>
+                                                                {apt.recurrence && apt.recurrence !== 'none' && (
+                                                                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-primary/10 text-primary text-[9px] font-black">
+                                                                        <Repeat className="w-2.5 h-2.5" />
+                                                                        {getRecurrenceLabel(apt.recurrence)}
+                                                                    </span>
+                                                                )}
                                                             </div>
                                                         </div>
                                                     </div>
 
                                                     <div className="flex items-center justify-end gap-1.5 pt-2 border-t border-white/5 flex-wrap">
+                                                        {apt.recurrence && apt.recurrence !== 'none' && (
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => {
+                                                                    updateAppointment(apt.id, {
+                                                                        recurrence: 'none',
+                                                                        ...(selectedDate && apt.date < selectedDate ? { date: selectedDate } : {}),
+                                                                    })
+                                                                    useStore.getState().showToast(
+                                                                        pick(language, {
+                                                                            es: 'Repetición del evento detenida',
+                                                                            en: 'Event repetition stopped',
+                                                                            zh: '已停止日程重复',
+                                                                        }),
+                                                                        'success'
+                                                                    )
+                                                                }}
+                                                                className="mr-auto px-2.5 py-1.5 rounded-xl text-[11px] font-bold flex items-center gap-1.5 text-amber-600 dark:text-amber-400 hover:bg-amber-500/15 transition-all cursor-pointer"
+                                                                title={pick(language, { es: 'Detener repetición', en: 'Stop repetition', zh: '停止重复' })}
+                                                            >
+                                                                <Repeat className="w-3.5 h-3.5" />
+                                                                <span>{pick(language, { es: 'Detener repetición', en: 'Stop repeat', zh: '停止重复' })}</span>
+                                                            </button>
+                                                        )}
                                                         <button
                                                             onClick={() => updateAppointment(apt.id, { status: apt.status === 'attendance' ? 'pending' : 'attendance' })}
                                                             className={`p-2 rounded-xl transition-all scale-90 hover:scale-100 ${apt.status === 'attendance' ? 'bg-green-500 text-black shadow-lg shadow-green-500/20' : 'hover:bg-green-500/20 text-green-500'}`}
@@ -1152,9 +1184,9 @@ export default function CalendarPage() {
                     />
                     <div className="no-scrollbar w-full max-w-md md:max-w-2xl max-h-[88vh] overflow-y-auto relative bg-white dark:bg-zinc-900 rounded-[2.2rem] border border-zinc-200 dark:border-white/10 p-6 sm:p-8 shadow-[0_20px_50px_rgba(0,0,0,0.22)] animate-in zoom-in-95 duration-300">
                         <div className="flex flex-col items-center text-center mb-5">
-                            <div className="w-14 h-14 rounded-[1.5rem] bg-zinc-500/10 flex items-center justify-center mb-3 overflow-hidden">
-                                {newApptImage && (eventPreset === 'birthday' || eventPreset === 'medical' || eventPreset === 'academic') ? (
-                                    <img src={newApptImage} alt="" className="w-11 h-11 object-contain" />
+                            <div className="w-14 h-14 flex items-center justify-center mb-2 overflow-hidden">
+                                {newApptImage && eventPreset !== 'general' ? (
+                                    <img src={newApptImage} alt="" className="w-12 h-12 object-contain" />
                                 ) : (
                                     <AlertCircle className="w-7 h-7 text-zinc-500 dark:text-zinc-400" />
                                 )}
@@ -1166,23 +1198,23 @@ export default function CalendarPage() {
                                 {pick(language, { es: 'Fecha', en: 'Selected', zh: '日期' })}: {selectedDate}
                             </p>
 
-                            {/* Preconfigured Event Type Selector Bar (single row, icon-only) */}
-                            <div className="mt-4 flex flex-nowrap items-center justify-center gap-2">
+                            {/* Preconfigured Event Type Selector Bar (single row, icon-only, no gray background) */}
+                            <div className="mt-4 flex flex-nowrap items-center justify-center gap-3">
                                 {([
-                                    { id: 'general' as EventPresetType, label: pick(language, { es: 'Normal', en: 'General', zh: '常规' }), icon: <Calendar className="w-4 h-4" /> },
-                                    { id: 'birthday' as EventPresetType, label: pick(language, { es: 'Cumpleaños', en: 'Birthday', zh: '生日' }), icon: <Cake className="w-4 h-4" /> },
+                                    { id: 'general' as EventPresetType, label: pick(language, { es: 'Normal', en: 'General', zh: '常规' }), icon: <Calendar className="w-5 h-5" /> },
+                                    { id: 'birthday' as EventPresetType, label: pick(language, { es: 'Cumpleaños', en: 'Birthday', zh: '生日' }), icon: <Cake className="w-5 h-5" /> },
                                     {
                                         id: 'medical' as EventPresetType,
                                         label: pick(language, { es: 'Cita Médica', en: 'Medical', zh: '医疗预约' }),
                                         icon: (
-                                            <svg viewBox="0 0 24 24" className="w-4 h-4 fill-current" aria-hidden="true">
+                                            <svg viewBox="0 0 24 24" className="w-5 h-5 fill-current" aria-hidden="true">
                                                 <path d="M9 3h6a1 1 0 0 1 1 1v4h4a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1h-4v4a1 1 0 0 1-1 1H9a1 1 0 0 1-1-1v-4H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1h4V4a1 1 0 0 1 1-1z" />
                                             </svg>
                                         ),
                                     },
-                                    { id: 'academic' as EventPresetType, label: pick(language, { es: 'Académico', en: 'Academic', zh: '学业' }), icon: <BookOpen className="w-4 h-4" /> },
-                                    { id: 'payment' as EventPresetType, label: pick(language, { es: 'Pago', en: 'Payment', zh: '账单' }), icon: <CreditCard className="w-4 h-4" /> },
-                                    { id: 'meeting' as EventPresetType, label: pick(language, { es: 'Reunión', en: 'Meeting', zh: '会议' }), icon: <Users className="w-4 h-4" /> },
+                                    { id: 'academic' as EventPresetType, label: pick(language, { es: 'Académico', en: 'Academic', zh: '学业' }), icon: <BookOpen className="w-5 h-5" /> },
+                                    { id: 'payment' as EventPresetType, label: pick(language, { es: 'Pago', en: 'Payment', zh: '账单' }), icon: <CreditCard className="w-5 h-5" /> },
+                                    { id: 'meeting' as EventPresetType, label: pick(language, { es: 'Reunión', en: 'Meeting', zh: '会议' }), icon: <Users className="w-5 h-5" /> },
                                 ]).map((p) => {
                                     const active = eventPreset === p.id
                                     return (
@@ -1192,10 +1224,10 @@ export default function CalendarPage() {
                                             onClick={() => selectEventPreset(p.id)}
                                             title={p.label}
                                             aria-label={p.label}
-                                            className={`w-10 h-10 rounded-full shrink-0 flex items-center justify-center transition-all cursor-pointer border ${
+                                            className={`relative w-10 h-10 shrink-0 flex items-center justify-center bg-transparent transition-all cursor-pointer ${
                                                 active
-                                                    ? 'bg-zinc-900 text-white border-zinc-900 dark:bg-white dark:text-zinc-900 dark:border-white shadow-md scale-105'
-                                                    : 'bg-black/[0.04] dark:bg-white/[0.06] text-zinc-600 dark:text-zinc-300 border-black/5 dark:border-white/10 hover:bg-black/[0.08] dark:hover:bg-white/10'
+                                                    ? 'text-zinc-950 dark:text-white scale-115 after:content-[""] after:absolute after:bottom-0.5 after:w-1.5 after:h-1.5 after:rounded-full after:bg-zinc-950 dark:after:bg-white'
+                                                    : 'text-zinc-400 dark:text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200'
                                             }`}
                                         >
                                             {p.icon}
@@ -1482,7 +1514,7 @@ export default function CalendarPage() {
                                             </label>
                                             {newApptImage && (
                                                 <div className="flex items-center gap-1.5 shrink-0">
-                                                    {(eventPreset === 'birthday' || eventPreset === 'medical' || eventPreset === 'academic') && (
+                                                    {(eventPreset === 'birthday' || eventPreset === 'medical' || eventPreset === 'academic' || eventPreset === 'meeting') && (
                                                         <button
                                                             type="button"
                                                             onClick={() => setNewApptImage(pickRandomPresetImage(eventPreset, newApptImage))}
