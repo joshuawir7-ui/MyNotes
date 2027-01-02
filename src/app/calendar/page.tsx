@@ -41,6 +41,7 @@ export default function CalendarPage() {
     const [eventPreset, setEventPreset] = useState<EventPresetType>('general')
     const [presetPersonName, setPresetPersonName] = useState("")
     const [presetMedicalPlace, setPresetMedicalPlace] = useState("")
+    const [presetMeetingPlace, setPresetMeetingPlace] = useState("")
     const [presetAcademicKind, setPresetAcademicKind] = useState<'Prueba' | 'Ejercicios' | 'Práctica' | 'Examen' | 'Tarea'>('Prueba')
     const [presetAcademicTopic, setPresetAcademicTopic] = useState("")
     const [presetAcademicSubject, setPresetAcademicSubject] = useState("")
@@ -509,13 +510,16 @@ export default function CalendarPage() {
 
         if (eventPreset === 'birthday') {
             const pName = presetPersonName.trim()
-            if (!pName) return
-            personNameMeta = pName
-            finalTitle = pick(language, {
-                es: `Cumpleaños de ${pName}`,
-                en: `${pName}'s Birthday`,
-                zh: `${pName}的生日`,
-            })
+            if (pName) {
+                personNameMeta = pName
+                finalTitle = pick(language, {
+                    es: `Cumpleaños de ${pName}`,
+                    en: `${pName}'s Birthday`,
+                    zh: `${pName}的生日`,
+                })
+            } else {
+                finalTitle = pick(language, { es: 'Cumpleaños', en: 'Birthday', zh: '生日' })
+            }
         } else if (eventPreset === 'medical') {
             finalTitle = finalTitle || pick(language, { es: 'Cita Médica', en: 'Medical Appointment', zh: '医疗预约' })
             const place = presetMedicalPlace.trim()
@@ -525,25 +529,33 @@ export default function CalendarPage() {
                 zh: '请尽量提前一小时到达。',
             })
             const parts = [
-                place ? `${pick(language, { es: 'Lugar', en: 'Location', zh: '地点' })}: ${place}` : '',
+                place ? `${pick(language, { es: 'Ubicación', en: 'Location', zh: '地点' })}: ${place}` : '',
                 finalNotes,
                 tip,
             ].filter(Boolean)
             finalNotes = parts.join(' · ')
         } else if (eventPreset === 'academic') {
             const topic = presetAcademicTopic.trim()
-            if (!topic) return
             const subj = presetAcademicSubject.trim()
             academicKindMeta = presetAcademicKind
-            academicTopicMeta = topic
+            academicTopicMeta = topic || presetAcademicKind
             academicSubjectMeta = subj || undefined
-            finalTitle = `${presetAcademicKind}: ${topic}`
+            finalTitle = topic ? `${presetAcademicKind}: ${topic}` : presetAcademicKind
             finalNotes = [
                 subj ? `${pick(language, { es: 'Materia', en: 'Subject', zh: '科目' })}: ${subj}` : '',
                 finalNotes,
             ].filter(Boolean).join(' · ')
+        } else if (eventPreset === 'meeting') {
+            finalTitle = finalTitle || pick(language, { es: 'Reunión', en: 'Meeting', zh: '会议' })
+            const place = presetMeetingPlace.trim()
+            finalNotes = [
+                place ? `${pick(language, { es: 'Lugar', en: 'Place', zh: '地点' })}: ${place}` : '',
+                finalNotes,
+            ].filter(Boolean).join(' · ')
+        } else if (eventPreset === 'payment') {
+            finalTitle = finalTitle || pick(language, { es: 'Pago', en: 'Payment', zh: '账单' })
         } else {
-            if (!finalTitle) return
+            finalTitle = finalTitle || pick(language, { es: 'Evento', en: 'Event', zh: '日程' })
         }
 
         addAppointment({
@@ -577,6 +589,7 @@ export default function CalendarPage() {
         setEventPreset('general')
         setPresetPersonName("")
         setPresetMedicalPlace("")
+        setPresetMeetingPlace("")
         setPresetAcademicKind('Prueba')
         setPresetAcademicTopic("")
         setPresetAcademicSubject("")
@@ -1184,12 +1197,23 @@ export default function CalendarPage() {
                     />
                     <div className="no-scrollbar w-full max-w-md md:max-w-2xl max-h-[88vh] overflow-y-auto relative bg-white dark:bg-zinc-900 rounded-[2.2rem] border border-zinc-200 dark:border-white/10 p-6 sm:p-8 shadow-[0_20px_50px_rgba(0,0,0,0.22)] animate-in zoom-in-95 duration-300">
                         <div className="flex flex-col items-center text-center mb-5">
-                            <div className="w-14 h-14 flex items-center justify-center mb-2 overflow-hidden">
-                                {newApptImage && eventPreset !== 'general' ? (
-                                    <img src={newApptImage} alt="" className="w-12 h-12 object-contain" />
-                                ) : (
-                                    <AlertCircle className="w-7 h-7 text-zinc-500 dark:text-zinc-400" />
-                                )}
+                            <div className="w-14 h-14 flex items-center justify-center mb-2 overflow-visible">
+                                <AnimatePresence mode="wait">
+                                    <motion.div
+                                        key={`${eventPreset}-${newApptImage || 'default'}`}
+                                        initial={{ opacity: 0, scale: 0.25 }}
+                                        animate={{ opacity: 1, scale: 1 }}
+                                        exit={{ opacity: 0, scale: 0.2 }}
+                                        transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+                                        className="flex items-center justify-center"
+                                    >
+                                        {newApptImage && eventPreset !== 'general' ? (
+                                            <img src={newApptImage} alt="" className="w-12 h-12 object-contain" />
+                                        ) : (
+                                            <AlertCircle className="w-7 h-7 text-zinc-500 dark:text-zinc-400" />
+                                        )}
+                                    </motion.div>
+                                </AnimatePresence>
                             </div>
                             <h3 className="text-2xl font-black tracking-tighter">
                                 {pick(language, { es: 'Nuevo Evento', en: 'New Event', zh: '新建日程' })}
@@ -1224,10 +1248,10 @@ export default function CalendarPage() {
                                             onClick={() => selectEventPreset(p.id)}
                                             title={p.label}
                                             aria-label={p.label}
-                                            className={`relative w-10 h-10 shrink-0 flex items-center justify-center bg-transparent transition-all cursor-pointer ${
+                                            className={`relative w-10 h-10 shrink-0 flex items-center justify-center bg-transparent transition-all duration-200 ease-out cursor-pointer ${
                                                 active
-                                                    ? 'text-zinc-950 dark:text-white scale-115 after:content-[""] after:absolute after:bottom-0.5 after:w-1.5 after:h-1.5 after:rounded-full after:bg-zinc-950 dark:after:bg-white'
-                                                    : 'text-zinc-400 dark:text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200'
+                                                    ? 'text-zinc-950 dark:text-white scale-125 after:content-[""] after:absolute after:bottom-0 after:w-1.5 after:h-1.5 after:rounded-full after:bg-zinc-950 dark:after:bg-white'
+                                                    : 'text-zinc-400 dark:text-zinc-500 scale-90 hover:scale-105 hover:text-zinc-800 dark:hover:text-zinc-200'
                                             }`}
                                         >
                                             {p.icon}
@@ -1290,31 +1314,44 @@ export default function CalendarPage() {
                                         <>
                                             <div className="space-y-2">
                                                 <label className="text-[10px] font-black text-muted-foreground/60 uppercase tracking-widest ml-4">
-                                                    {pick(language, { es: 'Cita o especialidad', en: 'Appointment / Specialty', zh: '预约 / 科室' })}
+                                                    {pick(language, { es: 'Nombre de la cita u hospital', en: 'Appointment or Hospital Name', zh: '预约或医院名称' })}
                                                 </label>
                                                 <input
                                                     autoFocus
                                                     type="text"
-                                                    placeholder={pick(language, { es: 'Cita Médica', en: 'Medical Appointment', zh: '医疗预约' })}
+                                                    placeholder={pick(language, { es: 'Ej: Cita Médica, Hospital, Tomar pastilla...', en: 'e.g. Medical Appointment, Hospital, Take pill...', zh: '例如：医疗预约、医院、服药...' })}
                                                     value={newApptTitle}
                                                     onChange={(e) => setNewApptTitle(e.target.value)}
-                                                    className="w-full h-14 bg-black/[0.03] dark:bg-white/5 border border-black/5 dark:border-white/5 rounded-2xl px-6 outline-none focus:ring-2 focus:ring-teal-400/50 transition-all text-sm font-bold placeholder:text-zinc-400 dark:placeholder:text-muted-foreground/30 shadow-inner"
+                                                    className="w-full h-13 bg-black/[0.03] dark:bg-white/5 border border-black/5 dark:border-white/5 rounded-2xl px-5 outline-none focus:ring-2 focus:ring-teal-400/50 transition-all text-sm font-bold placeholder:text-zinc-400 dark:placeholder:text-muted-foreground/30 shadow-inner"
                                                 />
                                             </div>
 
                                             <div className="space-y-2">
                                                 <label className="text-[10px] font-black text-muted-foreground/60 uppercase tracking-widest ml-4">
-                                                    {pick(language, { es: 'Lugar / Clínica u Hospital', en: 'Clinic / Hospital Location', zh: '医院 / 诊所地点' })}
+                                                    {pick(language, { es: 'Ubicación (opcional)', en: 'Location (optional)', zh: '地点（可选）' })}
+                                                </label>
+                                                <input
+                                                    type="text"
+                                                    placeholder={pick(language, { es: 'Ej: Clínica Central, Consultorio 3...', en: 'e.g. Central Clinic, Room 3...', zh: '例如：中心诊所 3号诊室...' })}
+                                                    value={presetMedicalPlace}
+                                                    onChange={(e) => setPresetMedicalPlace(e.target.value)}
+                                                    className="w-full h-13 bg-black/[0.03] dark:bg-white/5 border border-black/5 dark:border-white/5 rounded-2xl px-5 outline-none focus:ring-2 focus:ring-teal-400/50 transition-all text-sm font-semibold placeholder:text-zinc-400 dark:placeholder:text-muted-foreground/30 shadow-inner"
+                                                />
+                                            </div>
+
+                                            <div className="space-y-2">
+                                                <label className="text-[10px] font-black text-muted-foreground/60 uppercase tracking-widest ml-4">
+                                                    {pick(language, { es: 'Medicamentos o indicaciones (opcional)', en: 'Medication or Instructions (optional)', zh: '药物或医嘱（可选）' })}
                                                 </label>
                                                 <textarea
                                                     placeholder={pick(language, {
-                                                        es: 'Ingresa el nombre del lugar, consultorio o indicaciones...',
-                                                        en: 'Enter clinic/hospital name, doctor or instructions...',
-                                                        zh: '输入医院或诊所名称及注意事项...',
+                                                        es: 'Ej: Tomar pastilla cada 8h, retirar medicamentos, ir en ayunas...',
+                                                        en: 'e.g. Take pill at set hour, pick up prescription, fasting...',
+                                                        zh: '例如：按时服药、取药、空腹前往...',
                                                     })}
-                                                    value={presetMedicalPlace}
-                                                    onChange={(e) => setPresetMedicalPlace(e.target.value)}
-                                                    className="w-full h-24 bg-black/[0.03] dark:bg-white/5 border border-black/5 dark:border-white/5 rounded-2xl px-5 py-3.5 outline-none focus:ring-2 focus:ring-teal-400/50 transition-all text-sm font-medium placeholder:text-zinc-400 dark:placeholder:text-muted-foreground/30 shadow-inner resize-none leading-relaxed"
+                                                    value={newApptNotes}
+                                                    onChange={(e) => setNewApptNotes(e.target.value)}
+                                                    className="w-full h-20 bg-black/[0.03] dark:bg-white/5 border border-black/5 dark:border-white/5 rounded-2xl px-5 py-3 outline-none focus:ring-2 focus:ring-teal-400/50 transition-all text-sm font-medium placeholder:text-zinc-400 dark:placeholder:text-muted-foreground/30 shadow-inner resize-none leading-relaxed"
                                                 />
                                                 <div className="flex items-center gap-2 px-3.5 py-2 rounded-xl bg-teal-500/10 border border-teal-500/25 text-teal-700 dark:text-teal-300 text-xs font-bold">
                                                     <Clock className="w-3.5 h-3.5 shrink-0" />
@@ -1402,15 +1439,56 @@ export default function CalendarPage() {
                                         </>
                                     )}
 
-                                    {(eventPreset === 'general' || eventPreset === 'payment' || eventPreset === 'meeting') && (
+                                    {eventPreset === 'meeting' && (
+                                        <>
+                                            <div className="space-y-2">
+                                                <label className="text-[10px] font-black text-muted-foreground/60 uppercase tracking-widest ml-4">
+                                                    {pick(language, { es: 'Tema de la reunión', en: 'Meeting Topic', zh: '会议主题' })}
+                                                </label>
+                                                <input
+                                                    autoFocus
+                                                    type="text"
+                                                    placeholder={pick(language, { es: 'Ej: Reunión de equipo', en: 'e.g. Team sync', zh: '例如：团队会议' })}
+                                                    value={newApptTitle}
+                                                    onChange={(e) => setNewApptTitle(e.target.value)}
+                                                    className="w-full h-13 bg-black/[0.03] dark:bg-white/5 border border-black/5 dark:border-white/5 rounded-2xl px-5 outline-none focus:ring-2 focus:ring-purple-400/50 transition-all text-sm font-bold placeholder:text-zinc-400 dark:placeholder:text-muted-foreground/30 shadow-inner"
+                                                />
+                                            </div>
+
+                                            <div className="space-y-2">
+                                                <label className="text-[10px] font-black text-muted-foreground/60 uppercase tracking-widest ml-4">
+                                                    {pick(language, { es: 'Nombre del lugar (opcional)', en: 'Place Name (optional)', zh: '地点名称（可选）' })}
+                                                </label>
+                                                <input
+                                                    type="text"
+                                                    placeholder={pick(language, { es: 'Ej: Oficina Central, Sala B, Google Meet...', en: 'e.g. Main Office, Room B, Google Meet...', zh: '例如：总部办公室、Google Meet...' })}
+                                                    value={presetMeetingPlace}
+                                                    onChange={(e) => setPresetMeetingPlace(e.target.value)}
+                                                    className="w-full h-13 bg-black/[0.03] dark:bg-white/5 border border-black/5 dark:border-white/5 rounded-2xl px-5 outline-none focus:ring-2 focus:ring-purple-400/50 transition-all text-sm font-semibold placeholder:text-zinc-400 dark:placeholder:text-muted-foreground/30 shadow-inner"
+                                                />
+                                            </div>
+
+                                            <div className="space-y-2">
+                                                <label className="text-[10px] font-black text-muted-foreground/60 uppercase tracking-widest ml-4">
+                                                    {pick(language, { es: 'Descripción o enlace (opcional)', en: 'Description or link (optional)', zh: '描述或链接（可选）' })}
+                                                </label>
+                                                <textarea
+                                                    placeholder={pick(language, { es: 'Agrega una nota, enlace o puntos a tratar...', en: 'Add a small description, link or agenda...', zh: '添加简短描述、链接或议程...' })}
+                                                    value={newApptNotes}
+                                                    onChange={(e) => setNewApptNotes(e.target.value)}
+                                                    className="w-full h-20 bg-black/[0.03] dark:bg-white/5 border border-black/5 dark:border-white/5 rounded-2xl px-5 py-3 outline-none focus:ring-2 focus:ring-purple-400/50 transition-all text-sm font-medium placeholder:text-zinc-400 dark:placeholder:text-muted-foreground/30 shadow-inner resize-none leading-relaxed"
+                                                />
+                                            </div>
+                                        </>
+                                    )}
+
+                                    {(eventPreset === 'general' || eventPreset === 'payment') && (
                                         <>
                                             <div className="space-y-2">
                                                 <label className="text-[10px] font-black text-muted-foreground/60 uppercase tracking-widest ml-4">
                                                     {eventPreset === 'payment'
                                                         ? pick(language, { es: 'Concepto del pago', en: 'Payment Title', zh: '付款项目' })
-                                                        : eventPreset === 'meeting'
-                                                            ? pick(language, { es: 'Tema de la reunión', en: 'Meeting Topic', zh: '会议主题' })
-                                                            : pick(language, { es: 'Título del evento', en: 'Event Title', zh: '日程标题' })}
+                                                        : pick(language, { es: 'Título del evento', en: 'Event Title', zh: '日程标题' })}
                                                 </label>
                                                 <input
                                                     autoFocus
@@ -1418,9 +1496,7 @@ export default function CalendarPage() {
                                                     placeholder={
                                                         eventPreset === 'payment'
                                                             ? pick(language, { es: 'Ej: Internet, Alquiler...', en: 'e.g. Internet, Rent...', zh: '例如：宽带、房租...' })
-                                                            : eventPreset === 'meeting'
-                                                                ? pick(language, { es: 'Ej: Reunión de equipo', en: 'e.g. Team sync', zh: '例如：团队会议' })
-                                                                : pick(language, { es: '¿Qué tienes planeado?', en: "What's happening?", zh: '有什么安排？' })
+                                                            : pick(language, { es: '¿Qué tienes planeado?', en: "What's happening?", zh: '有什么安排？' })
                                                     }
                                                     value={newApptTitle}
                                                     onChange={(e) => setNewApptTitle(e.target.value)}
@@ -1432,9 +1508,7 @@ export default function CalendarPage() {
                                                 <label className="text-[10px] font-black text-muted-foreground/60 uppercase tracking-widest ml-4">
                                                     {eventPreset === 'payment'
                                                         ? pick(language, { es: 'Monto o detalle (opcional)', en: 'Amount or note (optional)', zh: '金额或备注（可选）' })
-                                                        : eventPreset === 'meeting'
-                                                            ? pick(language, { es: 'Lugar o enlace (opcional)', en: 'Location or link (optional)', zh: '地点或链接（可选）' })
-                                                            : pick(language, { es: 'Descripción (opcional)', en: 'Description (Optional)', zh: '描述（可选）' })}
+                                                        : pick(language, { es: 'Descripción (opcional)', en: 'Description (Optional)', zh: '描述（可选）' })}
                                                 </label>
                                                 <textarea
                                                     placeholder={pick(language, { es: 'Agrega una nota o descripción...', en: 'Add a small description or note...', zh: '添加简短描述或备注...' })}
