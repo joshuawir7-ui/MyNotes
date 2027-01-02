@@ -90,9 +90,38 @@ export const PRESET_IMAGE_POOLS: Record<'birthday' | 'medical' | 'academic' | 'p
     ],
 }
 
+const presetShuffleBags: Record<string, string[]> = {}
+
 export function pickRandomPresetImage(preset: 'birthday' | 'medical' | 'academic' | 'payment' | 'meeting', excludeUrl?: string | null): string {
     const pool = PRESET_IMAGE_POOLS[preset]
     if (!pool || pool.length === 0) return ""
-    const candidates = excludeUrl && pool.length > 1 ? pool.filter(u => u !== excludeUrl) : pool
-    return candidates[Math.floor(Math.random() * candidates.length)]
+    if (pool.length === 1) return pool[0]
+
+    let bag = presetShuffleBags[preset]
+    if (!bag || bag.length === 0) {
+        // Fisher-Yates shuffle of full pool so every image is shown before any repeats
+        bag = [...pool]
+        for (let i = bag.length - 1; i > 0; i--) {
+            const j = Math.floor(Math.random() * (i + 1))
+            const tmp = bag[i]
+            bag[i] = bag[j]
+            bag[j] = tmp
+        }
+        // Avoid immediate back-to-back repeat across bag refills
+        if (excludeUrl && bag[bag.length - 1] === excludeUrl && bag.length > 1) {
+            const tmp = bag[bag.length - 1]
+            bag[bag.length - 1] = bag[0]
+            bag[0] = tmp
+        }
+        presetShuffleBags[preset] = bag
+    }
+
+    if (excludeUrl && bag[bag.length - 1] === excludeUrl && bag.length > 1) {
+        const swapIdx = bag.length - 2
+        const tmp = bag[bag.length - 1]
+        bag[bag.length - 1] = bag[swapIdx]
+        bag[swapIdx] = tmp
+    }
+
+    return bag.pop() || pool[0]
 }
