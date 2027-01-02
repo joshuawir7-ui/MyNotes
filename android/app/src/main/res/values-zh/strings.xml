@@ -2,4 +2,5 @@
 <resources>
     <string name="widget_countdown_label">事件倒计时</string>
     <string name="widget_nearest_event_label">倒计时（最近事件）</string>
+    <string name="widget_quick_access_label">快捷入口（收支、笔记与习惯）</string>
 </resources>

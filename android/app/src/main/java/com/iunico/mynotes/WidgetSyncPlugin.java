@@ -339,6 +339,14 @@ public class WidgetSyncPlugin extends Plugin {
                         BalanceWidgetProvider.updateAppWidget(context, appWidgetManager, id);
                     }
                 }
+
+                // Notify Quick Access pill widget (sync light/dark theme)
+                int[] quickIds = appWidgetManager.getAppWidgetIds(new ComponentName(context, QuickAccessWidgetProvider.class));
+                if (quickIds != null && quickIds.length > 0) {
+                    for (int id : quickIds) {
+                        QuickAccessWidgetProvider.updateAppWidget(context, appWidgetManager, id);
+                    }
+                }
             }
         }).start();
     }

@@ -2,4 +2,5 @@
 <resources>
     <string name="widget_countdown_label">Event Countdown</string>
     <string name="widget_nearest_event_label">Countdown (Next Event)</string>
+    <string name="widget_quick_access_label">Quick Access (Balance, Notes &amp; Habits)</string>
 </resources>

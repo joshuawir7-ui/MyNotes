@@ -13,6 +13,7 @@
     <string name="widget_balance_label">Widget de Balance</string>
     <string name="widget_countdown_label">Cuenta Regresiva de Evento</string>
     <string name="widget_nearest_event_label">Cuenta Regresiva (Evento Más Reciente)</string>
+    <string name="widget_quick_access_label">Accesos Rápidos (Balance, Notas y Hábitos)</string>
     <string name="shortcut_create_note">Nueva Nota</string>
     <string name="shortcut_open_tasks">Ver Hábitos</string>
     <string name="shortcut_open_balance">Ver Balance</string>
